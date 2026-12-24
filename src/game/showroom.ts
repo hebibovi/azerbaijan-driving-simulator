@@ -24,6 +24,8 @@ export class Showroom {
   apply(look: Look) { if (this.model) { this.model.apply(look); this.reflect(); } }
   /** The floor reflection: the same shapes and materials, upside down, drawn before the half-clear floor. */
   private reflect() { const m = this.model!; this.mirror?.removeFromParent(); const q = (this.mirror = m.root.clone(true)); q.remove(q.children[m.root.children.indexOf(m.shadow)]); q.scale.y = -1; q.traverse((o) => { o.renderOrder -= 10; }); this.table.add(q); }
+  /** Turns the back of the car, with its plate, to the viewer. */
+  showRear(input: Input) { this.spin = 3.55; input.drag.x = 0; input.drag.last = performance.now() + 6000; }
   private clear() { this.mirror?.removeFromParent(); this.mirror = null; this.model?.dispose(); this.model = null; this.ref = null; }
   /** The car is centred in `stage`, or in the whole screen without one. */
   render(R: THREE.WebGLRenderer, W: number, H: number, dt: number, now: number, input: Input, stage: Stage | null) {

@@ -6,7 +6,7 @@ import { canLoad } from '../vehicle/carModel';
 import { CATEGORIES, type Category, HANDLING, rating, type Vehicle, type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
 import { type Look, lookOf } from '../vehicle/customization';
 import { useT } from './App';
-import { Customize } from './Customize';
+import { Customize, PlateForm } from './Customize';
 
 const CAT: Record<Category, Key> = { sedan: 'cSedan', suv: 'cSuv', hatchback: 'cHatch', sports: 'cSports', offroad: 'cOff' };
 const BARS: [keyof typeof HANDLING, Key][] = [['grip', 'hGrip'], ['brake', 'hBrake'], ['maxSteer', 'hSteer'], ['offroad', 'hOff']];
@@ -24,7 +24,7 @@ const num = (n: number, lang: string, d = 0) => { const s = n.toFixed(d); return
 
 export function Garage({ g, select, restyle, close, drive }: { g: Game | null; select: (id: VehicleId) => Promise<boolean>; restyle: (id: VehicleId, look: Look) => void; close: () => void; drive: () => void }) {
   const t = useT(), lang = useStore((s) => s.lang), own = useStore((s) => s.car), looks = useStore((s) => s.looks);
-  const [id, setId] = useState<VehicleId>(own), [tab, setTab] = useState<'specs' | 'look'>('specs'), [cat, setCat] = useState<Category | null>(null), [able, setAble] = useState<Record<string, boolean>>({ [own]: true }), [busy, setBusy] = useState(true), [fail, setFail] = useState('');
+  const [id, setId] = useState<VehicleId>(own), [tab, setTab] = useState<'specs' | 'look' | 'plate'>('specs'), [cat, setCat] = useState<Category | null>(null), [able, setAble] = useState<Record<string, boolean>>({ [own]: true }), [busy, setBusy] = useState(true), [fail, setFail] = useState('');
   const v = vehicleOf(id), chosen = id === own, list: readonly (Vehicle & { id: VehicleId })[] = VEHICLES.filter((c) => !cat || c.category === cat), shown = useRef(id);
   const view = useCallback(async (to: VehicleId) => {
     if (!g) return; setId(to); setBusy(true); setFail(''); const r = await g.preview(to, lookOf(useStore.getState().looks, vehicleOf(to))); if (r === 'late') return; setBusy(false);
@@ -39,15 +39,15 @@ export function Garage({ g, select, restyle, close, drive }: { g: Game | null; s
   const take = async (go: boolean) => { if (busy) return; if (chosen || (await select(id))) { if (go) drive(); } else setFail(v.name); };
   useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.target as HTMLElement).tagName === 'INPUT' && e.key !== 'Escape') return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') close(); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
   const cards = useRef<HTMLDivElement>(null); useEffect(() => { cards.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [id, cat]);
-  return <main className="garage" data-tab={tab} aria-label={t('garage')}>
+  return <main className="garage" data-tab={tab === 'specs' ? tab : 'look'} aria-label={t('garage')}>
     <header className="g-top"><button className="ghost" id="garage-menu" onClick={close}>{t('menu')}</button><h1>{t('garage')}</h1><span className="g-hint">{t('turn')}</span></header>
     <Stage g={g} />
     <div className="g-wait" data-on={busy} role="status">{busy && <><i />{t('carLoad')}</>}</div>
     {fail && <p className="g-fail" role="alert">{fail}: {t('carFail')}</p>}
     <section className="g-spec" aria-label={t('specs')}>
       <div className="g-name" aria-live="polite"><p>{t(CAT[v.category])}</p><h2 id="car-name">{v.name}</h2>{chosen && <span id="is-selected">✓ {t('selected')}</span>}</div>
-      <div className="g-tabs" role="group" aria-label={t('garage')}>{(['specs', 'look'] as const).map((k) => <button key={k} data-tab={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}</div>
-      {tab === 'look' ? <Customize v={v} look={lookOf(looks, v)} busy={busy} change={(l) => restyle(id, l)} /> : <><dl className="g-nums" key={id}>
+      <div className="g-tabs" role="group" aria-label={t('garage')}>{(['specs', 'look', 'plate'] as const).map((k) => <button key={k} data-tab={k} aria-pressed={tab === k} onClick={() => { setTab(k); if (k === 'plate') g?.room?.showRear(g.input); }}>{t(k)}</button>)}</div>
+      {tab === 'plate' ? <PlateForm key={id} plate={lookOf(looks, v).plate} busy={busy} change={(plate) => restyle(id, { ...lookOf(looks, v), plate })} /> : tab === 'look' ? <Customize v={v} look={lookOf(looks, v)} busy={busy} change={(l) => restyle(id, l)} /> : <><dl className="g-nums" key={id}>
         <div data-spec="speed"><dt>{t('top')}</dt><dd>{v.maxSpeed} <small>{t('kmh')}</small></dd></div>
         <div data-spec="accel"><dt>0–100 {t('kmh')}</dt><dd>{num(v.zeroTo100, lang, 1)} <small>{t('sec')}</small></dd></div>
         <div data-spec="mass"><dt>{t('mass')}</dt><dd>{v.mass} <small>{t('kg')}</small></dd></div>

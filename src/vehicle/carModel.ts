@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gunzip } from '../world/pack';
+import { drawPlate, PLATE_H, PLATE_W } from './plate';
 import { INTERIORS, LIGHTS, type Look, RIMS, type WheelStyle } from './customization';
 
 export type CarKind = 'sport' | 'sedan' | 'hatch' | 'suv' | 'offroad';
@@ -307,11 +308,21 @@ export async function canLoad(base: string, k: ModelRef) {
 /** Our own plate, so no real registration or dealer name is shown. */
 let plateG: THREE.BufferGeometry | null = null;
 function plates() {
-  if (plateG) return plateG; const S = new Soup(); S.add(new THREE.BoxGeometry(0.52, 0.112, 0.012), PLATE); S.add(new THREE.BoxGeometry(0.045, 0.1, 0.004).translate(-0.23, 0, 0.007), lin(0x1b55a8, 0.1));
+  if (plateG) return plateG; const S = new Soup(); S.add(new THREE.BoxGeometry(PLATE_W, PLATE_H, 0.012), PLATE); S.add(new THREE.BoxGeometry(0.045, 0.1, 0.004).translate(-0.23, 0, 0.007), lin(0x1b55a8, 0.1));
   for (let k = 0; k < 7; k++) { const d = k === 2 || k === 4; S.add(new THREE.BoxGeometry(d ? 0.014 : 0.036, d ? 0.012 : 0.062, 0.004).translate(-0.15 + k * 0.056, 0, 0.007), lin(0x15161a, 0)); } return (plateG = S.geo());
 }
-/** Plate height and depth, front then rear, measured on each model. */
-const PLATES: Record<RealKind, number[][]> = { gt63: [[0.45, 0], [0.75, 0]], eqs: [[0.4, 0], [0.5, 0]], modelx: [[0.45, 0], [0.8, 0]], 'veloster-hi': [[0.4, 0], [0.5, 0]], 'q3-hi': [[0.5, 0], [0.8, 0]], 'lada-hi': [[0.45, 0], [0.6, 0]], e60: [[0.45, 0], [0.75, 0]], lada: [[0.45, 0], [0.6, 0]], veloster: [[0.4, 0], [0.5, 0]], q3: [[0.5, 0], [0.8, 0]] };
+/** Front, then rear: height of the plate's middle, distance from the car's middle, lean. Measured on each mesh so that the plate touches the body and nothing pokes through. */
+const PLATES: Record<RealKind | 'offroad', number[][]> = {
+  e60: [[0.5, 2.3, -0.02], [0.82, 2.425, 0.25]], gt63: [[0.42, 2.351, -0.09], [0.54, 2.627, 0.21]], eqs: [[0.5, 2.514, 0.09], [0.5, 2.692, 0.23]], modelx: [[0.5, 2.437, 0.35], [0.78, 2.573, 0.03]], 'veloster-hi': [[0.46, 2.101, 0.19], [0.5, 2.022, 0.23]], 'q3-hi': [[0.5, 2.087, 0.19], [0.87, 2.3, 0.31]], 'lada-hi': [[0.42, 1.832, 0], [0.6, 2.225, -0.1]],
+  lada: [[0.42, 1.831, 0], [0.6, 2.23, -0.1]], veloster: [[0.46, 2.094, 0.19], [0.5, 2.024, 0.28]], q3: [[0.5, 2.083, 0.16], [0.87, 2.299, 0.32]], offroad: [[0.56, 2.32, 0], [0.56, 2.25, 0]],
+};
+/** The player's plate: a black holder and the face in one small mesh with one texture, stretched from the power-of-two canvas to true proportions. */
+let holderG: THREE.BufferGeometry | null = null;
+function holder() {
+  if (holderG) return holderG; const box = new THREE.BoxGeometry(PLATE_W + 0.016, PLATE_H + 0.016, 0.01).translate(0, 0, 0.005).toNonIndexed(), face = new THREE.PlaneGeometry(PLATE_W, PLATE_H).translate(0, 0, 0.0125).toNonIndexed(), g = new THREE.BufferGeometry(), join = (n: string) => [...box.getAttribute(n).array, ...face.getAttribute(n).array];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(join('position'), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(join('normal'), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([...new Array(box.getAttribute('uv').array.length).fill(0.003), ...face.getAttribute('uv').array], 2)); return (holderG = g);   // the holder takes the black corner of the picture
+}
 
 export interface CarOptions { color?: number; cast?: boolean; /** a built-in body with fewer triangles, for traffic */ lo?: boolean; taxi?: boolean; /** reflect the showroom instead of a street */ studio?: boolean; /** the player's own car: every part can be changed with `apply` */ look?: Look }
 export class CarModel {
@@ -326,7 +337,10 @@ export class CarModel {
       const cabin = cut?.cabin ?? cabins.get(kind) ?? cabins.set(kind, cabinGeo({ z0: F.c0 + 0.1, z1: F.c1 - 0.1, half: F.CAB(0) - 0.05, belt: F.DECK(0), top: F.ROOF(0.4) })).get(kind)!, lining = new THREE.Mesh(cut?.lining ?? S.paint, keep(new THREE.MeshBasicMaterial({ color: 0x08090a, side: THREE.BackSide })));
       this.seeIn = [new THREE.Mesh(cabin, trimMat), lining]; this.body.add(...this.seeIn);
     }
-    if (R) PLATES[want as RealKind].forEach(([y, d], i) => { const m = new THREE.Mesh(plates(), trimMat); m.position.set(0, y, i ? R.z[1] + d : R.z[0] - d); m.rotation.y = i ? 0 : Math.PI; this.body.add(m); });
+    if (look) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128; const t = (this.plateT = new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const m = keep(new THREE.MeshPhongMaterial({ map: t, envMap: inStudio ? studioMap() : envMap(), combine: THREE.MixOperation, reflectivity: 0.05, specular: 0x555555, shininess: 45 })); this.plates(want, R, holder(), m);
+    } else if (R) this.plates(want, R, plates(), trimMat);
     const top = R ? R.top : F.ROOF(0.35), z0 = R ? R.z[0] : F.z0, len = R ? R.z[1] - R.z[0] : F.z1 - F.z0;
     if (taxi) this.body.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 1.4).translate(0, top + 0.05, 0.35), new THREE.MeshBasicMaterial({ color: 0xffc928 })));
     this.stock = { geo: wheel, scale: R && donor ? R.wheels[1][3] / donor.wheels[1][3] : big }; this.radius = R ? R.wheels[1][3] : WR * big;
@@ -335,15 +349,22 @@ export class CarModel {
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, len * 1.24).rotateX(-Math.PI / 2).translate(0, 0, z0 + len / 2), keep(new THREE.MeshBasicMaterial({ map: blob(), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }))); this.shadow.position.y = 0.03; this.shadow.renderOrder = -1; this.root.add(this.shadow); this.root.rotation.order = 'YXZ';
     if (look) this.apply(look);
   }
+  private plates(want: ModelRef, R: RealCar | undefined, g: THREE.BufferGeometry, mat: THREE.Material) {
+    const kind = R ? (want as RealKind) : (FALLBACK[want as RealKind] ?? want); if (kind !== 'offroad' && !R) return;
+    PLATES[kind as RealKind | 'offroad'].forEach(([y, z, lean], i) => { const m = new THREE.Mesh(g, mat); m.position.set(0, y, i ? z : -z); m.rotation.set(i ? -lean : lean, i ? 0 : Math.PI, 0); m.name = i ? 'plate-rear' : 'plate-front'; this.body.add(m); });
+  }
+  private plateT: THREE.CanvasTexture | null = null; private plateS = '';
+  /** Drawn only when the text changes, not on every step of a slider. */
+  private drawPlate() { const t = this.plateT, p = this.look?.plate; if (!t || !p || p === this.plateS) return; this.plateS = p; drawPlate(t.image as HTMLCanvasElement, p); t.needsUpdate = true; }
   /** Change the look of a car made with one. Only colours and shared wheel shapes change, so it is cheap enough for a slider. */
   apply(look: Look) {
     this.look = look; this.paint.color.setHex(look.paint); const u = this.u, q = new THREE.Color(), rim = RIMS.find((r) => r.id === look.rim)!, lamp = LIGHTS.find((l) => l.id === look.lights)!;
     u.uTint.value = look.tint; if (rim.color === null) u.uRim.value.w = -1; else { q.setHex(rim.color); u.uRim.value.set(q.r, q.g, q.b, rim.shine); } if (lamp.color === null) u.uLamp.value.w = -1; else { q.setHex(lamp.color); u.uLamp.value.set(q.r, q.g, q.b, lamp.glow); } u.uSeat.value.setHex(INTERIORS.find((i) => i.id === look.interior)!.color);
-    for (const o of this.seeIn) o.visible = look.tint < 0.985;   // nothing to see behind black glass
+    this.drawPlate(); for (const o of this.seeIn) o.visible = look.tint < 0.985;   // nothing to see behind black glass
     const w = look.wheels === 'original' ? this.stock : { geo: styled(look.wheels), scale: this.radius / 0.34 }; for (const m of this.wheels) { m.geometry = w.geo; const k = Math.sign(m.scale.x); m.scale.setScalar(w.scale); m.scale.x *= k; }
   }
   /** Meshes are shared between cars; only this car's own materials go. */
-  dispose() { this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.shadow.geometry.dispose(); }
+  dispose() { this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
   /** `pitch` and `roll` are the slope of the road and carry the wheels; `dive` and `lean` move the body on its springs. Positive: nose up, right side up. */
   pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean, dive = 0, lean = 0) {
     this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); this.wheels.forEach((w, i) => w.rotation.set(-spin, i < 2 ? -steer : 0, 0)); this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);

@@ -1,4 +1,6 @@
 import { cleanLook, cleanLooks, defaultLook, sameLook } from '../src/vehicle/customization';
+import { DEFAULT_PLATE, LETTERS, plateError } from '../src/vehicle/plate';
+import { REGIONS } from '../src/vehicle/regions';
 import { VEHICLES, vehicleOf } from '../src/vehicle/registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -30,6 +32,14 @@ describe('customization', () => {
     expect(has(c.wheel, 1)).toBe(true); expect(has(c.trim, 2)).toBe(true); expect(n(s.lining) + s.cabin.getAttribute('position').count / 3).toBeLessThan(11000);
     s.cabin.computeBoundingBox(); const b = s.cabin.boundingBox!; expect(b.max.y).toBeLessThan(c.top - 0.05); expect(b.max.x).toBeLessThan(0.9); expect(b.min.z).toBeGreaterThan(c.z[0] + 0.6); expect(b.max.z).toBeLessThan(c.z[1] - 0.2);
   });
+});
+describe('registration plates', () => {
+  it('uses the official codes only', () => { const c = REGIONS.map((r) => r.code); expect(c.length).toBe(73); expect(new Set(c).size).toBe(73); expect(c.every((q) => /^\d\d$/.test(q))).toBe(true); expect(REGIONS.filter((r) => r.name === 'Bakı').map((r) => r.code)).toEqual(['10', '90']); expect(c).not.toContain('13'); expect(REGIONS.find((r) => r.code === '20')!.name).toBe('Gəncə'); });
+  it('accepts the state format and names what is wrong', () => {
+    expect(LETTERS).toBe('ABCDEFGHJKLMNOPRSTUVXYZ'); for (const p of [DEFAULT_PLATE, '90-ZX-999', '01-AA-001', '85-OO-010']) expect(plateError(p), p).toBe(null);
+    for (const p of ['13-AA-001', '00-AA-001', '1-AA-001', '', 7, null, undefined]) expect(plateError(p), String(p)).toBe('plateRegion'); for (const p of ['10-A-001', '10-QA-001', '10-IW-001', '10-aa-001', '10-ƏA-001', '10-ABC-001']) expect(plateError(p), p).toBe('plateLetters'); for (const p of ['10-AA-000', '10-AA-12', '10-AA-1234', '10-AA-1x3', '10-AA-123-4', '10-AA']) expect(plateError(p), p).toBe('plateDigits');
+  });
+  it('a look saved before plates existed, or with a bad plate, gets the default one', () => { const v = vehicleOf('e60'), { plate, ...old } = defaultLook(v); expect(plate).toBe(DEFAULT_PLATE); expect(cleanLook(v, { ...old, rim: 'red' })).toMatchObject({ rim: 'red', plate }); expect(cleanLook(v, { ...old, plate: '99-QQ-000' }).plate).toBe(plate); expect(cleanLook(v, { ...old, plate: '20-GK-583' }).plate).toBe('20-GK-583'); });
 });
 describe('car memory', () => {
   const file = (u: string) => new Response(new Uint8Array(readFileSync('public/' + u.split('?')[0])));

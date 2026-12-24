@@ -19,7 +19,7 @@ The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) 
 | `tools/gis/` | Offline pipeline: `fetch_overture.py` -> `roads.py` -> `build.py` |
 | `public/data/` | Built map packs, far terrain, navigation graph, place names |
 | `src/world/` | Pack decoder, worker-side mesher, streamer, materials, ground queries |
-| `src/vehicle/` | Fixed-step arcade physics, car models, vehicle registry (`registry.ts`: add a vehicle here), appearance options (`customization.ts`) |
+| `src/vehicle/` | Fixed-step arcade physics, car models, vehicle registry (`registry.ts`: add a vehicle here), appearance options (`customization.ts`), number plates (`plate.ts`, `regions.ts`) |
 | `src/traffic/`, `src/nav/` | Pooled traffic; routing, search and map tiles in a worker |
 | `src/game/`, `src/ui/` | Game loop, camera, input, audio; React interface |
 

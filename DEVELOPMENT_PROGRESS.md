@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 75 of 75 pass. Browser: 19 of 19 pass, four for the garage, three for customization, one for stance and shadow.
+- Unit: 78 of 78 pass. Browser: 20 of 20 pass, four for the garage, three for customization, one for plates, one for stance and shadow.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -82,6 +82,18 @@ Replaces the earlier car choice screen.
 - Memory: only the player's car, the previewed car and the three traffic meshes are held. Others are freed on leaving them.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
+## Number plates (ADS Update 03, 2026-12-24)
+
+A Plate tab in the garage: region from a list, two letters, three digits, with a live picture. The player's car shows it front and rear, in the garage and while driving.
+
+- **Format and look** follow the state standard AZS 599 (azstand.gov.az, PDF, figures 5 and 18): 520 x 110 mm, border 4.5 mm, flag 42 x 21 mm, radio tag with AZ, characters 45 x 77 mm. The PDF there carries a "draft" watermark. The figure of the alphabet has no I, Q or W, so the form refuses them.
+- **Region codes**: 73, copied from the State Traffic Police list (dyp.gov.az, "Nömrə nişanlarının kodları"). Codes missing from that list are left out: 13 is unused there, and 77 and 99 appear only on unofficial sites. The list still says Dəvəçi and Xanlar for 17 and 25; the game shows Şabran and Göygöl with the old name in brackets. File: `src/vehicle/regions.ts`.
+- **Own choices**: number 000 is refused, and every car starts with 10-AZ-001. The three-digit region codes in the standard are not offered, because no official list of them was found.
+- **Check**: only a complete, valid number reaches the car and IndexedDB (`looks`, per car). Looks saved before this update get the default number. Restore default keeps the number.
+- **Cost**: one 512 x 128 texture per customised car, drawn only when the number changes; two small meshes sharing one shape and material. Characters are drawn from strokes in `src/vehicle/plate.ts`, so there is no font or image to download.
+- **Placement**: height, distance and lean measured on each mesh. Before, some plates hung up to 14 cm away from the body (BMW rear, Veloster front).
+- Traffic keeps its simple unreadable plates.
 
 ## Fixed: car leaning off the road, trembling shadow (2026-12-24)
 
