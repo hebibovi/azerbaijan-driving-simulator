@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 74 of 74 pass. Browser: 18 of 18 pass, four for the garage and three for customization.
+- Unit: 118 of 118 pass. Browser: 24 of 24 pass, four for the garage, three for customization, one for stance and shadow.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -83,6 +83,12 @@ Replaces the earlier car choice screen.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
 
+## Fixed: car leaning off the road, trembling shadow (2026-12-24)
+
+- The cross slope of the road tilted the car the wrong way, and weight transfer tilted the wheels with the body: in a bend one wheel rose up to 12 cm and another sank 8 cm. Now the wheels follow the road (`pitch`, `roll`) and only the body leans (`dive`, `lean`). Speed, steering and grip are unchanged.
+- The sun's shadow area moved in 1 m steps, so the edge of the car's shadow crawled. It is now locked to the car.
+- The shadow had holes and no wheels, because only the open body shell cast it. A light closed body with wheels casts it now (`caster` in `src/vehicle/carModel.ts`).
+
 ## Vehicle customization (ADS Update 02, 2026-12-24)
 
 An Appearance tab in the garage panel. Every change is drawn on the 3D car at once.
@@ -121,7 +127,7 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 ## Driving, traffic and time of day update
 
 - Pedals: the brake only stops the car and then holds it, on hills too. Reverse needs a second press after standing still.
-- Hills: terrain near the car is smoothed to 7.8 m, roads follow it with a centre line and rows at most 24 m apart, closer where the ground bends, and the body never sits lower than the road under its middle. Two autopilot drives (1.3 km, up to 7 degrees) found no wheel below the road in 7,700 samples.
+- Hills: terrain near the car is smoothed to 7.8 m, roads follow it with a centre line and rows at most 24 m apart, closer where the ground bends, and the body never sits lower than the road under its middle. Measured on the drawn wheels in three autopilot drives (1.6 km, pitch up to 6 degrees, side slope up to 19): between 0.4 cm below and 2.4 cm above the road, 11,204 samples.
 - Drifting: handbrake in a turn, then hold the throttle. Tyre smoke and skid marks, one draw call each (`src/world/effects.ts`).
 - Water: the sea and the lakes are not drivable; the car returns to the last piece of road.
 - Time of day (`src/world/daytime.ts`): day, sunset, night and an automatic 12-minute cycle; menu, pause screen or key N. At night windows, shops, street lamps, headlights and the Flame Towers light up. No real lights are added, so the cost stays in the existing shaders.

@@ -2,13 +2,13 @@
 import type { Ground, Hit } from '../world/ground';
 
 export interface Controls { throttle: number; brake: number; steer: number; hand: boolean; /** the brake was pressed anew since the last frame, even if the release fell between two frames */ again?: boolean }
-export interface CarState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; yawRate: number; steer: number; pitch: number; roll: number; bounce: number; grounded: boolean; onRoad: boolean; wheel: number; slip: number; impact: number; /** 0 gripping .. 1 fully sliding */ drift: number }
+export interface CarState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; yawRate: number; steer: number; /** slope of the road under the wheels: nose up, right side up */ pitch: number; roll: number; /** the body alone, on its springs: nose up, right side up */ dive: number; lean: number; bounce: number; grounded: boolean; onRoad: boolean; wheel: number; slip: number; impact: number; /** 0 gripping .. 1 fully sliding */ drift: number }
 export const DT = 1 / 60, G = 9.81;
 export const SPEC = { wheelbase: 2.7, track: 1.56, halfLen: 2.25, halfWid: 0.92, engine: 7.2, top: 55, reverseTop: 9, brake: 12, roll: 0.16, drag: 0.0011, grip: 9.6, maxSteer: 0.6, offroad: 0 };
 /** What differs from car to car; SPEC is the reference car. engine is m/s² from standstill, top is m/s before drag, offroad 0..1 is how little the car loses off the road. */
 export interface Tune { engine: number; top: number; brake: number; grip: number; maxSteer: number; offroad: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-export const newCar = (): CarState => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, steer: 0, pitch: 0, roll: 0, bounce: 0, grounded: true, onRoad: true, wheel: 0, slip: 0, impact: 0, drift: 0 });
+export const newCar = (): CarState => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, steer: 0, pitch: 0, roll: 0, dive: 0, lean: 0, bounce: 0, grounded: true, onRoad: true, wheel: 0, slip: 0, impact: 0, drift: 0 });
 /** Maximum steering lock falls with speed so that lane changes stay controllable on a keyboard. */
 export const steerLimit = (v: number, max = SPEC.maxSteer) => max / (1 + (v * v) / 130);
 
@@ -21,7 +21,7 @@ export class Car {
   place(x: number, z: number, yaw: number, y = Infinity) { this.s = { ...newCar(), x, z, yaw, y: this.ground.height(x, z, y) }; this.prev = { ...this.s }; this.acc = 0; this.pv = this.rv = this.bv = this.thr = this.brk = 0; this.reverse = true; this.lastSafe = { x, z, yaw }; }
   /** Advance by a variable frame time using fixed steps; returns the interpolation factor. */
   update(dt: number, c: Controls) { this.acc = Math.min(this.acc + dt, 0.25); while (this.acc >= DT) { this.prev = { ...this.s }; this.step(c); this.acc -= DT; } return this.acc / DT; }
-  view(a: number): CarState { const p = this.prev, s = this.s, m = (u: number, v: number) => u + (v - u) * a; return { ...s, x: m(p.x, s.x), y: m(p.y, s.y), z: m(p.z, s.z), yaw: m(p.yaw, s.yaw), pitch: m(p.pitch, s.pitch), roll: m(p.roll, s.roll), bounce: m(p.bounce, s.bounce), wheel: m(p.wheel, s.wheel), steer: m(p.steer, s.steer) }; }
+  view(a: number): CarState { const p = this.prev, s = this.s, m = (u: number, v: number) => u + (v - u) * a; return { ...s, x: m(p.x, s.x), y: m(p.y, s.y), z: m(p.z, s.z), yaw: m(p.yaw, s.yaw), pitch: m(p.pitch, s.pitch), roll: m(p.roll, s.roll), dive: m(p.dive, s.dive), lean: m(p.lean, s.lean), bounce: m(p.bounce, s.bounce), wheel: m(p.wheel, s.wheel), steer: m(p.steer, s.steer) }; }
 
   step(c: Controls) {
     const s = this.s, S = SPEC, T = this.power, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
@@ -69,9 +69,10 @@ export class Car {
       const nv = (ny - s.y) / DT; const lim = 1 + av * 0.45; s.vy = clamp(nv, -lim, lim); s.y = ny; s.grounded = true;
     } else { s.vy -= G * DT; s.y = free; s.grounded = false; }
     this.collide();
-    // body attitude: slope plus spring-damped weight transfer
-    const acc = (vf - v0) / DT, tp = (s.grounded ? Math.atan(sp) : s.pitch * 0.995) + clamp(acc * 0.0045, -0.05, 0.04), tr = (s.grounded ? Math.atan(sr) : s.roll * 0.995) - clamp(s.yawRate * vf * 0.0055, -0.07, 0.07);
-    this.pv += ((tp - s.pitch) * 420 - this.pv * 34) * DT; s.pitch += this.pv * DT; this.rv += ((tr - s.roll) * 420 - this.rv * 34) * DT; s.roll += this.rv * DT;
+    // the wheels follow the road closely; only the body leans, on spring-damped weight transfer
+    const acc = (vf - v0) / DT, tp = clamp(acc * 0.003, -0.03, 0.022), tr = clamp(s.yawRate * vf * 0.0045, -0.045, 0.045), k = 1 - Math.exp(-DT * 30);
+    if (s.grounded) { s.pitch += (Math.atan(sp) - s.pitch) * k; s.roll += (Math.atan(sr) - s.roll) * k; } else { s.pitch *= 0.995; s.roll *= 0.995; }
+    this.pv += ((tp - s.dive) * 170 - this.pv * 20) * DT; s.dive += this.pv * DT; this.rv += ((tr - s.lean) * 170 - this.rv * 20) * DT; s.lean += this.rv * DT;
     this.bv += (-s.bounce * 190 - this.bv * 15) * DT; s.bounce = clamp(s.bounce + this.bv * DT, -0.13, 0.13);
     s.wheel += (vf * DT) / 0.33;
     if (s.grounded && s.onRoad && Math.abs(vf) > 2) this.lastSafe = { x: s.x, z: s.z, yaw: s.yaw };

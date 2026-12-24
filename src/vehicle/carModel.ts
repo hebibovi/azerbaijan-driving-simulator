@@ -181,6 +181,16 @@ function cabinGeo({ z0, z1, half, belt, top }: Cabin) {
   for (const q of [-1, 1]) { seat(q * w, f, 1.75, hf); rest(q * w, f + 0.07, hf + 0.09); seat(q * w * 0.92, b, 2.3, hb); rest(q * w, b + 0.05, hb + 0.08); }
   S.add(new THREE.TorusGeometry(0.17, 0.016, 6, 24).rotateX(-0.4).translate(-w, belt + 0.0, z0 + 0.72), DASH); return S.geo();
 }
+/** What throws the shadow: a closed, light body stretched to the car, with solid wheels. The real meshes are open shells, so their shadow has holes and no wheels, and they cost far more. */
+const casters = new Map<string, THREE.BufferGeometry>(), CASTER = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+function caster(want: ModelRef, kind: CarKind, paint: THREE.BufferGeometry, at: number[][]) {
+  const id = want + '-' + kind, old = casters.get(id); if (old) return old;
+  const src = shape(kind, true).paint, g = new THREE.BufferGeometry().setAttribute('position', src.getAttribute('position').clone()); if (src.getIndex()) g.setIndex(src.getIndex()); g.computeBoundingBox(); if (!paint.boundingBox) paint.computeBoundingBox();
+  const a = g.boundingBox!, b = paint.boundingBox!, sx = b.max.x / a.max.x, sy = (b.max.y - 0.2) / (a.max.y - 0.2), sz = (b.max.z - b.min.z) / (a.max.z - a.min.z); g.translate(0, -0.2, -a.min.z).scale(sx, sy, sz).translate(0, 0.2, b.min.z);
+  const P: number[] = [], add = (q: THREE.BufferGeometry) => { const n = q.getIndex() ? q.toNonIndexed() : q, p = n.getAttribute('position'); for (let i = 0; i < p.count; i++) P.push(p.getX(i), p.getY(i), p.getZ(i)); }; add(g);
+  for (const [x, y, z, r] of at) for (const s of [-1, 1]) add(new THREE.CylinderGeometry(r, r, 0.2, 14).rotateZ(Math.PI / 2).translate(s * (x - 0.02), y, z));
+  const out = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P), 3)); casters.set(id, out); return out;
+}
 const cabins = new Map<string, THREE.BufferGeometry>();
 /** A painted street panorama: enough for believable paint and glass, and free at run time. */
 function envMap() {
@@ -320,7 +330,7 @@ export class CarModel {
   constructor(want: ModelRef = 'sedan', { color = 0xffffff, cast = false, lo = false, taxi = false, studio: inStudio = false, look }: CarOptions = {}) {
     const R = real.get(want as RealKind), kind = FALLBACK[want as RealKind] ?? (want as CarKind), F = FORM[kind], S = R ?? shape(kind, lo), sp = kind === 'sport', wk = `${sp}${lo}`, donor = want === 'q3' ? real.get('veloster') : undefined, wheel = R ? (donor ?? R).wheel : wheels.get(wk) ?? wheels.set(wk, wheelGeo(sp, lo)).get(wk)!, big = R ? 1 : (F.big ?? 1);
     const keep = <T extends THREE.Material>(m: T) => { this.own.push(m); return m; }, trimMat = look ? keep(gloss(0xffffff, 0.1, 110, null, inStudio, 'custom', this.u)) : (trims[inStudio ? 'studio' : 'street'] ??= gloss(0xffffff, 0.1, 110, null, inStudio)); this.paint = keep(gloss(look?.paint ?? color, 0.09, 150, R ? null : F, inStudio, look && !R ? 'custom' : 'plain', this.u)); this.tail = keep(new THREE.MeshBasicMaterial({ color: 0x9a100e, vertexColors: true }));
-    const cut = look && R ? splitGlass(R) : null, a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(cut?.rest ?? S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); a.castShadow = cast; b.castShadow = cast && !R; this.body.add(a, b, c); this.root.add(this.body);
+    const cut = look && R ? splitGlass(R) : null, a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(cut?.rest ?? S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); this.body.add(a, b, c); this.root.add(this.body);
     if (look) {
       if (cut) { const g = new THREE.Mesh(cut.glass, keep(gloss(0xffffff, 0.1, 150, null, inStudio, 'glass', this.u))); g.renderOrder = 1; this.body.add(g); } else a.renderOrder = 1;   // after the cabin behind the glass
       const cabin = cut?.cabin ?? cabins.get(kind) ?? cabins.set(kind, cabinGeo({ z0: F.c0 + 0.1, z1: F.c1 - 0.1, half: F.CAB(0) - 0.05, belt: F.DECK(0), top: F.ROOF(0.4) })).get(kind)!, lining = new THREE.Mesh(cut?.lining ?? S.paint, keep(new THREE.MeshBasicMaterial({ color: 0x08090a, side: THREE.BackSide })));
@@ -330,7 +340,8 @@ export class CarModel {
     this.ends = R ? [R.z[0], R.z[1]] : [F.z0, F.z1]; const top = R ? R.top : F.ROOF(0.35), z0 = R ? R.z[0] : F.z0, len = R ? R.z[1] - R.z[0] : F.z1 - F.z0;
     if (taxi) this.body.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 1.4).translate(0, top + 0.05, 0.35), new THREE.MeshBasicMaterial({ color: 0xffc928 })));
     this.stock = { geo: wheel, scale: R && donor ? R.wheels[1][3] / donor.wheels[1][3] : big }; this.radius = R ? R.wheels[1][3] : WR * big;
-    for (const [x, y, z] of (R ? R.wheels : [[0.8, WR * big, ZF], [0.8, WR * big, ZR]]).flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, y, z); w.scale.setScalar(this.stock.scale); w.scale.x *= Math.sign(x); w.rotation.order = 'YXZ'; w.castShadow = cast && !R; this.wheels.push(w); this.root.add(w); }
+    for (const [x, y, z] of (R ? R.wheels : [[0.8, WR * big, ZF], [0.8, WR * big, ZR]]).flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, y, z); w.scale.setScalar(this.stock.scale); w.scale.x *= Math.sign(x); w.rotation.order = 'YXZ'; this.wheels.push(w); this.root.add(w); }
+    if (cast) { const m = new THREE.Mesh(caster(want, kind, S.paint, R ? R.wheels : [[0.8, WR * big, ZF, WR * big], [0.8, WR * big, ZR, WR * big]]), CASTER); m.castShadow = true; this.root.add(m); }
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, len * 1.24).rotateX(-Math.PI / 2).translate(0, 0, z0 + len / 2), keep(new THREE.MeshBasicMaterial({ map: blob(), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }))); this.shadow.position.y = 0.03; this.shadow.renderOrder = -1; this.root.add(this.shadow); this.root.rotation.order = 'YXZ';
     if (look) this.apply(look);
   }
@@ -343,7 +354,8 @@ export class CarModel {
   }
   /** Meshes are shared between cars; only this car's own materials go. */
   dispose() { this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.shadow.geometry.dispose(); }
-  pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean) {
-    this.root.rotation.set(pitch, -yaw, -roll); this.body.position.y = bounce; this.wheels.forEach((w, i) => w.rotation.set(-spin, i < 2 ? -steer : 0, 0)); this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);
+  /** `pitch` and `roll` are the slope of the road and carry the wheels; `dive` and `lean` move the body on its springs. Positive: nose up, right side up. */
+  pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean, dive = 0, lean = 0) {
+    this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); this.wheels.forEach((w, i) => w.rotation.set(-spin, i < 2 ? -steer : 0, 0)); this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);
   }
 }
