@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gunzip } from '../world/pack';
 
 export type CarKind = 'sport' | 'sedan' | 'hatch' | 'suv';
 type V3 = [number, number, number];
@@ -194,15 +195,44 @@ function gloss(color: number, f0: number, shininess: number, F: Form | null) {
 }
 let trimMat: THREE.MeshPhongMaterial | null = null;
 
+/** Converted artist-made cars (tools/convert_car.py, credits in CREDITS.md). A kind that has not loaded falls back to the built-in body. */
+export const REAL = ['e60', 'lada', 'veloster', 'q3'] as const; export type RealKind = (typeof REAL)[number];
+interface RealCar { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry; tail: THREE.BufferGeometry; wheel: THREE.BufferGeometry; wheels: number[][]; z: number[]; top: number }
+const FALLBACK: Record<RealKind, CarKind> = { e60: 'sport', lada: 'sedan', veloster: 'hatch', q3: 'suv' }, real = new Map<RealKind, RealCar>();
+export function parseCar(buf: ArrayBuffer): RealCar {
+  const n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as { wheels: number[][]; z: number[]; top: number; groups: Record<string, [number, number]> }, out: Record<string, THREE.BufferGeometry> = {}; let o = 4 + n;
+  const L = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  for (const [name, [nv, ni]] of Object.entries(h.groups)) {
+    const p = new Int16Array(buf, o, nv * 4), N = new Int8Array(buf, o + nv * 8, nv * 4), C = new Uint8Array(buf, o + nv * 12, nv * 4), I = new Uint16Array(buf, o + nv * 16, ni), P = new Float32Array(nv * 3), Q = new Float32Array(nv * 4), g = new THREE.BufferGeometry(); o += nv * 16 + ni * 2 + (ni % 2) * 2;
+    for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = p[i * 4 + k] / 8000; Q[i * 4 + k] = L[C[i * 4 + k]]; } Q[i * 4 + 3] = C[i * 4 + 3] / 255; }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(Q, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); out[name] = g;
+  }
+  return { ...(out as unknown as RealCar), wheels: h.wheels, z: h.z, top: h.top };
+}
+/** Fetches the car meshes once. Never rejects: a missing file only means the simpler body is used. */
+export async function loadCars(base: string) {
+  await Promise.all(REAL.map(async (k) => { if (real.has(k)) return; try { const r = await fetch(`${base}data/cars/${k}.bin?v=1`); if (!r.ok) throw new Error(String(r.status)); real.set(k, parseCar((await gunzip(new Uint8Array(await r.arrayBuffer()))).slice().buffer as ArrayBuffer)); } catch (e) { console.warn('car mesh', k, e); } }));
+}
+/** Our own plate, so no real registration or dealer name is shown. */
+let plateG: THREE.BufferGeometry | null = null;
+function plates() {
+  if (plateG) return plateG; const S = new Soup(); S.add(new THREE.BoxGeometry(0.52, 0.112, 0.012), PLATE); S.add(new THREE.BoxGeometry(0.045, 0.1, 0.004).translate(-0.23, 0, 0.007), lin(0x1b55a8, 0.1));
+  for (let k = 0; k < 7; k++) { const d = k === 2 || k === 4; S.add(new THREE.BoxGeometry(d ? 0.014 : 0.036, d ? 0.012 : 0.062, 0.004).translate(-0.15 + k * 0.056, 0, 0.007), lin(0x15161a, 0)); } return (plateG = S.geo());
+}
+/** Plate height and depth, front then rear, measured on each model. */
+const PLATES: Record<RealKind, number[][]> = { e60: [[0.45, 0], [0.75, 0]], lada: [[0.45, 0], [0.6, 0]], veloster: [[0.4, 0], [0.5, 0]], q3: [[0.5, 0], [0.8, 0]] };
+
 export class CarModel {
   root = new THREE.Group(); body = new THREE.Group(); private wheels: THREE.Mesh[] = []; private tail: THREE.MeshBasicMaterial; paint: THREE.MeshPhongMaterial; shadow: THREE.Mesh;
-  /** `lo` builds the same shape with fewer triangles, for traffic. */
-  constructor(color: number, cast: boolean, kind: CarKind = 'sedan', lo = false, taxi = false) {
-    const S = shape(kind, lo), F = FORM[kind], sp = kind === 'sport', wk = `${sp}${lo}`, wheel = wheels.get(wk) ?? wheels.set(wk, wheelGeo(sp, lo)).get(wk)!; trimMat ??= gloss(0xffffff, 0.1, 110, null); this.paint = gloss(color, 0.09, 150, F); this.tail = new THREE.MeshBasicMaterial({ color: 0x9a100e, vertexColors: true });
-    const a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); a.castShadow = b.castShadow = cast; this.body.add(a, b, c); this.root.add(this.body);
-    if (taxi) this.body.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 1.4).translate(0, F.ROOF(0.35) + 0.07, 0.35), new THREE.MeshBasicMaterial({ color: 0xffc928 })));
-    for (const [x, z] of [[-0.8, ZF], [0.8, ZF], [-0.8, ZR], [0.8, ZR]]) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, WR, z); w.scale.x = Math.sign(x); w.rotation.order = 'YXZ'; w.castShadow = cast; this.wheels.push(w); this.root.add(w); }
-    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, S.len * 1.24).rotateX(-Math.PI / 2).translate(0, 0, S.z0 + S.len / 2), new THREE.MeshBasicMaterial({ map: blob(), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); this.shadow.position.y = 0.03; this.shadow.renderOrder = -1; this.root.add(this.shadow); this.root.rotation.order = 'YXZ';
+  /** `lo` builds a built-in body with fewer triangles, for traffic. */
+  constructor(color: number, cast: boolean, want: CarKind | RealKind = 'sedan', lo = false, taxi = false) {
+    const R = real.get(want as RealKind), kind = FALLBACK[want as RealKind] ?? (want as CarKind), F = FORM[kind], S = R ?? shape(kind, lo), sp = kind === 'sport', wk = `${sp}${lo}`, donor = want === 'q3' ? real.get('veloster') : undefined, wheel = R ? (donor ?? R).wheel : wheels.get(wk) ?? wheels.set(wk, wheelGeo(sp, lo)).get(wk)!; trimMat ??= gloss(0xffffff, 0.1, 110, null); this.paint = gloss(color, 0.09, 150, R ? null : F); this.tail = new THREE.MeshBasicMaterial({ color: 0x9a100e, vertexColors: true });
+    const a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); a.castShadow = cast; b.castShadow = cast && !R; this.body.add(a, b, c); this.root.add(this.body);
+    if (R) PLATES[want as RealKind].forEach(([y, d], i) => { const m = new THREE.Mesh(plates(), trimMat!); m.position.set(0, y, i ? R.z[1] + d : R.z[0] - d); m.rotation.y = i ? 0 : Math.PI; this.body.add(m); });
+    const top = R ? R.top : F.ROOF(0.35), z0 = R ? R.z[0] : F.z0, len = R ? R.z[1] - R.z[0] : F.z1 - F.z0;
+    if (taxi) this.body.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 1.4).translate(0, top + 0.05, 0.35), new THREE.MeshBasicMaterial({ color: 0xffc928 })));
+    for (const [x, y, z] of (R ? R.wheels : [[0.8, WR, ZF], [0.8, WR, ZR]]).flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, y, z); if (R && donor) w.scale.setScalar(R.wheels[1][3] / donor.wheels[1][3]); w.scale.x *= Math.sign(x); w.rotation.order = 'YXZ'; w.castShadow = cast && !R; this.wheels.push(w); this.root.add(w); }
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, len * 1.24).rotateX(-Math.PI / 2).translate(0, 0, z0 + len / 2), new THREE.MeshBasicMaterial({ map: blob(), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); this.shadow.position.y = 0.03; this.shadow.renderOrder = -1; this.root.add(this.shadow); this.root.rotation.order = 'YXZ';
   }
   pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean) {
     this.root.rotation.set(pitch, -yaw, -roll); this.body.position.y = bounce; this.wheels.forEach((w, i) => w.rotation.set(-spin, i < 2 ? -steer : 0, 0)); this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);

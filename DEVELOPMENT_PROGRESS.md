@@ -30,12 +30,13 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (visual update, 2026-12-24)
 
-- Unit: 42 of 42 pass. Browser: 8 of 8 pass.
-- Autopilot soak: 3.9 km and 3.5 km, no wall hits, resets or load errors.
+- Unit: 46 of 46 pass. Browser: 8 of 8 pass.
+- Autopilot soak: 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
 
 - Cars: four curved bodies (sports saloon for the player; saloon, hatchback, SUV and taxi in traffic). Windows and door lines are cut in the shader.
+- Real car models (2026-12-24): the player drives an E60-shape 5-series; traffic is a VAZ 2107, a Veloster, a Q3 and a Q3 taxi. Converted by `tools/convert_car.py`, about 0.7 MB for all four, credits in `CREDITS.md`. Badges removed; design rights of the car makers are not cleared, which matters if the game is ever sold. If a file fails to load, the built-in body is used.
 - Buildings: sharper facades with painted depth, street-level shops, cornices, tiled roofs, sky reflections. Shop signs are generic words, not real businesses.
 - Trees: leaf-card crowns, cypresses, palms by the sea, bushes, light wind sway, ground shadows.
 - Roads: kerbs, wheel tracks, light cracks, softer seams. Filmic tone mapping.
@@ -53,6 +54,8 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | Low | 2.3 / 6.3 ms | 64 | 88k | 1.0 / 3.4 s |
 | Low, CPU 4x slower, 10 Mbit/s | 9.5 / 18.7 ms | 71 | 93k | 3.2 / 3.7 s |
 | High | 3.2 / 7.0 ms | 116 | 230k | 0.9 / 6.3 s |
+
+With the real car models: Low 104k triangles / 61 calls, script 2.4 ms average; Low with 4x slower CPU 10.9 ms average, 21.1 ms p95; High 243k / 113. The heaviest High views checked reach 311k-316k, slightly over the 300k budget.
 
 Low now draws about 60% more triangles than before the update, still inside the 150k-300k budget. The effect on a real laptop GPU is not measured.
 

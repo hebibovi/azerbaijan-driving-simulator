@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK, laneOffset, roadLanes } from '../core/geo';
-import { CarModel, type CarKind } from '../vehicle/carModel';
+import { CarModel, type RealKind } from '../vehicle/carModel';
 import type { Car } from '../vehicle/physics';
 import type { Ground } from '../world/ground';
 import type { Road } from '../world/pack';
@@ -9,7 +9,7 @@ interface Lane { road: Road; ox: number; oz: number; len: number; cum: Float32Ar
 interface Agent { model: CarModel; on: boolean; lane: Lane; dir: 1 | -1; s: number; v: number; x: number; y: number; z: number; yaw: number; spin: number; k: number; next: { lane: Lane; dir: 1 | -1 } | null; stun: number; stuck: number; ob: Car['obstacles'][number] }
 const key = (x: number, z: number) => Math.round(x) + ',' + Math.round(z);
 const COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c, 0xf2f2f2];
-const FLEET: CarKind[] = ['sedan', 'suv', 'hatch', 'sport', 'suv', 'sedan'], TAXI = 4;   // one purple Baku taxi
+const FLEET: RealKind[] = ['lada', 'q3', 'veloster', 'lada', 'q3', 'veloster'], TAXI = 4;   // one purple Baku taxi
 const ok = (r: Road) => r.cls <= 6 && !r.unpaved;
 
 export class Traffic {

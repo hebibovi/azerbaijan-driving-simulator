@@ -7,7 +7,7 @@ import { useStore, type Bench } from '../core/store';
 import { Nav } from '../nav/client';
 import type { Route } from '../nav/graph';
 import { Traffic } from '../traffic/traffic';
-import { CarModel } from '../vehicle/carModel';
+import { CarModel, loadCars } from '../vehicle/carModel';
 import { Car } from '../vehicle/physics';
 import { FOG, Materials } from '../world/materials';
 import { SUN } from '../world/mesher';
@@ -31,8 +31,8 @@ export class Game {
   private raf = 0; private last = 0; private scale = 1; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; private hudT = 0; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private dead = false; private pendingSpawn: { x: number; z: number; yaw: number | null; min: number } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky = sky(); private lift = 0.09;
 
   static async load() { // shared by all profiles, small
-    const man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
-    const far = await gunzip(await getBytes(`${BASE}far.bin?v=${man.version}`)); return { man, far };
+    const cars = loadCars(import.meta.env.BASE_URL), man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
+    const far = await gunzip(await getBytes(`${BASE}far.bin?v=${man.version}`)); await cars; return { man, far };
   }
   constructor(private host: HTMLElement, public data: { man: Manifest; far: Uint8Array }, id: ProfileId) {
     const P = (this.P = PROFILES[id]); this.canvas.id = 'view'; this.canvas.tabIndex = -1; host.prepend(this.canvas);
@@ -43,7 +43,7 @@ export class Game {
     this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.scene.add(this.sky, this.farT.mesh, this.water.mesh, this.tower);
     this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root);
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
-    this.model = new CarModel(0xd6d5d0, P.shadows > 0, 'sport'); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
+    this.model = new CarModel(0xc2c5c7, P.shadows > 0, 'e60'); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
     this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); };
     this.stream.onNet = (ok) => set({ online: ok });
     this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
