@@ -7,7 +7,7 @@ export interface Profile {
 export const PROFILES: Record<ProfileId, Profile> = {
   low: { id: 'low', maxW: 1280, maxH: 720, targetFps: 30, minScale: 0.6, view: 950, near: 320, farPlane: 14000, trees: 0.6, lamps: true, texN: 256, facade: 512, aniso: 4, shadows: 0, traffic: 4, antialias: false, farCells: 48 },
   medium: { id: 'medium', maxW: 1600, maxH: 900, targetFps: 40, minScale: 0.65, view: 1150, near: 420, farPlane: 20000, trees: 0.7, lamps: true, texN: 256, facade: 512, aniso: 4, shadows: 1024, traffic: 6, antialias: true, farCells: 64 },
-  high: { id: 'high', maxW: 1920, maxH: 1080, targetFps: 55, minScale: 0.7, view: 1500, near: 540, farPlane: 28000, trees: 1, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 2048, traffic: 6, antialias: true, farCells: 80 },
+  high: { id: 'high', maxW: 1920, maxH: 1080, targetFps: 55, minScale: 0.7, view: 1340, near: 500, farPlane: 28000, trees: 1, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 2048, traffic: 6, antialias: true, farCells: 80 },
 };
 export interface Caps { webgl2: boolean; renderer: string; software: boolean; memory: number | null; cores: number; maxTex: number; recommended: ProfileId; reason: string }
 

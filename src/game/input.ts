@@ -5,7 +5,7 @@ export class Input {
     const on = <K extends keyof WindowEventMap>(t: EventTarget, k: K, f: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, o); this.off.push(() => t.removeEventListener(k, f as EventListener, o)); };
     on(window, 'keydown', (e) => { if ((e.target as HTMLElement).tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F3'].includes(e.code) && this.enabled()) e.preventDefault(); if (!e.repeat) { this.down.add(e.code); this.action(e.code); } });
     on(window, 'keyup', (e) => this.down.delete(e.code)); on(window, 'blur', () => this.down.clear());
-    on(el, 'pointerdown', (e) => { this.drag.active = true; el.setPointerCapture?.(e.pointerId); }); on(window, 'pointerup', () => (this.drag.active = false));
+    on(el, 'pointerdown', (e) => { this.drag.active = true; el.setPointerCapture?.(e.pointerId); }); for (const k of ['pointerup', 'pointercancel'] as const) on(window, k, () => (this.drag.active = false));
     on(window, 'pointermove', (e) => { if (!this.drag.active) return; this.drag.x += e.movementX * 0.005; this.drag.y = Math.min(0.9, Math.max(-0.15, this.drag.y + e.movementY * 0.004)); this.drag.last = performance.now(); });
     on(el, 'wheel', (e) => { this.zoom = Math.min(2.4, Math.max(0.6, this.zoom * (1 + e.deltaY * 0.001))); }, { passive: true });
   }

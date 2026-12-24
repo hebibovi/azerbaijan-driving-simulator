@@ -49,3 +49,14 @@ test('car choice changes the car, survives a refresh and drives', async ({ page 
   await page.reload(); await page.waitForSelector('#free-drive', { timeout: 60000 }); await expect(page.locator('.car-row b')).toHaveText('Mercedes-AMG GT 63'); expect(await page.evaluate(() => [__ads.model.paint.color.getHex(), __ads.car.power.top])).toEqual([0xa3161d, 62]);
   await page.click('#open-garage'); await page.click('#drive-car'); await page.waitForSelector('.gauge', { timeout: 60000 }); await page.keyboard.down('KeyW'); await page.waitForTimeout(3000); expect((await st(page)).v).toBeGreaterThan(4); expect(errs).toEqual([]);
 });
+test('changing graphics in the menu does not touch the saved place; a new drive starts without the old route', async ({ page }) => {
+  const errs = await boot(page), saved = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open('ads', 1); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('save'); g.onsuccess = () => { q.result.close(); r(g.result ?? null); }; }; }));
+  await page.waitForFunction(() => __ads.ready(), null, { timeout: 60000 }); await page.click('.seg button:has-text("Medium")'); await page.waitForTimeout(700); expect(await saved()).toBeNull();
+  await start(page); await page.waitForFunction(() => __ads.nav.stage > 0); await page.evaluate(async () => { const s = __ads.car.s; await __ads.setDestination(s.x + 1200, s.z - 600, 'x'); }); await page.keyboard.press('KeyT'); await page.waitForTimeout(300); expect((await page.evaluate(() => __ads.follow !== null))).toBe(true);
+  await page.keyboard.press('Escape'); await page.click('.pause .row .alt'); expect(await saved()).not.toBeNull(); await start(page); await page.waitForTimeout(1500); expect(await page.evaluate(() => [__ads.route, __ads.car.speed])).toEqual([null, 0]); expect(errs).toEqual([]);
+});
+test('leaving a performance test returns the car and the game still starts', async ({ page }) => {
+  const errs = await boot(page); await page.click('.places button >> nth=3'); await start(page); const a = await st(page); await page.evaluate(() => void __ads.benchmark(30)); await page.waitForFunction(() => __ads.follow && document.querySelector('.gauge'), null, { timeout: 60000 }); await page.waitForTimeout(1500);
+  await page.keyboard.press('Escape'); await expect(page.locator('.pause')).toBeVisible(); await page.waitForFunction(() => __ads.ready(), null, { timeout: 60000 }); const b = await st(page); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(3);
+  await page.click('.pause .row .alt'); await start(page); expect(errs).toEqual([]);
+});

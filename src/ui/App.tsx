@@ -14,7 +14,7 @@ interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?
 export function App() {
   const host = useRef<HTMLDivElement>(null), game = useRef<Game | null>(null), data = useRef<Awaited<ReturnType<typeof Game.load>> | null>(null), [g, setG] = useState<Game | null>(null), s = useStore(), t = useT(), [place, setPlace] = useState('bulvar');
   const make = useCallback((id: ProfileId) => {
-    const o = game.current, at = o && { ...o.car.s }, dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.start(); setG(n);
+    const o = game.current, at = o && (o.pendingSpawn ?? { ...o.car.s, min: 6 }), dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw, at.min); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.start(); setG(n);
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
@@ -24,10 +24,10 @@ export function App() {
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
   const prefs = (p: Prefs) => { const c = useStore.getState(); c.set(p); void kvSet('prefs', { profile: c.profile, lang: c.lang, mute: c.mute, auto: c.auto, car: c.car, paint: c.paint, ...p }); if (p.lang) document.documentElement.lang = p.lang; if (p.mute !== undefined) { game.current?.sound.mute(p.mute); if (!p.mute) game.current?.sound.start(); } };
   const quality = (id: ProfileId) => { if (id !== s.profile) { prefs({ profile: id }); make(id); } };
-  const pickCar = (id: CarId) => { if (id === useStore.getState().car) return; const paint = carOf(id).color; prefs({ car: id, paint }); void game.current?.setCar(id, paint); };
+  const pickCar = (id: CarId) => { if (id === useStore.getState().car) return; const paint = carOf(id).color; prefs({ car: id, paint }); void game.current?.setCar(id); };
   const repaint = (paint: number) => { prefs({ paint }); game.current?.model.paint.color.setHex(paint); };
   const garage = (on: boolean) => { const d = game.current?.input; if (d) { d.drag.x = d.drag.y = 0; d.zoom = 1; } s.set({ garage: on }); };
-  const enter = async (save?: boolean) => { const q = game.current!; if (!s.mute) q.sound.start(); s.set({ phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
+  const enter = async (save?: boolean) => { const q = game.current!; if (!save) q.clearRoute(); s.set({ autopilot: false }); if (!s.mute) q.sound.start(); s.set({ phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
   useEffect(() => { if (s.phase !== 'loading' || s.benching) return; const i = setInterval(() => { if (game.current?.ready()) useStore.getState().set({ phase: 'driving' }); }, 120); return () => clearInterval(i); }, [s.phase, s.benching]);
   useEffect(() => { if (s.phase === 'menu') game.current?.spawnPlace(place); }, [place, s.phase]);
   const play = s.phase === 'driving' || s.phase === 'paused';
@@ -36,7 +36,7 @@ export function App() {
   return <div className="app" data-phase={s.phase} ref={host}>
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
     {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
-    {s.phase === 'menu' && s.garage && <Garage pick={pickCar} paint={repaint} close={() => garage(false)} drive={() => { garage(false); void enter(); }} />}
+    {s.phase === 'menu' && s.garage && <Garage g={g} pick={pickCar} paint={repaint} close={() => garage(false)} drive={() => { garage(false); void enter(); }} />}
     {s.phase === 'menu' && !s.garage && <main className="menu">
       <h1>{t('title')}</h1><p className="tag">{t('tagline')}</p>
       <div className="car-row"><div><span>{t('car')}</span><b>{carOf(s.car).name}</b></div><button className="alt" id="open-garage" onClick={() => garage(true)}>{t('change')}</button></div>
@@ -71,7 +71,7 @@ function Hud({ g }: { g: Game }) {
     {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
     <MiniMap g={g} />
     <div className="street">{h.street || (h.offroad ? t('offroad') : '')}</div>
-    <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 200) * C} 999`} /></svg><strong>{v}</strong><span>km/h {h.gear}</span>{h.limit > 0 && <em>{h.limit}</em>}</div>
+    <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /></svg><strong>{v}</strong><span>km/h {h.gear}</span>{h.limit > 0 && <em>{h.limit}</em>}</div>
     {help && !b && <div className="help"><Keys /></div>}
   </div>;
 }

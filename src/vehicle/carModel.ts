@@ -213,6 +213,7 @@ export function parseCar(buf: ArrayBuffer): RealCar {
 export async function loadCars(base: string, want: readonly RealKind[] = REAL) {
   await Promise.all(want.map(async (k) => { if (real.has(k)) return; try { const r = await fetch(`${base}data/cars/${k}.bin?v=1`); if (!r.ok) throw new Error(String(r.status)); real.set(k, parseCar((await gunzip(new Uint8Array(await r.arrayBuffer()))).slice().buffer as ArrayBuffer)); } catch (e) { console.warn('car mesh', k, e); } }));
 }
+export const hasCar = (k: RealKind) => real.has(k);
 /** Our own plate, so no real registration or dealer name is shown. */
 let plateG: THREE.BufferGeometry | null = null;
 function plates() {

@@ -67,6 +67,17 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts`): seven cars, eight colours, drag to turn, choice kept between visits. Each car has its own acceleration and top speed; these are game values, not measured data. Only the chosen car's detailed mesh is downloaded (270-390 KB). Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
 
+## Fixed after the car choice update
+
+- Blank frame each time the adaptive resolution changed (canvas was resized after drawing).
+- Changing graphics or hiding the tab in the menu overwrote the place kept for Continue.
+- A new drive kept the old route and autopilot, so the car drove off by itself.
+- Leaving a running performance test left the game stuck on loading. Escape now ends the test, and the car returns to where it was.
+- Chase and car choice cameras no longer go through buildings; the car stays visible above the bar on low screens.
+- Driving keys take over from the autopilot. Turning adaptive resolution off restores full resolution.
+- Map search: Enter always uses the typed text, late results no longer reopen the list.
+- High view distance is 1,340 m, to stay inside 300k triangles in the heaviest views checked.
+
 ## Known limits
 
 - Only about 4% of buildings have a known height or floor count. The rest are estimated from footprint, land use and distance to the centre, so ordinary skylines are plausible, not exact.
