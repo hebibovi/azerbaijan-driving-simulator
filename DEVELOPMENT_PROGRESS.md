@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 74 of 74 pass. Browser: 18 of 18 pass, four for the garage and three for customization.
+- Unit: 75 of 75 pass. Browser: 19 of 19 pass, four for the garage, three for customization, one for stance and shadow.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -82,6 +82,12 @@ Replaces the earlier car choice screen.
 - Memory: only the player's car, the previewed car and the three traffic meshes are held. Others are freed on leaving them.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
+## Fixed: car leaning off the road, trembling shadow (2026-12-24)
+
+- The cross slope of the road tilted the car the wrong way, and weight transfer tilted the wheels with the body: in a bend one wheel rose up to 12 cm and another sank 8 cm. Now the wheels follow the road (`pitch`, `roll`) and only the body leans (`dive`, `lean`). Speed, steering and grip are unchanged.
+- The sun's shadow area moved in 1 m steps, so the edge of the car's shadow crawled. It is now locked to the car.
+- The shadow had holes and no wheels, because only the open body shell cast it. A light closed body with wheels casts it now (`caster` in `src/vehicle/carModel.ts`).
 
 ## Vehicle customization (ADS Update 02, 2026-12-24)
 
