@@ -1,0 +1,7 @@
+node_modules
+dist
+.gisdata
+test-results
+playwright-report
+__pycache__
+dist-bundled

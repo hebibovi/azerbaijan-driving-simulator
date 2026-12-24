@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { PROFILES, type Profile, type ProfileId } from '../core/config';
+import { CHUNK, laneOffset, roadWidth, toWorld } from '../core/geo';
+import { kvGet, kvSet } from '../core/idb';
+import { getBytes } from '../core/net';
+import { useStore, type Bench } from '../core/store';
+import { Nav } from '../nav/client';
+import type { Route } from '../nav/graph';
+import { Traffic } from '../traffic/traffic';
+import { CarModel } from '../vehicle/carModel';
+import { Car } from '../vehicle/physics';
+import { FOG, Materials } from '../world/materials';
+import { SUN } from '../world/mesher';
+import { Far, gunzip, type Manifest } from '../world/pack';
+import { FarTerrain, sky, tvTower, water } from '../world/scenery';
+import { Streamer } from '../world/streamer';
+import { Sound } from './audio';
+import { Follower } from './autopilot';
+import { Input } from './input';
+import { PLACES } from './places';
+
+THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\nfloat fogFactor=1.-exp(-fogDensity*vFogDepth);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);\n#endif';
+export interface Save { x: number; z: number; yaw: number }
+export const BASE = new URL('data/', document.baseURI).href;
+const set = (p: Parameters<ReturnType<typeof useStore.getState>['set']>[0]) => useStore.getState().set(p);
+
+export class Game {
+  canvas = document.createElement('canvas'); renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam: THREE.PerspectiveCamera; P: Profile; mats: Materials; stream: Streamer; far: Far; farT: FarTerrain; water: ReturnType<typeof water>; tower = tvTower(); sun: THREE.DirectionalLight;
+  car: Car; model: CarModel; traffic: Traffic; input: Input; sound = new Sound(); nav: Nav;
+  route: Route | null = null; follow: Follower | null = null; dest: { x: number; z: number; name: string } | null = null; origin = { x: 0, z: 0 };
+  private raf = 0; private last = 0; private scale = 1; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; private hudT = 0; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private dead = false; private pendingSpawn: { x: number; z: number; yaw: number | null; min: number } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky = sky(); private lift = 0.09;
+
+  static async load() { // shared by all profiles, small
+    const man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
+    const far = await gunzip(await getBytes(`${BASE}far.bin?v=${man.version}`)); return { man, far };
+  }
+  constructor(private host: HTMLElement, public data: { man: Manifest; far: Uint8Array }, id: ProfileId) {
+    const P = (this.P = PROFILES[id]); this.canvas.id = 'view'; this.canvas.tabIndex = -1; host.prepend(this.canvas);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: P.antialias, powerPreference: 'high-performance', alpha: false, stencil: false }); const R = this.renderer; R.info.autoReset = false; R.shadowMap.enabled = P.shadows > 0; R.shadowMap.type = THREE.PCFShadowMap;
+    this.cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.45, P.farPlane); this.scene.fog = new THREE.FogExp2(FOG.getHex(), P.id === 'low' ? 0.00058 : P.id === 'medium' ? 0.0004 : 0.00027);
+    this.scene.add(new THREE.HemisphereLight(0xcfe0f0, 0x8d7f68, 1.55)); this.sun = new THREE.DirectionalLight(0xfff0d8, 2.5); this.sun.position.set(...SUN); this.scene.add(this.sun, this.sun.target);
+    if (P.shadows) { this.sun.castShadow = true; this.sun.shadow.mapSize.set(P.shadows, P.shadows); const c = this.sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 220; this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05; }
+    this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.scene.add(this.sky, this.farT.mesh, this.water.mesh, this.tower);
+    this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root);
+    this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
+    this.model = new CarModel(0xb3121d, P.shadows > 0); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
+    this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); };
+    this.stream.onNet = (ok) => set({ online: ok });
+    this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
+    this.input = new Input(this.canvas, (c) => this.action(c), () => useStore.getState().phase === 'driving' && !useStore.getState().map);
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.dead) set({ ctxLost: true }); }); this.canvas.addEventListener('webglcontextrestored', () => { set({ ctxLost: false }); this.adaptT = 0; this.fn = 0; });
+    addEventListener('resize', this.resize); addEventListener('online', this.onOnline); document.addEventListener('visibilitychange', this.onVis); this.resize();
+  }
+  private onOnline = () => { this.stream.retryNow(); };
+  private onVis = () => { if (document.hidden) { this.input.down.clear(); this.save(); this.sound.suspend(); if (useStore.getState().phase === 'driving' && !this.benchS) this.pause(true); } else { this.last = performance.now(); this.fn = 0; if (!useStore.getState().mute && useStore.getState().phase === 'driving') this.sound.start(); } };
+  resize = () => {
+    const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, this.P.maxW / (w * dpr), this.P.maxH / (h * dpr)) * dpr * this.scale;
+    this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h > 1.2 ? 60 : 75; this.cam.updateProjectionMatrix();
+  };
+  /** Ask for a start point; the car is placed once that chunk is loaded. */
+  spawn(x: number, z: number, yaw: number | null = null, min = 6) { this.pendingSpawn = { x, z, yaw, min }; this.car.s = { ...this.car.s, x, z, y: this.stream.ground.terrain(x, z), vx: 0, vz: 0, vy: 0 }; this.car.prev = { ...this.car.s }; this.traffic.clear(); this.saveOn = false; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }
+  spawnPlace(id: string) { const p = PLACES.find((q) => q.id === id) ?? PLACES[0], [x, z] = toWorld(p.lon, p.lat); this.spawn(x, z, null, p.min); }
+  private trySpawn() {
+    const p = this.pendingSpawn!; if (!this.stream.has(p.x, p.z) || this.stream.loadedFraction(p.x, p.z, 200) < 1) return; const g = this.stream.ground;
+    const r = g.nearestRoad(p.x, p.z, 750, (q) => q.cls <= p.min && q.cls >= 1 && !q.unpaved) ?? g.nearestRoad(p.x, p.z, 600, (q) => q.cls <= 7) ?? g.nearestRoad(p.x, p.z, 900);
+    if (r && p.yaw === null) { const o = laneOffset(r.road.cls, r.road.oneway, r.road.link, 0); this.car.place(r.x - r.tz * o, r.z + r.tx * o, Math.atan2(r.tx, -r.tz)); } else this.car.place(p.x, p.z, p.yaw ?? 0);
+    this.pendingSpawn = null; this.camYaw = this.car.s.yaw; this.camP.set(NaN, 0, 0); this.saveOn = true;
+  }
+  resetCar() { const s = this.car.s, r = this.stream.ground.nearestRoad(s.x, s.z, 400, (q) => q.cls <= 7); if (!r) return; const d = r.tx * Math.sin(s.yaw) - r.tz * Math.cos(s.yaw) < 0 && !r.road.oneway ? -1 : 1, o = laneOffset(r.road.cls, r.road.oneway, r.road.link, 0); this.car.place(r.x - r.tz * d * o, r.z + r.tx * d * o, Math.atan2(r.tx * d, -r.tz * d)); this.camP.set(NaN, 0, 0); }
+  action(code: string) {
+    const st = useStore.getState(); if (code === 'F3' || code === 'KeyP') { set({ perfOpen: !st.perfOpen }); return; }
+    if (code === 'Escape') { if (st.map) set({ map: false }); else if (st.settings) set({ settings: false }); else if (st.phase === 'driving') this.pause(true); else if (st.phase === 'paused') this.pause(false); return; }
+    if (st.phase !== 'driving') return; if (code === 'KeyM') { set({ map: !st.map }); return; } if (st.map) return; if (code === 'KeyC') { this.camMode = (this.camMode + 1) % 3; this.camP.set(NaN, 0, 0); } else if (code === 'KeyR') this.resetCar(); else if (code === 'KeyT') set({ autopilot: !!this.follow && !st.autopilot });
+  }
+  pause(on: boolean) { set({ phase: on ? 'paused' : 'driving' }); if (on) { this.save(); this.sound.update(0, 0, 0, false, false); } else if (!useStore.getState().mute) this.sound.start(); }
+  save() { if (!this.saveOn || this.pendingSpawn) return; const { x, z, yaw } = this.car.s; void kvSet('save', { x, z, yaw } satisfies Save); set({ hasSave: true }); }
+  start() { this.last = performance.now(); const f = (t: number) => { if (this.dead) return; this.raf = requestAnimationFrame(f); this.frame(t); }; this.raf = requestAnimationFrame(f); }
+
+  async setDestination(x: number, z: number, name: string, force = true) {
+    const s = this.car.s, d = { x, z, name }; if (force) this.dest = d; const far = Math.hypot(x - s.x, z - s.z) > 1 && (x < -32000 || x > 48000 || z < -32000 || z > 16000 || s.x < -32000 || s.z > 16000); if (far && this.nav.stage < 2) { this.nav.more(); for (let i = 0; i < 200 && this.nav.stage < 2; i++) await new Promise((r) => setTimeout(r, 100)); }
+    const r = await this.nav.route([s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw)], [x, z]); if (this.dest !== d) return this.route; this.route = r; this.follow = r && r.pts.length > 3 ? new Follower(r.pts) : null; return r;
+  }
+  clearRoute() { this.route = null; this.follow = null; this.dest = null; set({ autopilot: false }); }
+  heap() { return ((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1e6; }
+  /** Autopilot drive across the city with frame statistics. */
+  async benchmark(seconds = 60) {
+    set({ phase: 'loading', bench: null, benching: 0.001 }); this.clearRoute(); this.spawnPlace('bulvar'); while (this.pendingSpawn || this.stream.stats.pending || !this.nav.stage) { await new Promise((r) => setTimeout(r, 100)); if (this.dead) return null; }
+    const [x, z] = toWorld(50.0485, 40.4655); await this.setDestination(x, z, 'bench'); set({ phase: 'driving', autopilot: true }); this.benchS = { t: 0, f: [], js: [], calls: 0, tris: 0, heap: this.heap(), built: this.stream.stats.built, km: 0, n: 0, dur: seconds };
+    while (this.benchS && this.benchS.t < seconds) { await new Promise((r) => setTimeout(r, 100)); if (this.dead) return null; } const b = this.benchS; if (!b) return null; this.benchS = null; const f = b.f.sort((a, c) => a - c), q = (p: number) => f[Math.min(f.length - 1, Math.floor(f.length * p))], sum = f.reduce((s, v) => s + v, 0), w1 = f.slice(Math.floor(f.length * 0.99));
+    const js = b.js.sort((a, c) => a - c); const out: Bench = { when: new Date().toISOString(), profile: this.P.id, renderer: useStore.getState().caps?.renderer ?? '', seconds: Math.round(b.t), km: +(b.km / 1000).toFixed(2), fps: +(1000 / (sum / f.length)).toFixed(1), p95: +q(0.95).toFixed(1), jsAvg: +(js.reduce((s, v) => s + v, 0) / js.length).toFixed(2), js95: +js[Math.floor(js.length * 0.95)].toFixed(2), texMB: Math.round(this.stream.stats.texMB), geoMB: Math.round(this.stream.stats.geoMB), p99: +q(0.99).toFixed(1), worst: +f[f.length - 1].toFixed(1), low1: +(1000 / (w1.reduce((s, v) => s + v, 0) / w1.length)).toFixed(1), calls: Math.round(b.calls / b.n), tris: Math.round(b.tris / b.n), heapStart: Math.round(b.heap), heapEnd: Math.round(this.heap()), chunksBuilt: this.stream.stats.built - b.built, res: `${this.canvas.width}x${this.canvas.height}` };
+    const log = (await kvGet<Bench[]>('benchmarks')) ?? []; log.push(out); void kvSet('benchmarks', log.slice(-50)); this.clearRoute(); set({ phase: 'paused', bench: out, benching: 0, autopilot: false }); return out;
+  }
+
+  private frame(now: number) {
+    const c0 = performance.now();
+    const st = useStore.getState(), raw = now - this.last; this.last = now; const dt = Math.min(0.1, raw / 1000), S = this.car.s, driving = st.phase === 'driving'; if (st.ctxLost) return;
+    if (raw < 1000) { this.frames[this.fi] = raw; this.fi = (this.fi + 1) % 240; this.fn = Math.min(240, this.fn + 1); }
+    if (this.pendingSpawn) this.trySpawn();
+    let a = 1; const ctl = driving && !this.pendingSpawn ? (st.autopilot && this.follow ? this.follow.drive(this.car, 24) : st.map ? { throttle: 0, brake: Math.abs(this.car.speed) > 0.5 ? 0.4 : 0, steer: 0, hand: false } : this.input.controls()) : { throttle: 0, brake: 0, steer: 0, hand: false };
+    // never simulate over ground that has not arrived yet
+    if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.car.update(dt, ctl); if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); }
+    const s = this.car.s, v = this.car.view(a);
+    if (Math.hypot(s.x - this.origin.x, s.z - this.origin.z) > 800) { const nx = Math.round(s.x / CHUNK) * CHUNK, nz = Math.round(s.z / CHUNK) * CHUNK; this.camP.x += this.origin.x - nx; this.camP.z += this.origin.z - nz; this.origin = { x: nx, z: nz }; this.stream.root.position.set(-nx, 0, -nz); }
+    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); if (driving || st.phase === 'menu') this.traffic.update(dt, this.car, this.P.view, O.x, O.z);
+    this.lift += ((s.onRoad ? 0.09 : 0.01) - this.lift) * Math.min(1, dt * 6); this.model.root.position.set(v.x - O.x, v.y + this.lift, v.z - O.z); this.model.pose(v.yaw, v.pitch, v.roll, v.bounce, v.steer, v.wheel, ctl.brake > 0 || ctl.hand); this.model.root.visible = !this.pendingSpawn && !(this.camMode === 2 && driving);
+    this.tower.position.set(this.tower.userData.x - O.x, this.far.at(this.tower.userData.x, this.tower.userData.z) - 4, this.tower.userData.z - O.z); this.water.mesh.position.x = v.x - O.x; this.water.mesh.position.z = v.z - O.z; this.water.u.uT.value = now / 1000; this.water.u.uO.value.set(O.x % 60000, O.z % 60000);
+    this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.set(Math.round(c.x), c.y, Math.round(c.z)); this.sun.position.set(...SUN).multiplyScalar(110).add(t); }
+    if (s.impact > 1.5) this.sound.hit(s.impact); s.impact = 0; if (!st.mute) { this.sound.update(this.car.speed, ctl.throttle, s.slip, !s.onRoad, driving); this.sound.setHorn(driving && !st.map && this.input.down.has('KeyH')); }
+    const R = this.renderer; R.info.reset(); R.render(this.scene, this.cam);
+    if (this.benchS && driving) { const b = this.benchS; b.t += raw / 1000; b.f.push(raw); b.calls += R.info.render.calls; b.tris += R.info.render.triangles; b.n++; if (this.follow && this.follow.off > 40) this.resetCar(); }
+    this.telemetry(dt, driving, now); if (this.benchS) this.benchS.js.push(performance.now() - c0);
+  }
+  private camera(v: ReturnType<Car['view']>, dt: number, phase: string, now: number) {
+    const c = this.cam, O = this.origin, px = v.x - O.x, pz = v.z - O.z, d = this.input.drag, sp = Math.hypot(v.vx, v.vz);
+    if (phase === 'menu' || phase === 'boot' || (phase === 'loading' && !this.saveOn)) { this.menuT += dt; const a = v.yaw + 2.5 + Math.sin(this.menuT * 0.07) * 0.5, r = 8.5; c.position.set(px + Math.sin(a) * r, v.y + 1.9, pz - Math.cos(a) * r); c.lookAt(px - Math.cos(a) * -1.6, v.y + 1.3, pz - Math.sin(a) * -1.6); this.camP.set(NaN, 0, 0); return; }
+    if (!d.active && now - d.last > 1600 && sp > 3) { const k = Math.exp(-dt * 2.5); d.x *= k; d.y *= k; }
+    if (this.camMode === 2) { const a = v.yaw + d.x, e = 1.18 + v.bounce; c.position.set(px + Math.sin(v.yaw) * 0.45, v.y + e, pz - Math.cos(v.yaw) * 0.45); c.lookAt(c.position.x + Math.sin(a) * 10, c.position.y + Math.sin(v.pitch) * 10 - 0.3 - d.y * 6, c.position.z - Math.cos(a) * 10); return; }
+    let e = v.yaw - this.camYaw; e = Math.atan2(Math.sin(e), Math.cos(e)); if (Number.isNaN(this.camP.x)) { this.camYaw = v.yaw; e = 0; } this.camYaw += e * (1 - Math.exp(-dt * 5)); const far = (this.camMode ? 9.6 : 6.3) * this.input.zoom + sp * 0.035, a = this.camYaw + d.x, up = (this.camMode ? 3.5 : 2.25) + d.y * far;
+    const tx = px - Math.sin(a) * far, tz = pz + Math.cos(a) * far; let ty = v.y + up; ty = Math.max(ty, this.stream.ground.height(tx + O.x, tz + O.z, v.y + 1) + 0.9);
+    if (Number.isNaN(this.camP.x)) this.camP.set(tx, ty, tz); this.camP.x = tx; this.camP.z = tz; this.camP.y += (ty - this.camP.y) * (1 - Math.exp(-dt * 7)); c.position.copy(this.camP); c.lookAt(px + Math.sin(a) * 3, v.y + 1.15, pz - Math.cos(a) * 3);
+  }
+  private telemetry(dt: number, driving: boolean, now: number) {
+    const s = this.car.s; this.adaptT += dt; this.hudT += dt; this.perfT += dt; this.saveT += dt; const n = this.fn; let sum = 0; for (let i = 0; i < n; i++) sum += this.frames[i]; const avg = n ? sum / n : 16;
+    if (this.adaptT > 1.5 && n > 40 && useStore.getState().auto) { this.adaptT = 0; const T = 1000 / this.P.targetFps; let k = this.scale; if (avg > T * 1.08) k = Math.max(this.P.minScale, k - (avg > T * 1.5 ? 0.12 : 0.05)); else if (avg < T * 0.8) k = Math.min(1, k + 0.04); if (Math.abs(k - this.scale) > 0.001) { this.scale = k; this.resize(); this.fn = 0; } }
+    if (this.follow && driving) { this.follow.update(s.x, s.z); if (this.follow.length - this.follow.s < 18 && !this.benchS) { this.clearRoute(); set({ toast: 'arrive' }); setTimeout(() => set({ toast: '' }), 3500); } else if (this.follow.off > 45 && this.dest && now - this.reroute > 5000 && !this.benchS) { this.reroute = now; const d = this.dest; void this.nav.route([s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw)], [d.x, d.z]).then((r) => { if (r && this.dest === d) { this.route = r; this.follow = new Follower(r.pts); } }); } }
+    if (this.hudT > 0.1) { this.hudT = 0; const v = this.car.speed, f = this.follow, r = this.route, t = f && r ? r.turns.find((q) => q.at > f.s + 2) : undefined; set({ hud: { speed: Math.abs(v * 3.6), gear: v < -0.5 ? 'R' : Math.abs(v) < 0.3 ? 'N' : 'D', street: this.lastRoad.street, limit: this.lastRoad.limit, offroad: !s.onRoad, hasRoute: !!f, turnIn: t && f ? t.at - f.s : 0, turnDir: t?.dir ?? 0, turnName: t?.name ?? '', left: f ? f.length - f.s : 0, eta: f && r ? r.time * (1 - f.s / f.length) : 0 }, benching: this.benchS ? Math.max(0.001, this.benchS.t / this.benchS.dur) : useStore.getState().benching }); if (useStore.getState().phase === 'loading') set({ progress: this.pendingSpawn ? this.stream.loadedFraction(this.pendingSpawn.x, this.pendingSpawn.z, 450) : 1 }); }
+    if (this.perfT > 0.5) { this.perfT = 0; const i = this.renderer.info, st = this.stream.stats, q = Array.from(this.frames.slice(0, n)).sort((x, y) => x - y); set({ perf: { fps: 1000 / avg, ms: avg, p95: q[Math.floor(n * 0.95)] ?? 0, calls: i.render.calls, tris: i.render.triangles, scale: this.scale, w: this.canvas.width, h: this.canvas.height, chunks: st.chunks, pending: st.pending, heap: this.heap(), tex: st.texMB + this.P.facade ** 2 * 53e-6 + 0.6 + (this.P.shadows ** 2 * 4) / 1e6, geo: st.geoMB, hits: st.hits, misses: st.misses, traffic: this.traffic.agents.filter((q) => q.on).length } }); }
+    if (this.saveT > 5) { this.saveT = 0; if (driving && !this.benchS) this.save(); if (driving && this.nav.stage === 1 && (s.x < -28000 || s.x > 44000 || s.z < -28000 || s.z > 12000)) this.nav.more(); }
+  }
+  ready(r = 450) { return !this.pendingSpawn && this.stream.loadedFraction(this.car.s.x, this.car.s.z, r) >= 1; }
+  dispose() { this.save(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
+}

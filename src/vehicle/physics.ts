@@ -1,0 +1,85 @@
+// Custom arcade car: fixed step, no rigid-body engine. World metres, yaw 0 = facing north (-z), positive = clockwise (right).
+import type { Ground, Hit } from '../world/ground';
+
+export interface Controls { throttle: number; brake: number; steer: number; hand: boolean }
+export interface CarState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; yawRate: number; steer: number; pitch: number; roll: number; bounce: number; grounded: boolean; onRoad: boolean; wheel: number; slip: number; impact: number }
+export const DT = 1 / 60, G = 9.81;
+export const SPEC = { wheelbase: 2.7, track: 1.56, halfLen: 2.25, halfWid: 0.92, engine: 7.2, top: 55, reverseTop: 9, brake: 10.5, roll: 0.16, drag: 0.0011, grip: 9.6, maxSteer: 0.6 };
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+export const newCar = (): CarState => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, steer: 0, pitch: 0, roll: 0, bounce: 0, grounded: true, onRoad: true, wheel: 0, slip: 0, impact: 0 });
+/** Maximum steering lock falls with speed so that lane changes stay controllable on a keyboard. */
+export const steerLimit = (v: number) => SPEC.maxSteer / (1 + (v * v) / 130);
+
+export class Car {
+  s = newCar(); prev = newCar(); private hits: Hit[] = []; private acc = 0; private roadT = 0; private pv = 0; private rv = 0; private bv = 0; private lastSafe = { x: 0, z: 0, yaw: 0 };
+  /** other cars as circles */ obstacles: { x: number; z: number; y: number; vx: number; vz: number; r: number; hit?: (ix: number, iz: number) => void }[] = [];
+  constructor(public ground: Ground, private roadDist: (x: number, z: number) => number = () => 0) {}
+  get speed() { const s = this.s; return s.vx * Math.sin(s.yaw) - s.vz * Math.cos(s.yaw); }
+  place(x: number, z: number, yaw: number, y = Infinity) { this.s = { ...newCar(), x, z, yaw, y: this.ground.height(x, z, y) }; this.prev = { ...this.s }; this.acc = 0; this.pv = this.rv = this.bv = 0; }
+  /** Advance by a variable frame time using fixed steps; returns the interpolation factor. */
+  update(dt: number, c: Controls) { this.acc = Math.min(this.acc + dt, 0.25); while (this.acc >= DT) { this.prev = { ...this.s }; this.step(c); this.acc -= DT; } return this.acc / DT; }
+  view(a: number): CarState { const p = this.prev, s = this.s, m = (u: number, v: number) => u + (v - u) * a; return { ...s, x: m(p.x, s.x), y: m(p.y, s.y), z: m(p.z, s.z), yaw: m(p.yaw, s.yaw), pitch: m(p.pitch, s.pitch), roll: m(p.roll, s.roll), bounce: m(p.bounce, s.bounce), wheel: m(p.wheel, s.wheel), steer: m(p.steer, s.steer) }; }
+
+  step(c: Controls) {
+    const s = this.s, S = SPEC, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
+    let vf = s.vx * fx + s.vz * fz, vl = s.vx * rx + s.vz * rz; const av = Math.abs(vf), v0 = vf;
+    if (--this.roadT <= 0) { this.roadT = 10; s.onRoad = this.roadDist(s.x, s.z) < 0.6; }
+    const grip = S.grip * (s.onRoad ? 1 : 0.62) * (c.hand ? 0.5 : 1);
+    // steering: quick to centre, slower to lock
+    const want = clamp(c.steer, -1, 1) * steerLimit(av), rate = (Math.abs(want) < Math.abs(s.steer) || want * s.steer < 0 ? 3.6 : 2) * DT * S.maxSteer / (1 + av / 28);
+    s.steer += clamp(want - s.steer, -rate * 1.6, rate * 1.6);
+    // surface under the wheels
+    const hb = S.wheelbase / 2, ht = S.track / 2, H = (a: number, b: number) => this.ground.height(s.x + fx * a + rx * b, s.z + fz * a + rz * b, s.y);
+    const fl = H(hb, -ht), fr = H(hb, ht), rl = H(-hb, -ht), rr = H(-hb, ht), gy = (fl + fr + rl + rr) / 4, sp = clamp((fl + fr - rl - rr) / (2 * S.wheelbase), -0.7, 0.7), sr = clamp((fr + rr - fl - rl) / (2 * S.track), -0.5, 0.5);
+    if (s.grounded) {
+      let a = 0; const thr = clamp(c.throttle, 0, 1), br = clamp(c.brake, 0, 1);
+      if (thr > 0) a += vf < -0.4 ? S.brake * thr : S.engine * thr * Math.max(0, 1 - (av / S.top) ** 1.6) * (s.onRoad ? 1 : 0.7);
+      let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : 0.5 + av * 0.05) + (thr === 0 && br === 0 ? 0.55 : 0);
+      if (br > 0) { if (vf > 0.4) resist += S.brake * br * (s.onRoad ? 1 : 0.7); else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
+      if (c.hand) resist += 5.5;
+      a -= (G * sp) / Math.hypot(1, sp);
+      vf += a * DT; const stop = resist * DT; if (Math.abs(vf) <= stop) vf = 0; else vf -= Math.sign(vf) * stop;
+      if (thr === 0 && br === 0 && Math.abs(vf) < 0.25 && Math.abs(sp) < 0.35) vf = 0;               // idle hold on slopes
+      // yaw follows a kinematic bicycle, capped by available grip
+      let yr = (vf / S.wheelbase) * Math.tan(s.steer); const cap = (grip * (c.hand ? 2.1 : 1.02)) / Math.max(3, av); yr = clamp(yr, -cap, cap);
+      s.yawRate += (yr - s.yawRate) * (1 - Math.exp(-DT * (c.hand ? 5 : 13)));
+      vl -= G * sr * 0.25 * DT; const lat = grip * DT * 1.15; vl = Math.abs(vl) <= lat ? 0 : vl - Math.sign(vl) * lat;
+    } else s.yawRate *= 0.995;
+    s.slip = Math.abs(vl) + (c.hand && av > 4 ? 2 : 0);
+    s.vx = fx * vf + rx * vl; s.vz = fz * vf + rz * vl; s.yaw += s.yawRate * DT;
+    const nyaw = s.yaw, fx2 = Math.sin(nyaw), fz2 = -Math.cos(nyaw);
+    // rotating the grounded velocity with the body is what tyres do; sideways remainder is slip
+    if (s.grounded) { const k = 1 - Math.min(1, s.slip / 14); const d = vf; s.vx += (fx2 * d - rz * 0 - (fx * d)) * k; s.vz += (fz2 * d - fz * d) * k; }
+    s.x += s.vx * DT; s.z += s.vz * DT;
+    // vertical: follow the surface, leave it over crests, settle back on landing
+    const ny = this.ground.height(s.x + fx2 * hb, s.z + fz2 * hb, s.y) * 0.5 + this.ground.height(s.x - fx2 * hb, s.z - fz2 * hb, s.y) * 0.5; void gy;
+    const free = s.y + s.vy * DT - 0.5 * G * DT * DT;
+    if (s.grounded ? free <= ny + 0.06 + av * 0.0012 : free <= ny) {
+      if (!s.grounded) { const im = Math.max(0, -s.vy); this.bv -= Math.min(1.6, im * 0.22); s.impact = Math.max(s.impact, im * 0.5); }
+      const nv = (ny - s.y) / DT; const lim = 1 + av * 0.45; s.vy = clamp(nv, -lim, lim); s.y = ny; s.grounded = true;
+    } else { s.vy -= G * DT; s.y = free; s.grounded = false; }
+    this.collide();
+    // body attitude: slope plus spring-damped weight transfer
+    const acc = (vf - v0) / DT, tp = (s.grounded ? Math.atan(sp) : s.pitch * 0.995) + clamp(acc * 0.0045, -0.05, 0.04), tr = (s.grounded ? Math.atan(sr) : s.roll * 0.995) - clamp(s.yawRate * vf * 0.0055, -0.07, 0.07);
+    this.pv += ((tp - s.pitch) * 170 - this.pv * 20) * DT; s.pitch += this.pv * DT; this.rv += ((tr - s.roll) * 170 - this.rv * 20) * DT; s.roll += this.rv * DT;
+    this.bv += (-s.bounce * 190 - this.bv * 15) * DT; s.bounce = clamp(s.bounce + this.bv * DT, -0.13, 0.13);
+    s.wheel += (vf * DT) / 0.33;
+    if (s.grounded && s.onRoad && Math.abs(vf) > 2) this.lastSafe = { x: s.x, z: s.z, yaw: s.yaw };
+    if (!Number.isFinite(s.x + s.y + s.z + s.yaw + s.vx + s.vz)) this.place(this.lastSafe.x, this.lastSafe.z, this.lastSafe.yaw);
+  }
+  private collide() {
+    const s = this.s, R = SPEC.halfWid + 0.03;
+    for (let pass = 0; pass < 2; pass++) for (const o of [1.32, 0, -1.32]) {
+      const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), px = s.x + fx * o, pz = s.z + fz * o;
+      this.ground.walls(px, pz, R, s.y, this.hits); let h: Hit | null = null; for (const q of this.hits) if (!h || q.depth > h.depth) h = q;
+      if (h) this.push(h.nx, h.nz, h.depth, o, 0, 0, 0.18);
+      for (const b of this.obstacles) { const dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz), r = R + b.r; if (d < r && d > 1e-4 && Math.abs(b.y - s.y) < 2.5) { const j = this.push(dx / d, dz / d, r - d, o, b.vx, b.vz, 0.1); if (j > 0) b.hit?.((-dx / d) * j, (-dz / d) * j); } }
+    }
+  }
+  /** Positional correction plus an impulse with friction and a yaw kick; returns the closing speed. */
+  private push(nx: number, nz: number, depth: number, arm: number, ox: number, oz: number, rest: number) {
+    const s = this.s; s.x += nx * depth; s.z += nz * depth; const rvx = s.vx - ox, rvz = s.vz - oz, vn = rvx * nx + rvz * nz; if (vn >= 0) return 0;
+    s.vx -= nx * vn * (1 + rest); s.vz -= nz * vn * (1 + rest); const tx = -nz, tz = nx, vt = s.vx * tx + s.vz * tz, f = clamp(vt, vn * 0.25, -vn * 0.25); s.vx -= tx * f; s.vz -= tz * f;
+    const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw); s.yawRate += clamp((fx * nz - fz * nx) * arm * -vn * 0.16, -1.6, 1.6); s.impact = Math.max(s.impact, -vn); return -vn;
+  }
+}

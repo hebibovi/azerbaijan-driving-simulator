@@ -1,0 +1,65 @@
+import * as THREE from 'three';
+import { CHUNK, SEA, toWorld } from '../core/geo';
+import type { Profile } from '../core/config';
+import { FOG, type Materials } from './materials';
+import { SUN } from './mesher';
+import type { Far } from './pack';
+
+/** Coarse horizon terrain. Cells covered by streamed chunks are cut out of the index. */
+export class FarTerrain {
+  mesh: THREE.Mesh; private n: number; private gx = NaN; private gz = NaN; private pos: Float32Array; private col: Float32Array; private idx: Uint32Array;
+  constructor(private far: Far, mats: Materials, p: Profile) {
+    const n = (this.n = p.farCells), V = (n + 1) ** 2; this.pos = new Float32Array(V * 3); this.col = new Float32Array(V * 3); this.idx = new Uint32Array(n * n * 6);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(V * 3), 3)); g.setIndex(new THREE.BufferAttribute(this.idx, 1));
+    this.mesh = new THREE.Mesh(g, mats.terrainFar); this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
+  }
+  update(x: number, z: number, has: (cx: number, cz: number) => boolean, force = false) {
+    const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK), n = this.n, g = this.mesh.geometry, moved = cx !== this.gx || cz !== this.gz;
+    if (!moved && !force) return;
+    if (moved) {
+      this.gx = cx; this.gz = cz; const nor = g.getAttribute('normal') as THREE.BufferAttribute, F = this.far, S = CHUNK;
+      const C: Record<number, number[]> = { 0: [0.42, 0.35, 0.21], 1: [0.36, 0.32, 0.25], 2: [0.2, 0.26, 0.09], 3: [0.1, 0.16, 0.06], 4: [0.35, 0.31, 0.13], 10: [0.1, 0.17, 0.17], 11: [0.28, 0.26, 0.13] };
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+        const X = (cx + i - n / 2) * S, Z = (cz + j - n / 2) * S, k = (j * (n + 1) + i) * 3, h = F.at(X, Z); this.pos[k] = X - cx * S; this.pos[k + 1] = h - 1.5; this.pos[k + 2] = Z - cz * S;
+        const dx = F.at(X - S, Z) - F.at(X + S, Z), dz = F.at(X, Z - S) - F.at(X, Z + S), l = Math.hypot(dx, 2 * S, dz); nor.setXYZ(k / 3, dx / l, (2 * S) / l, dz / l);
+        const c = C[F.coverAt(X, Z)] ?? C[0], sn = h > 2900 ? Math.min(1, (h - 2900) / 500) : 0; for (let q = 0; q < 3; q++) this.col[k + q] = c[q] * (1 - sn) + 0.85 * sn;
+      }
+      for (const a of ['position', 'color', 'normal']) g.getAttribute(a).needsUpdate = true;
+    }
+    let q = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (has(cx + i - n / 2, cz + j - n / 2)) continue; const a = j * (n + 1) + i, b = a + 1, c = a + n + 1; this.idx[q++] = a; this.idx[q++] = c; this.idx[q++] = b; this.idx[q++] = b; this.idx[q++] = c; this.idx[q++] = c + 1; }
+    g.setDrawRange(0, q); g.index!.needsUpdate = true;
+  }
+  place(ox: number, oz: number) { this.mesh.position.set(this.gx * CHUNK - ox, 0, this.gz * CHUNK - oz); }
+}
+
+export function sky() {
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { uFog: { value: FOG }, uSun: { value: new THREE.Vector3(...SUN).normalize() } },
+    vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
+    fragmentShader: `varying vec3 d;uniform vec3 uFog,uSun;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(uFog,vec3(.13,.32,.62),pow(y,.52));float s=max(dot(v,uSun),0.);c+=vec3(1.,.85,.6)*(pow(s,700.)*3.+pow(s,9.)*.13);
+      if(v.y>.03){vec2 p=v.xz/(v.y+.14)*1.5;float q=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;c=mix(c,vec3(.95,.95,.96),smoothstep(.52,.85,q)*.6*smoothstep(.03,.22,v.y));}
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+      }` });
+  const s = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), m); s.frustumCulled = false; s.renderOrder = -10; return s;
+}
+export function water(noise: THREE.Texture) {
+  const u = { uT: { value: 0 }, uO: { value: new THREE.Vector2() } };
+  const m = new THREE.MeshLambertMaterial({ color: 0x2b5a68 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u, { uNoise: { value: noise }, uSky: { value: FOG }, uSun: { value: new THREE.Vector3(...SUN).normalize() } });
+    s.vertexShader = 'varying vec3 vW;' + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = 'varying vec3 vW;uniform float uT;uniform vec2 uO;uniform sampler2D uNoise;uniform vec3 uSky,uSun;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+      vec2 p=vW.xz+uO;vec2 a=texture2D(uNoise,p*.006+vec2(uT*.006,0.)).gg-.5+texture2D(uNoise,p.yx*.017-vec2(0.,uT*.011)).gg-.5;float far=1./(1.+length(vW-cameraPosition)*.004);
+      vec3 n=normalize(vec3(a.x*.5*far,1.,texture2D(uNoise,p*.011+uT*.008).g*.5*far-.25*far)),v=normalize(cameraPosition-vW);float f=.05+.75*pow(1.-max(dot(n,v),0.),4.);
+      outgoingLight=mix(outgoingLight*(.85+a.x*.5),uSky,f)+vec3(1.,.9,.7)*pow(max(dot(reflect(-v,n),uSun),0.),90.)*.7;
+      #include <opaque_fragment>`);
+  };
+  const w = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), m); w.position.y = SEA; w.frustumCulled = false; w.renderOrder = -1;
+  return { mesh: w, u };
+}
+/** Baku TV Tower (310 m, position from OpenStreetMap) - a simple lathe with beacon bulb. */
+export function tvTower() {
+  const pts = [[11, 0], [7, 14], [5, 60], [4.2, 170], [9, 174], [10, 178], [10, 188], [5, 193], [3, 196], [2.2, 240], [1.1, 262], [0.6, 310]].map(([r, y]) => new THREE.Vector2(r, y));
+  const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 14), new THREE.MeshLambertMaterial({ color: 0xcfcac0 })), [x, z] = toWorld(49.823371, 40.351558); m.userData = { x, z }; return m;
+}

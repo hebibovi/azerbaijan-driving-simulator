@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { detect, type ProfileId } from '../core/config';
+import { type Key, tr } from '../core/i18n';
+import { kvGet, kvSet } from '../core/idb';
+import { useStore } from '../core/store';
+import { Game, type Save } from '../game/Game';
+import { PLACES } from '../game/places';
+import { MapView, MiniMap } from './MapView';
+
+export const useT = () => { const l = useStore((s) => s.lang); return (k: Key) => tr(l, k); };
+interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?: boolean }
+export function App() {
+  const host = useRef<HTMLDivElement>(null), game = useRef<Game | null>(null), data = useRef<Awaited<ReturnType<typeof Game.load>> | null>(null), [g, setG] = useState<Game | null>(null), s = useStore(), t = useT(), [place, setPlace] = useState('bulvar');
+  const make = useCallback((id: ProfileId) => {
+    const o = game.current, at = o && { ...o.car.s }, dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.start(); setG(n);
+  }, []);
+  const boot = useCallback(async () => {
+    const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
+    st.set({ caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    try { data.current ??= await Game.load(); make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
+  }, [make]);
+  const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
+  const prefs = (p: Prefs) => { const c = useStore.getState(); c.set(p); void kvSet('prefs', { profile: c.profile, lang: c.lang, mute: c.mute, auto: c.auto, ...p }); if (p.lang) document.documentElement.lang = p.lang; if (p.mute !== undefined) { game.current?.sound.mute(p.mute); if (!p.mute) game.current?.sound.start(); } };
+  const quality = (id: ProfileId) => { if (id !== s.profile) { prefs({ profile: id }); make(id); } };
+  const enter = async (save?: boolean) => { const q = game.current!; if (!s.mute) q.sound.start(); s.set({ phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
+  useEffect(() => { if (s.phase !== 'loading' || s.benching) return; const i = setInterval(() => { if (game.current?.ready()) useStore.getState().set({ phase: 'driving' }); }, 120); return () => clearInterval(i); }, [s.phase, s.benching]);
+  useEffect(() => { if (s.phase === 'menu') game.current?.spawnPlace(place); }, [place, s.phase]);
+  const play = s.phase === 'driving' || s.phase === 'paused';
+  const Quality = <fieldset className="seg"><legend>{t('quality')}</legend>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.profile === q} onClick={() => quality(q)}>{t(q)}{s.caps?.recommended === q && <small>{t('rec')}</small>}</button>)}</fieldset>;
+  const Lang = <fieldset className="seg"><legend>{t('lang')}</legend>{(['az', 'en'] as const).map((q) => <button key={q} aria-pressed={s.lang === q} onClick={() => prefs({ lang: q })}>{q === 'az' ? 'Azərbaycanca' : 'English'}</button>)}</fieldset>;
+  return <div className="app" data-phase={s.phase} ref={host}>
+    {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
+    {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
+    {s.phase === 'menu' && <main className="menu">
+      <h1>{t('title')}</h1><p className="tag">{t('tagline')}</p>
+      <h2>{t('from')}</h2><div className="places">{PLACES.map((p) => <button key={p.id} aria-pressed={place === p.id} onClick={() => setPlace(p.id)}>{s.lang === 'az' ? p.az : p.en}</button>)}</div>
+      <div className="row"><button className="go" id="free-drive" onClick={() => void enter()}>{t('free')}</button>{s.hasSave && <button className="alt" onClick={() => void enter(true)}>{t('cont')}</button>}</div>
+      {Quality}{Lang}{s.caps?.software && <p className="warn">{t('sw')}</p>}
+      <p className="attr"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('attr')}</a></p>
+    </main>}
+    {s.phase === 'loading' && <div className="load" role="status"><b>{t('loading')}</b><div><i style={{ width: Math.round(s.progress * 100) + '%' }} /></div></div>}
+    {play && g && !s.map && <Hud g={g} />}
+    {s.map && g && <MapView g={g} />}
+    {s.phase === 'paused' && !s.map && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
+      {s.bench && <BenchTable />}
+      <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button><button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button></div>
+      {!s.bench && <>{Quality}{Lang}<fieldset className="seg"><legend>{t('sound')}</legend><button aria-pressed={!s.mute} onClick={() => prefs({ mute: false })}>{t('on')}</button><button aria-pressed={s.mute} onClick={() => prefs({ mute: true })}>{t('off')}</button></fieldset>
+        <fieldset className="seg"><legend>{t('auto')}</legend><button aria-pressed={s.auto} onClick={() => prefs({ auto: true })}>{t('on')}</button><button aria-pressed={!s.auto} onClick={() => prefs({ auto: false })}>{t('off')}</button></fieldset>
+        <h2>{t('keys')}</h2><Keys /><button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button></>}
+    </section>}
+    {s.perfOpen && <PerfPanel />}
+    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t('arrive')}</div>}
+  </div>;
+}
+function Keys() { const t = useT(); return <dl className="keys">{([['W A S D', 'kDrive'], ['Space', 'kHand'], ['C', 'kCam'], ['R', 'kReset'], ['M', 'kMap'], ['H', 'kHorn'], ['T', 'kAuto'], ['P', 'kPerf'], ['Esc', 'kPause']] as [string, Key][]).map(([k, d]) => <div key={k}><dt>{k}</dt><dd>{t(d)}</dd></div>)}<div><dt>↔</dt><dd>{t('kLook')}</dd></div></dl>; }
+export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(m / 10) * 10) + ' m');
+export const dur = (s: number, t: (k: Key) => string) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} ${t('h')} ${m % 60} ${t('min')}`; };
+function Hud({ g }: { g: Game }) {
+  const h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, [help, setHelp] = useState(true);
+  useEffect(() => { const i = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(i); }, []); const C = 2 * Math.PI * 54 * 0.75;
+  return <div className="hud">
+    {h.hasRoute && !b && <div className="sign">{h.turnIn > 0 && <svg viewBox="0 0 48 48" aria-hidden="true" style={{ transform: h.turnDir < 0 ? 'scaleX(-1)' : undefined }}><path d="M14 43V24q0-9 9-9h9" fill="none" stroke="#fff" strokeWidth="7" /><path d="M30 4l14 11-14 11z" fill="#fff" /></svg>}
+      <div>{h.turnIn > 0 ? <><b>{dist(h.turnIn)}</b><span>{h.turnName || t(h.turnDir < 0 ? 'left' : 'right')}</span></> : <b>{g.dest?.name || t('arriveIn')}</b>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · T' : ''}</small></div></div>}
+    {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
+    <MiniMap g={g} />
+    <div className="street">{h.street || (h.offroad ? t('offroad') : '')}</div>
+    <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 200) * C} 999`} /></svg><strong>{v}</strong><span>km/h {h.gear}</span>{h.limit > 0 && <em>{h.limit}</em>}</div>
+    {help && !b && <div className="help"><Keys /></div>}
+  </div>;
+}
+function PerfPanel() { const p = useStore((s) => s.perf), q = useStore((s) => s.profile), c = useStore((s) => s.caps); if (!p) return null; const r: [string, string][] = [['FPS', p.fps.toFixed(0)], ['Frame', p.ms.toFixed(1) + ' ms'], ['95th pct', p.p95.toFixed(1) + ' ms'], ['Draw calls', String(p.calls)], ['Triangles', (p.tris / 1000).toFixed(0) + 'k'], ['Render', `${p.w}x${p.h} (${Math.round(p.scale * 100)}%)`], ['Chunks', `${p.chunks} + ${p.pending}`], ['Packs', `${p.misses} net, ${p.hits} cached`], ['Textures', p.tex.toFixed(1) + ' MB est.'], ['Geometry', p.geo.toFixed(1) + ' MB'], ['JS heap', p.heap ? p.heap.toFixed(0) + ' MB' : 'n/a'], ['Traffic', String(p.traffic)], ['Profile', q]]; return <aside className="perf" id="perf"><dl>{r.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl><small>{c?.renderer}</small></aside>; }
+function BenchTable() { const b = useStore((s) => s.bench)!, t = useT(), [ok, setOk] = useState(false); const r: [string, string][] = [['FPS', String(b.fps)], ['1% low', b.low1 + ' FPS'], ['95th / 99th pct', `${b.p95} / ${b.p99} ms`], ['Worst frame', b.worst + ' ms'], ['CPU per frame', `${b.jsAvg} ms, 95th ${b.js95} ms`], ['Distance', b.km + ' km'], ['Draw calls', String(b.calls)], ['Triangles', (b.tris / 1000).toFixed(0) + 'k'], ['JS heap', `${b.heapStart} → ${b.heapEnd} MB`], ['Chunks built', String(b.chunksBuilt)], ['Render', b.res + ', ' + b.profile], ['GPU', b.renderer]]; return <><dl className="bench" id="bench-result">{r.map(([a, c]) => <div key={a}><dt>{a}</dt><dd>{c}</dd></div>)}</dl><button className="alt" onClick={() => void navigator.clipboard.writeText(JSON.stringify(b, null, 1)).then(() => setOk(true)).catch(() => {})}>{t(ok ? 'copied' : 'copy')}</button></>; }

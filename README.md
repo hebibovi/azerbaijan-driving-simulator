@@ -1,1 +1,43 @@
-# azerbaijan-driving-simulator
+# Azerbaijan Driving Simulator
+
+A browser driving game on the real road network of Baku and the rest of Azerbaijan. React, TypeScript, Vite, Three.js (WebGL 2), Zustand. No game engine, no remote map API, no paid service.
+
+```bash
+npm install
+npm run build && npm run preview   # http://localhost:4173
+npm test                           # unit tests on physics, meshing, map data, routing
+npm run e2e                        # browser tests (needs a build)
+npm run bench -- low 45 4 10       # profile, seconds, CPU throttle, Mbit/s
+```
+
+The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) is streamed in packs, never loaded at once. For hosts with a file-count limit, run `node tools/bundle.mjs` and upload `dist-bundled/` instead.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `tools/gis/` | Offline pipeline: `fetch_overture.py` -> `roads.py` -> `build.py` |
+| `public/data/` | Built map packs, far terrain, navigation graph, place names |
+| `src/world/` | Pack decoder, worker-side mesher, streamer, materials, ground queries |
+| `src/vehicle/` | Fixed-step arcade physics and car model |
+| `src/traffic/`, `src/nav/` | Pooled traffic; routing, search and map tiles in a worker |
+| `src/game/`, `src/ui/` | Game loop, camera, input, audio; React interface |
+
+## Rebuilding the map
+
+```bash
+pip install pyarrow shapely scipy pillow numpy
+mkdir -p .gisdata/hgt
+python tools/gis/fetch_overture.py .gisdata 2026-12-16.0
+# SRTM tiles N38..N41 / E044..E050 go into .gisdata/hgt as N40E049.hgt.gz (s3 bucket elevation-tiles-prod, skadi/)
+python tools/gis/roads.py .gisdata
+python tools/gis/build.py .gisdata public/data
+```
+
+## Data and licences
+
+- Roads, place names, water, land use and part of the buildings: (c) OpenStreetMap contributors, ODbL 1.0, taken from Overture Maps release 2026-12-16.0 (OSM planet of 2026-12-05). The derived files in `public/data` are an ODbL derivative database: keep the attribution and share changes to them under ODbL.
+- Most building footprints: Microsoft ML Buildings (ODbL), via Overture Maps.
+- Land cover: ESA WorldCover, CC BY 4.0, via Overture Maps.
+- Elevation: SRTM and other sources via the Mapzen/AWS Terrain Tiles data set.
+- Font: Overpass, SIL OFL 1.1.

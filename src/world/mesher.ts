@@ -1,0 +1,350 @@
+// Pure geometry generation; runs in the chunk worker and in unit tests. No three.js, no DOM.
+import { CHUNK, SEA, roadLanes, roadWidth } from '../core/geo';
+import type { ChunkSrc, Far, Pack, Road } from './pack';
+
+export const SUN: [number, number, number] = [-0.5, 0.72, 0.48];
+export interface Geo { pos: Float32Array; idx: Uint32Array; nor?: Int8Array; uv?: Float32Array; a4?: Float32Array; ends?: Float32Array; col?: Uint8Array }
+export interface Phys {
+  n: number; h: Float32Array;
+  /** x0,z0,y0,x1,z1,y1,halfWidth - chunk-local, y absolute */ decks: Float32Array;
+  /** x0,z0,x1,z1,top */ edges: Float32Array; cellStart: Uint32Array; cellIdx: Uint32Array; roads: Road[];
+}
+export interface ChunkMesh {
+  cx: number; cz: number; lod: number; terrain: Geo; texN: number; tex: Uint8Array;
+  road: Geo | null; walk: Geo | null; conc: Geo | null; bld: Geo | null; trees: Float32Array; lamps: Float32Array; phys: Phys; ms: number;
+}
+export interface MeshOpts { lod: number; trees: number; lamps: boolean; texN: number }
+export const CELL = 25, CELLS = CHUNK / CELL;
+
+/** Height on the same triangulation that is rendered (diagonal b-c). */
+export function gridHeight(h: ArrayLike<number>, w: number, off: number, step: number, x: number, z: number) {
+  const n = w - 1 - (off ? 2 : 0);
+  const fx = Math.min(n - 1e-6, Math.max(0, x / step)), fz = Math.min(n - 1e-6, Math.max(0, z / step));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = (j + off) * w + i + off;
+  const b = h[k + 1], c = h[k + w];
+  if (u + v < 1) { const a = h[k]; return a + (b - a) * u + (c - a) * v; }
+  const d = h[k + w + 1]; return d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+function hash(a: number, b: number) { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+const edge0 = (v: number) => v < 0.06 || v > CHUNK - 0.06;
+class Rng { constructor(private s: number) {} n() { this.s = (this.s + 0x6d2b79f5) | 0; let t = Math.imul(this.s ^ (this.s >>> 15), 1 | this.s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; } }
+
+class Mesh {
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; a4: number[] = []; ends: number[] = []; col: number[] = []; idx: number[] = [];
+  get n() { return this.pos.length / 3; }
+  geo(): Geo | null {
+    if (!this.idx.length) return null;
+    const g: Geo = { pos: new Float32Array(this.pos), idx: new Uint32Array(this.idx) };
+    if (this.nor.length) g.nor = new Int8Array(this.nor);
+    if (this.uv.length) g.uv = new Float32Array(this.uv);
+    if (this.a4.length) g.a4 = new Float32Array(this.a4);
+    if (this.ends.length) g.ends = new Float32Array(this.ends);
+    if (this.col.length) g.col = new Uint8Array(this.col);
+    return g;
+  }
+}
+
+/** Simple ear clipping for small simple polygons; pts = [x,z,...], returns indices with the input winding. */
+export function earclip(p: ArrayLike<number>, n: number): number[] {
+  let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1];
+  const sg = area > 0 ? 1 : -1, v = Array.from({ length: n }, (_, i) => i), out: number[] = [];
+  const cr = (a: number, b: number, c: number) => sg * ((p[b * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]) - (p[b * 2 + 1] - p[a * 2 + 1]) * (p[c * 2] - p[a * 2]));
+  let guard = n * n;
+  while (v.length > 3 && guard-- > 0) {
+    let cut = false;
+    for (let i = 0; i < v.length; i++) {
+      const a = v[(i + v.length - 1) % v.length], b = v[i], c = v[(i + 1) % v.length];
+      if (cr(a, b, c) <= 1e-9) continue;
+      let ok = true;
+      for (const q of v) if (q !== a && q !== b && q !== c && cr(a, b, q) >= 0 && cr(b, c, q) >= 0 && cr(c, a, q) >= 0) { ok = false; break; }
+      if (!ok) continue;
+      out.push(a, b, c); v.splice(i, 1); cut = true; break;
+    }
+    if (!cut) { // degenerate: drop the flattest corner
+      let bi = 0, bv = Infinity; for (let i = 0; i < v.length; i++) { const q = Math.abs(cr(v[(i + v.length - 1) % v.length], v[i], v[(i + 1) % v.length])); if (q < bv) { bv = q; bi = i; } }
+      v.splice(bi, 1);
+    }
+  }
+  if (v.length === 3) out.push(v[0], v[1], v[2]);
+  return out;
+}
+
+// steppe, urban, grass, forest, crop, sand, industrial, water, plaza, rock, sea, scrub
+const COVER: [number, number, number][] = [[178, 160, 122], [160, 150, 130], [116, 134, 74], [84, 108, 60], [158, 148, 92], [208, 190, 148], [146, 140, 130], [62, 104, 120], [172, 166, 154], [140, 130, 116], [96, 116, 112], [142, 136, 96]];
+const TREED = [0.004, 0.17, 0.42, 1, 0.03, 0, 0, 0, 0.04, 0, 0, 0.08];
+type RGB = [number, number, number];
+const STYLE_TINT: RGB[][] = [
+  [[226, 206, 168], [214, 190, 150], [234, 218, 186], [205, 184, 148]],     // classic limestone
+  [[206, 200, 188], [190, 186, 178], [214, 198, 172], [184, 192, 196]],     // panel
+  [[150, 180, 200], [130, 160, 178], [168, 190, 200], [120, 140, 156]],     // glass
+  [[228, 214, 188], [216, 196, 166], [236, 228, 210], [206, 186, 160]],     // house
+  [[176, 180, 182], [160, 168, 174], [190, 182, 168], [150, 160, 150]],     // industrial
+  [[214, 196, 160], [222, 206, 176], [200, 180, 146], [230, 216, 190]],     // stone
+  [[226, 216, 198], [206, 190, 164], [236, 232, 224], [190, 172, 150]],     // modern
+  [[120, 168, 206], [120, 168, 206], [120, 168, 206], [120, 168, 206]],     // flame
+  [[244, 244, 242], [244, 244, 242], [244, 244, 242], [244, 244, 242]],     // dome
+  [[220, 208, 186], [200, 196, 190], [226, 214, 196], [188, 176, 160]],     // shop
+];
+const HIP: RGB[] = [[150, 78, 58], [134, 92, 72], [108, 112, 118], [92, 116, 104], [160, 96, 66]];
+const FLAT: RGB[] = [[158, 152, 142], [140, 138, 134], [172, 164, 150], [126, 124, 122]];
+
+export interface Env { pack: Pack | null; far: Far; cx: number; cz: number; neighbour: (cx: number, cz: number) => ChunkSrc | undefined }
+
+export function terrainOf(env: Env) {
+  const { pack, far, cx, cz } = env, X = cx * CHUNK, Z = cz * CHUNK;
+  const step = pack ? pack.region.tstep : 62.5, n = CHUNK / step, w = n + 3, H = new Float32Array(w * w);
+  if (pack) {
+    const pw = pack.tn + 3, i0 = (X - pack.x0) / step, j0 = (Z - pack.z0) / step;
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) H[j * w + i] = pack.heights[(j0 + j) * pw + i0 + i];
+  } else for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) H[j * w + i] = far.at(X + (i - 1) * step, Z + (j - 1) * step);
+  return { n, w, step, H, /* uses the apron, so it is valid one cell beyond the border */ at: (x: number, z: number) => gridHeight(H, w, 0, step, x + step, z + step) };
+}
+
+export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
+  const t0 = performance.now(), { cx, cz, pack, far } = env, T = terrainOf(env), { n, w, step, H, at } = T;
+  const src = pack?.chunks.get(cx + ',' + cz), roads = src?.roads ?? [], near = o.lod === 0;
+  // ---------------------------------------------------------------- terrain mesh with skirts
+  const V = (n + 1) * (n + 1), sk = 4 * (n + 1), pos = new Float32Array((V + sk) * 3), nor = new Int8Array((V + sk) * 4), idx: number[] = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const k = (j + 1) * w + i + 1, v = j * (n + 1) + i;
+    pos[v * 3] = i * step; pos[v * 3 + 1] = H[k]; pos[v * 3 + 2] = j * step;
+    const dx = (H[k - 1] - H[k + 1]) / (2 * step), dz = (H[k - w] - H[k + w]) / (2 * step), l = 127 / Math.hypot(dx, 1, dz);
+    nor[v * 4] = dx * l; nor[v * 4 + 1] = l; nor[v * 4 + 2] = dz * l;
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1; idx.push(a, c, b, b, c, c + 1); }
+  let s = V;
+  for (let side = 0; side < 4; side++) {
+    for (let i = 0; i <= n; i++) {
+      const v = side === 0 ? i : side === 1 ? n * (n + 1) + i : side === 2 ? i * (n + 1) : i * (n + 1) + n;
+      pos.set([pos[v * 3], pos[v * 3 + 1] - 6 - step * 0.12, pos[v * 3 + 2]], (s + i) * 3); nor.set(nor.subarray(v * 4, v * 4 + 4), (s + i) * 4);
+      if (i < n) { const v2 = v + (side < 2 ? 1 : n + 1); if (side === 0 || side === 3) idx.push(v, v2, s + i, v2, s + i + 1, s + i); else idx.push(v, s + i, v2, v2, s + i, s + i + 1); }
+    }
+    s += n + 1;
+  }
+  const h = new Float32Array((n + 1) * (n + 1)); for (let v = 0; v < V; v++) h[v] = pos[v * 3 + 1];
+
+  // ---------------------------------------------------------------- roads
+  const road = new Mesh(), walk = new Mesh(), conc = new Mesh(), decks: number[] = [], lamps: number[] = [], rng = new Rng((cx * 73856093) ^ (cz * 19349663));
+  const lines: { r: Road; p: number[]; hw: number }[] = [];
+  const quad = (m: Mesh, a: number[], b: number[], c: number[], d: number[], nx: number, ny: number, nz: number, col: RGB) => {
+    const k = m.n; m.pos.push(...a, ...b, ...c, ...d);
+    for (let i = 0; i < 4; i++) { m.nor.push(nx * 127, ny * 127, nz * 127, 0); m.col.push(...col, 255); }
+    m.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  };
+  const coverAt = (x: number, z: number) => {
+    if (!pack) return far.coverAt(cx * CHUNK + x, cz * CHUNK + z);
+    const cs = pack.region.cstep, i = Math.round((cx * CHUNK + x - pack.x0) / cs), j = Math.round((cz * CHUNK + z - pack.z0) / cs);
+    return pack.cover[Math.min(pack.cn - 1, Math.max(0, j)) * pack.cn + Math.min(pack.cn - 1, Math.max(0, i))];
+  };
+  for (const r of roads) {
+    const hw = roadWidth(r.cls, r.oneway, r.link) / 2, lanes = roadLanes(r.cls, r.oneway, r.link), P = r.pts, m = P.length / 2;
+    // resample so the strip follows the terrain
+    const q: number[] = [], qd: number[] = [], qb: number[] = [], qs: number[] = []; let S = 0; const st = near ? Math.max(6, step / 3) : step * 0.7;
+    for (let i = 0; i < m - 1; i++) {
+      const x0 = P[i * 2], z0 = P[i * 2 + 1], x1 = P[i * 2 + 2], z1 = P[i * 2 + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.02) continue;
+      const k = Math.max(1, Math.ceil(L / st));
+      for (let c = 0; c < k; c++) { const t = c / k; q.push(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); qs.push(S + L * t); qd.push(r.deck ? r.deck[i] + (r.deck[i + 1] - r.deck[i]) * t : 0); qb.push(r.bridge && r.bridge[i] && r.bridge[i + 1] ? 1 : 0); }
+      S += L;
+    }
+    if (!q.length) continue;
+    q.push(P[m * 2 - 2], P[m * 2 - 1]); qs.push(S); qd.push(r.deck ? r.deck[m - 1] : 0); qb.push(qb[qb.length - 1]);
+    lines.push({ r, p: q.slice(), hw });
+    // pieces cut at a chunk border overlap slightly so no seam shows
+    const ext = (i: number, j: number) => { if (!edge0(q[i * 2]) && !edge0(q[i * 2 + 1])) return; const dx = q[i * 2] - q[j * 2], dz = q[i * 2 + 1] - q[j * 2 + 1], l = Math.hypot(dx, dz) || 1; q[i * 2] += (dx / l) * 0.8; q[i * 2 + 1] += (dz / l) * 0.8; };
+    if (q.length >= 4) { ext(0, 1); ext(q.length / 2 - 1, q.length / 2 - 2); }
+    const N = q.length / 2, urban = !r.unpaved && r.cls >= 1 && r.cls <= 6 && !r.link && [1, 8, 2].includes(coverAt(q[N - (N % 2)] ?? q[0], q[N - (N % 2) + 1] ?? q[1]));
+    const zebra = urban && r.cls >= 2 && r.cls <= 5 ? 1 : 0;
+    let lastRow = 0; let lastW = 0; const sw = hw + (r.cls <= 4 ? 2.6 : 1.4); let pl: number[] | null = null, pr: number[] | null = null, py = 0, sinceLamp = 12;
+    for (let i = 0; i < N; i++) {
+      const x = q[i * 2], z = q[i * 2 + 1];
+      let dx0 = 0, dz0 = 0, dx1 = 0, dz1 = 0;
+      if (i > 0) { dx0 = x - q[i * 2 - 2]; dz0 = z - q[i * 2 - 1]; const l = Math.hypot(dx0, dz0) || 1; dx0 /= l; dz0 /= l; }
+      if (i < N - 1) { dx1 = q[i * 2 + 2] - x; dz1 = q[i * 2 + 3] - z; const l = Math.hypot(dx1, dz1) || 1; dx1 /= l; dz1 /= l; }
+      if (i === 0) { dx0 = dx1; dz0 = dz1; } if (i === N - 1) { dx1 = dx0; dz1 = dz0; }
+      let tx = dx0 + dx1, tz = dz0 + dz1; const tl = Math.hypot(tx, tz); if (tl < 0.2) { tx = dx1; tz = dz1; } else { tx /= tl; tz /= tl; }
+      const mit = Math.min(1.8, 1 / Math.max(0.3, tx * dx1 + tz * dz1)), rx = -tz * mit, rz = tx * mit;   // right-hand normal
+      const d = qd[i], yc = at(x, z), f = Math.min(1, d), lift = 0.09;
+      const y = (off: number) => { const g = at(x + rx * off, z + rz * off); return g + (yc - g) * f + d + lift; };
+      const L = [x - rx * hw, y(-hw), z - rz * hw], Rr = [x + rx * hw, y(hw), z + rz * hw];
+      road.pos.push(...L, ...Rr); road.a4.push(-hw, qs[i], hw, r.unpaved ? -1 : lanes, hw, qs[i], hw, r.unpaved ? -1 : lanes);
+      const e0 = r.j0 ? qs[i] : 1e3, e1 = r.j1 ? S - qs[i] : 1e3, fl = (r.oneway ? 1 : 0) + zebra * 2 + (r.cls <= 1 ? 4 : 0) + (r.cls >= 6 || r.link ? 8 : 0);
+      for (let k = 0; k < 2; k++) road.ends.push(e0, e1, fl);
+      { const b = road.n - 2, a = lastRow; if (i) road.idx.push(a, a + 1, b, a + 1, b + 1, b); lastRow = b; }
+      if (near && urban) {
+        walk.pos.push(x - rx * sw, y(-sw) - 0.05, z - rz * sw, x + rx * sw, y(sw) - 0.05, z + rz * sw); walk.a4.push(-sw, qs[i], sw, 0, sw, qs[i], sw, 0);
+        { const b = walk.n - 2, a = lastW; if (i) walk.idx.push(a, a + 1, b, a + 1, b + 1, b); lastW = b; }
+        const gap = i ? qs[i] - qs[i - 1] : 0; sinceLamp += gap;
+        if (r.cls <= 4 && sinceLamp > 32 && e0 > 9 && e1 > 9 && d < 0.3) {
+          sinceLamp = 0; const side = r.oneway ? 1 : (i & 1) ? 1 : -1;
+          if (o.lamps) lamps.push(x + rx * side * (hw + 0.8), y(side * hw), z + rz * side * (hw + 0.8), Math.atan2(-side * rx, -side * rz));
+        }
+      }
+      if (i && (d > 0.25 || qd[i - 1] > 0.25)) decks.push(q[i * 2 - 2], q[i * 2 - 1], py, x, z, yc + d, hw + 0.3);
+      if (i && pl && pr && d > 0.3 && qd[i - 1] > 0.3) {
+        const br = qb[i - 1], col: RGB = br ? [176, 172, 164] : [158, 150, 136], jn = Math.min(e0, e1) < 14;
+        for (const [a, b, sg] of [[pl, L, -1], [pr, Rr, 1]] as [number[], number[], number][]) {
+          const lo = (p: number[]) => (br ? p[1] - 1.1 : at(p[0], p[2]) - 0.4), nx = rx / mit * sg, nz = rz / mit * sg;
+          const A = [a[0], lo(a), a[2]], B = [b[0], lo(b), b[2]];
+          sg > 0 ? quad(conc, a, A, B, b, nx, 0, nz, col) : quad(conc, b, B, A, a, nx, 0, nz, col);
+          if (!jn && d > 1.2) { // parapet, both faces
+            const a1 = [a[0], a[1] + 0.8, a[2]], b1 = [b[0], b[1] + 0.8, b[2]];
+            quad(conc, a1, a, b, b1, nx, 0, nz, [196, 192, 184]); quad(conc, b1, b, a, a1, -nx, 0, -nz, [188, 184, 176]);
+          }
+        }
+        if (br) {
+          quad(conc, [pl[0], pl[1] - 1.1, pl[2]], [L[0], L[1] - 1.1, L[2]], [Rr[0], Rr[1] - 1.1, Rr[2]], [pr[0], pr[1] - 1.1, pr[2]], 0, -1, 0, [120, 118, 114]);
+          if (d > 2.5 && Math.floor(qs[i] / 26) !== Math.floor(qs[i - 1] / 26)) for (const k of [-0.55, 0.55]) {
+            const px = x + rx * hw * k, pz = z + rz * hw * k, b = at(px, pz) - 0.5, t = yc + d - 1, e = 0.55, c = [[-e, -e], [e, -e], [e, e], [-e, e]];
+            for (let g = 0; g < 4; g++) { const u = c[g], v = c[(g + 1) % 4]; quad(conc, [px + u[0], t, pz + u[1]], [px + v[0], t, pz + v[1]], [px + v[0], b, pz + v[1]], [px + u[0], b, pz + u[1]], g === 1 ? 1 : g === 3 ? -1 : 0, 0, g === 2 ? 1 : g === 0 ? -1 : 0, [168, 164, 156]); }
+          }
+        }
+      }
+      pl = L; pr = Rr; py = yc + d;
+      // round caps fill the wedge gaps at junctions and at chunk borders
+      const cutEnd = (i === 0 && !r.j0) || (i === N - 1 && !r.j1) ? edge0(P[i ? m * 2 - 2 : 0]) || edge0(P[i ? m * 2 - 1 : 1]) : false;
+      const jEnd = (i === 0 && r.j0) || (i === N - 1 && r.j1);
+      if (cutEnd || jEnd) for (const [M, w, l] of near && urban ? [[walk, sw, 0.035], [road, hw, jEnd ? 0.088 : 0.075]] as const : [[road, hw, jEnd ? 0.088 : 0.075]] as const) {
+        const sgn = i === 0 ? -1 : 1, RN = near ? 2 : 1, KN = near ? 6 : 5, c0 = M.n, ln = M === road ? (r.unpaved ? -1 : lanes) : 0; M.pos.push(x, yc + d + l, z); M.a4.push(0, qs[i], w, ln); if (M === road) road.ends.push(0, 0, fl);
+        for (let ring = 1; ring <= RN; ring++) for (let k = 0; k <= KN; k++) {
+          const a = -Math.PI / 2 + (Math.PI * k) / KN, R = (w * ring) / RN, c = Math.cos(a) * R * sgn, u = Math.sin(a) * R, X = x + tx * c - tz * u, Z = z + tz * c + tx * u, g = at(X, Z), v = c0 + 1 + (ring - 1) * (KN + 1) + k;
+          M.pos.push(X, g + (yc - g) * f + d + l, Z); M.a4.push(u * 0.9, qs[i], w, ln); if (M === road) road.ends.push(0, 0, fl); if (!k) continue;
+          const T = ring === 1 ? [c0, v - 1, v] : [v - KN - 2, v - 1, v, v - KN - 2, v, v - KN - 1]; for (let q = 0; q < T.length; q += 3) sgn < 0 ? M.idx.push(T[q], T[q + 1], T[q + 2]) : M.idx.push(T[q], T[q + 2], T[q + 1]);
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- baked shade (alpha) and occupancy
+  const TN = o.texN, occ = new Uint8Array(TN * TN), shade = new Float32Array(TN * TN), px = (TN - 1) / CHUNK;
+  const fill = (P: ArrayLike<number>, a: number, m: number, dx: number, dz: number, bit: number) => {
+    let z0 = Infinity, z1 = -Infinity; for (let i = 0; i < m; i++) { const z = (P[(a + i) * 2 + 1] + dz) * px; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const xs: number[] = [];
+    for (let y = Math.max(0, Math.ceil(z0 - 0.5)); y <= Math.min(TN - 1, Math.floor(z1 + 0.5)); y++) {
+      xs.length = 0; const yy = Math.min(z1 - 1e-4, Math.max(z0 + 1e-4, y));
+      for (let i = 0, j = m - 1; i < m; j = i++) { const ya = (P[(a + j) * 2 + 1] + dz) * px, yb = (P[(a + i) * 2 + 1] + dz) * px; if ((ya > yy) !== (yb > yy)) { const xa = (P[(a + j) * 2] + dx) * px, xb = (P[(a + i) * 2] + dx) * px; xs.push(xa + ((yy - ya) / (yb - ya)) * (xb - xa)); } }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x <= Math.min(TN - 1, Math.round(xs[k + 1])); x++) occ[y * TN + x] |= bit;
+    }
+  };
+  const sx = -SUN[0] / SUN[1], sz = -SUN[2] / SUN[1], tmp = new Float32Array(8);
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const c = di || dj ? env.neighbour(cx + di, cz + dj) : src; if (!c) continue;
+    const B = c.bld, ox = di * CHUNK, oz = dj * CHUNK;
+    for (let b = 0; b < B.n; b++) {
+      const a = B.start[b], m = B.start[b + 1] - a, L = Math.min(55, B.h[b]), x = B.pts[a * 2] + ox, z = B.pts[a * 2 + 1] + oz;
+      if ((di || dj) && (x < -90 || z < -90 || x > CHUNK + 90 || z > CHUNK + 90)) continue;
+      const ex = sx * L, ez = sz * L; fill(B.pts, a, m, ox, oz, 3); fill(B.pts, a, m, ox + ex, oz + ez, 1);
+      for (let i = 0, j = m - 1; i < m; j = i++) {
+        const x0 = B.pts[(a + j) * 2] + ox, z0 = B.pts[(a + j) * 2 + 1] + oz, x1 = B.pts[(a + i) * 2] + ox, z1 = B.pts[(a + i) * 2 + 1] + oz;
+        tmp.set([x0, z0, x1, z1, x1 + ex, z1 + ez, x0 + ex, z0 + ez]); fill(tmp, 0, 4, 0, 0, 1);
+      }
+    }
+  }
+  for (let i = 0; i < shade.length; i++) shade[i] = occ[i] & 1;
+  for (let pass = 0; pass < 2; pass++) { // separable blur: soft edges and contact darkening
+    const g = shade.slice();
+    for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) { const k = y * TN + x; shade[k] = pass ? (g[Math.max(0, y - 1) * TN + x] + 2 * g[k] + g[Math.min(TN - 1, y + 1) * TN + x]) / 4 : (g[k - (x > 0 ? 1 : 0)] + 2 * g[k] + g[k + (x < TN - 1 ? 1 : 0)]) / 4; }
+  }
+  for (const { p, hw } of lines) for (let i = 0; i < p.length - 2; i += 2) { // road occupancy for props
+    const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(L * px)), R = Math.ceil((hw + 1.2) * px);
+    for (let c = 0; c <= k; c++) { const x = Math.round((p[i] + ((p[i + 2] - p[i]) * c) / k) * px), y = Math.round((p[i + 1] + ((p[i + 3] - p[i + 1]) * c) / k) * px); for (let v = Math.max(0, y - R); v <= Math.min(TN - 1, y + R); v++) for (let u = Math.max(0, x - R); u <= Math.min(TN - 1, x + R); u++) occ[v * TN + u] |= 4; }
+  }
+  const tex = new Uint8Array(TN * TN * 4), cs = pack ? pack.region.cstep : 62.5, cm = CHUNK / cs, cg = new Uint8Array((cm + 1) ** 2);
+  for (let j = 0; j <= cm; j++) for (let i = 0; i <= cm; i++) cg[j * (cm + 1) + i] = coverAt(i * cs, j * cs);
+  for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) {
+    const wx = Math.round(cx * CHUNK + x / px), wz = Math.round(cz * CHUNK + y / px);
+    const fx = Math.min(cm - 1e-4, (x / (TN - 1)) * cm), fy = Math.min(cm - 1e-4, (y / (TN - 1)) * cm), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * (cm + 1) + i;
+    const A = COVER[cg[k]], B = COVER[cg[k + 1]], C = COVER[cg[k + cm + 1]], D = COVER[cg[k + cm + 2]], n1 = hash(wx, wz), n2 = Math.sin(wx * 0.021 + Math.sin(wz * 0.017) * 2) * Math.sin(wz * 0.019 + Math.sin(wx * 0.013) * 2), g = 0.93 + n1 * 0.1 + n2 * 0.06, t = (y * TN + x) * 4;
+    for (let c = 0; c < 3; c++) tex[t + c] = Math.min(255, ((A[c] * (1 - u) + B[c] * u) * (1 - v) + (C[c] * (1 - u) + D[c] * u) * v) * g);
+    tex[t + 3] = 255 - shade[y * TN + x] * 118;
+  }
+
+  // ---------------------------------------------------------------- buildings
+  const bm = new Mesh(), ed: number[] = [], B = src?.bld;
+  if (B) for (let b = 0; b < B.n; b++) {
+    const code = B.code[b], st = code & 15, hip = (code >> 4) & 3, tint = code >> 6, a = B.start[b], m = B.start[b + 1] - a, P = B.pts.subarray(a * 2, (a + m) * 2), hh = B.h[b];
+    let y0 = Infinity, y1 = -Infinity, ar = 0, mx = 0, mz = 0;
+    for (let i = 0, j = m - 1; i < m; j = i++) { const g = at(P[i * 2], P[i * 2 + 1]); if (g < y0) y0 = g; if (g > y1) y1 = g; ar += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; mx += P[i * 2] / m; mz += P[i * 2 + 1] / m; }
+    const top = Math.max(y0 + hh, y1 + 2.2), sg = ar > 0 ? 1 : -1;
+    for (let i = 0, j = m - 1; i < m; j = i++) ed.push(P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1], top);
+    if (!near && hh < 7 && Math.abs(ar) < 500) continue;       // mid LOD: small masses vanish into the ground tint
+    const T4 = STYLE_TINT[st][tint & 3], vr = 0.92 + (tint >> 2) * 0.05, tc: RGB = [T4[0] * vr, T4[1] * vr, T4[2] * vr].map((v) => Math.min(255, v)) as RGB;
+    const wall = (x0: number, z0: number, yb0: number, yt0: number, x1: number, z1: number, yb1: number, yt1: number, layer: number, u0: number, u1: number) => {
+      let nx = (z1 - z0) * sg, nz = -(x1 - x0) * sg; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const k = bm.n;
+      bm.pos.push(x0, yb0, z0, x1, yb1, z1, x1, yt1, z1, x0, yt0, z0);
+      for (let c = 0; c < 4; c++) { bm.nor.push(nx * 127, 0, nz * 127, layer); const f = c < 2 ? 0.72 : 1; bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, 255); }
+      bm.uv.push(u0, (yb0 - top) / 12.4, u1, (yb1 - top) / 12.4, u1, (yt1 - top) / 12.4, u0, (yt0 - top) / 12.4);
+      sg > 0 ? bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2) : bm.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    const roof = (Q: ArrayLike<number>, y: number, c: RGB, layer = 15) => {
+      const k = bm.n; for (let i = 0; i < m; i++) { bm.pos.push(Q[i * 2], y, Q[i * 2 + 1]); bm.nor.push(0, 127, 0, layer); bm.col.push(c[0], c[1], c[2], 255); bm.uv.push(Q[i * 2] / 12, Q[i * 2 + 1] / 12); }
+      const t = earclip(Q, m); for (let i = 0; i < t.length; i += 3) sg > 0 ? bm.idx.push(k + t[i], k + t[i + 2], k + t[i + 1]) : bm.idx.push(k + t[i], k + t[i + 1], k + t[i + 2]);
+    };
+    if (st === 7 || st === 8) { // lofted landmarks from the real footprint
+      const K = near ? 14 : 8, prev = new Float32Array(P); let py0 = y0 - 1;
+      const lean = 7 * (tint & 1 ? 1 : -1);
+      for (let k = 1; k <= K; k++) {
+        const t = k / K, s_ = st === 7 ? (1 + 0.16 * Math.sin(Math.PI * Math.min(1, t * 1.5))) * Math.pow(Math.max(0, 1 - t * t * t), 0.62) + 0.01 : Math.max(0.02, 1 - t), yy = st === 7 ? y0 + hh * t : y0 + hh * Math.pow(Math.sin((t * Math.PI) / 2), 0.9) * (0.55 + 0.45 * t);
+        const ox = st === 7 ? lean * t * t : 14 * t * t, oz = st === 7 ? lean * 0.6 * t * t : -10 * t * t, cur = new Float32Array(m * 2);
+        for (let i = 0; i < m; i++) { cur[i * 2] = mx + (P[i * 2] - mx) * s_ + ox; cur[i * 2 + 1] = mz + (P[i * 2 + 1] - mz) * s_ + oz; }
+        for (let i = 0, j = m - 1; i < m; j = i++) {
+          const A = [prev[j * 2], py0, prev[j * 2 + 1]], C = [prev[i * 2], py0, prev[i * 2 + 1]], D = [cur[i * 2], yy, cur[i * 2 + 1]], E = [cur[j * 2], yy, cur[j * 2 + 1]], q = bm.n;
+          const e1 = [C[0] - A[0], 0, C[2] - A[2]], e2 = [(D[0] + E[0] - A[0] - C[0]) / 2, yy - py0, (D[2] + E[2] - A[2] - C[2]) / 2];
+          let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const l = (Math.hypot(...N) || 1) * -sg; N = N.map((v) => (v / l) * 127);
+          bm.pos.push(...A, ...C, ...D, ...E); const u = i / 3; for (let c = 0; c < 4; c++) { bm.nor.push(N[0], N[1], N[2], st === 7 ? 2 : 15); bm.col.push(tc[0], tc[1], tc[2], 255); } bm.uv.push(u, py0 / 12, u + 0.33, py0 / 12, u + 0.33, yy / 12, u, yy / 12);
+          sg > 0 ? bm.idx.push(q, q + 2, q + 1, q, q + 3, q + 2) : bm.idx.push(q, q + 1, q + 2, q, q + 2, q + 3);
+        }
+        prev.set(cur); py0 = yy;
+      }
+      continue;
+    }
+    const parapet = near && !hip && hh > 8 ? 0.7 : 0;
+    for (let i = 0, j = m - 1; i < m; j = i++) {
+      const L = Math.hypot(P[i * 2] - P[j * 2], P[i * 2 + 1] - P[j * 2 + 1]), u = L < 2.2 ? 0.02 : Math.max(1, Math.round(L / 3.2)) / 4;
+      wall(P[j * 2], P[j * 2 + 1], y0 - 0.6, top + parapet, P[i * 2], P[i * 2 + 1], y0 - 0.6, top + parapet, st, 0, u);
+    }
+    if (hip) {
+      const c = HIP[tint % HIP.length], rh = top + Math.min(3, Math.sqrt(Math.abs(ar / 2)) * 0.2), k = bm.n;
+      for (let i = 0, j = m - 1; i < m; j = i++) {
+        const A = [P[j * 2], top, P[j * 2 + 1]], C = [P[i * 2], top, P[i * 2 + 1]]; let nx = (C[2] - A[2]) * sg, nz = -(C[0] - A[0]) * sg; const l = Math.hypot(nx, nz) || 1, q = bm.n;
+        bm.pos.push(...A, ...C, mx, rh, mz); for (let v = 0; v < 3; v++) { bm.nor.push((nx / l) * 50, 116, (nz / l) * 50, 15); bm.col.push(c[0], c[1], c[2], 255); } bm.uv.push(0, 0, L1(A, C), 0, L1(A, C) / 2, 0.4);
+        sg > 0 ? bm.idx.push(q, q + 2, q + 1) : bm.idx.push(q, q + 1, q + 2);
+      } void k;
+    } else {
+      const c = FLAT[tint & 3]; roof(P, top, c);
+      if (near && hh > 14 && Math.abs(ar) > 500) { // lift housing
+        const e = 2.4, c4 = [[-e, -e], [e, -e], [e, e], [-e, e]];
+        for (let g = 0; g < 4; g++) { const u = c4[g], v = c4[(g + 1) % 4]; quad(bm as Mesh, [mx + u[0], top + 2.6, mz + u[1]], [mx + v[0], top + 2.6, mz + v[1]], [mx + v[0], top, mz + v[1]], [mx + u[0], top, mz + u[1]], g === 1 ? 1 : g === 3 ? -1 : 0, 0, g === 2 ? 1 : g === 0 ? -1 : 0, tc); bm.uv.push(0, 0, 0, 0, 0, 0, 0, 0); for (let q = 1; q <= 4; q++) bm.nor[bm.nor.length - q * 4 + 3] = 15; }
+        const k = bm.n; for (const [u, v] of c4) { bm.pos.push(mx + u, top + 2.6, mz + v); bm.nor.push(0, 127, 0, 15); bm.col.push(...c, 255); bm.uv.push(0, 0); } bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+      }
+    }
+  }
+  // collision grid
+  const E = ed.length / 5, cells: number[][] = Array.from({ length: CELLS * CELLS }, () => []), cl = (v: number) => Math.min(CELLS - 1, Math.max(0, Math.floor(v / CELL)));
+  for (let e = 0; e < E; e++) { const [x0, z0, x1, z1] = [ed[e * 5], ed[e * 5 + 1], ed[e * 5 + 2], ed[e * 5 + 3]]; for (let j = cl(Math.min(z0, z1) - 2.5); j <= cl(Math.max(z0, z1) + 2.5); j++) for (let i = cl(Math.min(x0, x1) - 2.5); i <= cl(Math.max(x0, x1) + 2.5); i++) cells[j * CELLS + i].push(e); }
+  const cellStart = new Uint32Array(CELLS * CELLS + 1); cells.forEach((c, i) => (cellStart[i + 1] = cellStart[i] + c.length));
+
+  // ---------------------------------------------------------------- vegetation
+  const trees: number[] = [];
+  if (o.trees > 0) {
+    const free = (x: number, z: number) => x > 3 && z > 3 && x < CHUNK - 3 && z < CHUNK - 3 && !(occ[Math.round(z * px) * TN + Math.round(x * px)] & 6);
+    const add = (x: number, z: number) => { const y = at(x, z); if (y > SEA + 1.3 && free(x, z)) trees.push(x, y - 0.1, z, 0.75 + rng.n() * 0.6, rng.n() < 0.3 ? 1 : 0); };
+    for (const { r, p, hw } of lines) if (r.cls >= 2 && r.cls <= 5 && !r.link && near) { let acc = 0;
+      for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L = Math.hypot(dx, dz) || 1; acc += L; if (acc < 9 / o.trees) continue; acc = 0; if (![1, 2, 8, 3].includes(coverAt(p[i], p[i + 1]))) continue; const sd = rng.n() < 0.5 ? 1 : -1; add(p[i] - (dz / L) * sd * (hw + 3.4), p[i + 1] + (dx / L) * sd * (hw + 3.4)); } }
+    const tries = Math.round(620 * o.trees * (near ? 1 : 0.4));
+    for (let i = 0; i < tries; i++) { const x = rng.n() * CHUNK, z = rng.n() * CHUNK; if (rng.n() < TREED[coverAt(x, z)]) add(x, z); }
+  }
+  void SEA;
+  return {
+    cx, cz, lod: o.lod, terrain: { pos, nor, idx: new Uint32Array(idx) }, texN: TN, tex, road: road.geo(), walk: walk.geo(), conc: conc.geo(), bld: bm.geo(),
+    trees: new Float32Array(trees), lamps: new Float32Array(lamps),
+    phys: { n, h, decks: new Float32Array(decks), edges: new Float32Array(ed), cellStart, cellIdx: new Uint32Array(cells.flat()), roads }, ms: performance.now() - t0,
+  };
+}
+const L1 = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[2] - b[2]) / 3;
+export function transferables(m: ChunkMesh): ArrayBuffer[] {
+  const s = new Set<ArrayBuffer>(), add = (g: Geo | null) => { if (g) for (const v of Object.values(g)) if (v) s.add((v as Float32Array).buffer as ArrayBuffer); };
+  add(m.terrain); add(m.road); add(m.walk); add(m.conc); add(m.bld); const p = m.phys;
+  for (const a of [m.tex, m.trees, m.lamps, p.h, p.decks, p.edges, p.cellStart, p.cellIdx]) s.add(a.buffer as ArrayBuffer);
+  return [...s];
+}
