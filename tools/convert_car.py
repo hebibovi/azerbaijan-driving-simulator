@@ -15,13 +15,22 @@ DROP = r'interior|seat|dash|steer|logo|plate|number|Astar|washer$|chassis|DASH'
 CARS = {
     'e60': dict(face='-x', length=4.86, tris=(24000, 0), wheel=(3400, 0), drop=DROP + r'|exhust_', wheels=r'^wheel$', mats=[
         (r'body-new|logo|carbon', 'paint', 0xffffff, 1), (r'windows', 'trim', 0x0a0d10, 1), (r'red-glass|back light', 'tail', 0xffffff, .3), (r'headlightglass|d_glass', 'skip', 0, 0),
-        (r'neon|halo|m_light|emissive', 'trim', 0xffffff, 0), (r'chrome|silver|roughsteel', 'trim', 0xb4bac0, .9), (r'^tire', 'wheel', 0x141517, 0), (r'wheel|disk', 'wheel', 0xe4e5e4, .4), (r'.', 'trim', 0x0d0e10, .15)]),
-    'lada': dict(face='-y', length=4.13, tris=(0, 6500), wheel=(0, 500), drop=DROP, wheels=r'^Wheels', mats=[
-        (r'paint', 'paint', 0xffffff, .9), (r'grate|glass|mirror', 'trim', 0x0a0d10, 1), (r'red', 'tail', 0xffffff, .3), (r'orange', 'trim', 0xd9791c, .5), (r'white', 'trim', 0xe6ebee, .9), (r'chrome', 'trim', 0xb4bac0, .8), (r'.', 'trim', 0x101113, .1)]),
-    'veloster': dict(face='-y', length=4.22, tris=(0, 7500), wheel=(0, 600), drop=DROP + r'|sear|hl cover|Head LI|model\.015', wheels=r'^(rim|Wheels)$', mats=[
-        (r'paint|body 01', 'paint', 0xffffff, 1), (r'window|glass', 'trim', 0x0a0d10, 1), (r'back light', 'tail', 0xffffff, .3), (r'emissive', 'trim', 0xffffff, 0), (r'chrome|alloy', 'trim', 0xb4bac0, .8), (r'.', 'trim', 0x0d0e10, .15)]),
-    'q3': dict(face='-y', length=4.5, tris=(0, 8500), wheel=(0, 700), drop=DROP + r'|Plane\.044|Circle\.007|Circle\.010', wheels=r'^(tires\.001|Plane\.038|Plane\.062)$', mats=[
-        (r'carpaint', 'paint', 0xffffff, 1), (r'glass\.dark|mirror', 'trim', 0x0a0d10, 1), (r'glass_headlights|plate', 'skip', 0, 0), (r'glass_backlights|backights|backlights|metal-red', 'tail', 0xffffff, .3), (r'headlights', 'trim', 0xf0f4f7, .4), (r'metal', 'trim', 0xa9afb4, .7), (r'.', 'trim', 0x101113, .2)]),
+        (r'neon|halo|m_light|emissive', 'trim', 0xffffff, 0), (r'chrome|silver|roughsteel', 'trim', 0xb4bac0, .9), (r'^tire', 'wheel', 0x141517, 0), (r'wheel|disk', 'wheel', 0xe4e5e4, .4), (r'', 'trim', 0x0d0e10, .15)]),
+    'gt63': dict(sub=2, fix=[(r'^side\.002/chrome', ('skip', 0, 0))], face='-y', length=5.05, tris=(24000, 0), wheel=(3400, 0), drop=DROP + r'|^text|Plane\.016|Plane\.029|^Bolt', wheels=r'^(in whell|brake|Plane\.(006|008|009|010)$)', mats=[
+        (r'^body', 'paint', 0xffffff, 1), (r'windows|mirror', 'trim', 0x0a0d10, 1), (r'back hea', 'tail', 0xffffff, .3), (r'^glass', 'skip', 0, 0), (r'yellow headlight|headlight', 'trim', 0xeef3f7, .5),
+        (r'^front tire', 'wheel', 0x141517, 0), (r'chrome', 'trim', 0xb4bac0, .9), (r'^brake$', 'wheel', 0x8d9195, .4), (r'^brake\.001', 'wheel', 0xb08a2a, .3), (r'glossy black', 'trim', 0x0b0c0e, .6), (r'', 'trim', 0x0d0e10, .15)]),
+    'eqs': dict(sub=2, cap=r'^loho', fix=[(r'^headlight/glass', ('trim', 0x08090b, .8))], face='-y', length=5.22, tris=(24000, 0), wheel=(3400, 0), drop=DROP + r'|lgo|sticker|^text|chair|back sit|whipper', wheels=r'^(Circle|brake|rotor|Plane\.(004|005|006|007)$)', mats=[
+        (r'^body', 'paint', 0xffffff, 1), (r'^glass$', 'trim', 0x0a0d10, 1), (r'redlight', 'tail', 0xffffff, .3), (r'^glass\.001|side lamp', 'skip', 0, 0), (r'light|white', 'trim', 0xeef3f7, .5),
+        (r'^front tire', 'wheel', 0x141517, 0), (r'metal', 'trim', 0xb4bac0, .9), (r'^material$|^brake', 'wheel', 0x8d9195, .4), (r'glossy black', 'trim', 0x0b0c0e, .6), (r'', 'trim', 0x0d0e10, .15)]),
+    'modelx': dict(face='-y', length=5.04, tris=(24000, 0), wheel=(3400, 0), drop=DROP + r'|Plane\.014|Plane\.008$|Plane\.037|Plane\.030|Cube\.009|Cube\.010', wheels=r'^(Circle(\.00[2-9]|\.01[0146])?$|Cylinder|Circle\.015|tires)', mats=[
+        (r'carpaint', 'paint', 0xffffff, 1), (r'^windows$|mirror', 'trim', 0x0a0d10, 1), (r'redback|backlightsshield', 'tail', 0xffffff, .3), (r'shield', 'skip', 0, 0), (r'whitefront|headlights', 'trim', 0x4c5661, .9), (r'yellowback', 'trim', 0xd9791c, .5),
+        (r'^tyre', 'wheel', 0x141517, 0), (r'rims|disk', 'wheel', 0xc9ccce, .4), (r'chrome', 'trim', 0xb4bac0, .9), (r'', 'trim', 0x0d0e10, .15)]),
+    'lada': dict(face='-y', length=4.13, tris=(20000, 6500), wheel=(2400, 500), drop=DROP, wheels=r'^Wheels', mats=[
+        (r'paint', 'paint', 0xffffff, .9), (r'grate|glass|mirror', 'trim', 0x0a0d10, 1), (r'red', 'tail', 0xffffff, .3), (r'orange', 'trim', 0xd9791c, .5), (r'white', 'trim', 0xe6ebee, .9), (r'chrome', 'trim', 0xb4bac0, .8), (r'', 'trim', 0x101113, .1)]),
+    'veloster': dict(face='-y', length=4.22, tris=(24000, 7500), wheel=(3400, 600), drop=DROP + r'|sear|hl cover|Head LI|model\.015', wheels=r'^(rim|Wheels)$', mats=[
+        (r'paint|body 01', 'paint', 0xffffff, 1), (r'window|glass', 'trim', 0x0a0d10, 1), (r'back light', 'tail', 0xffffff, .3), (r'emissive', 'trim', 0xffffff, 0), (r'chrome|alloy', 'trim', 0xb4bac0, .8), (r'', 'trim', 0x0d0e10, .15)]),
+    'q3': dict(face='-y', length=4.5, tris=(24000, 8500), wheel=(3400, 700), drop=DROP + r'|Plane\.044|Circle\.007|Circle\.010', wheels=r'^(tires\.001|Plane\.038|Plane\.062)$', mats=[
+        (r'carpaint', 'paint', 0xffffff, 1), (r'glass\.dark|mirror', 'trim', 0x0a0d10, 1), (r'glass_headlights|plate', 'skip', 0, 0), (r'glass_backlights|backights|backlights|metal-red', 'tail', 0xffffff, .3), (r'headlights', 'trim', 0xf0f4f7, .4), (r'metal', 'trim', 0xa9afb4, .7), (r'', 'trim', 0x101113, .2)]),
 }
 
 
@@ -88,7 +97,7 @@ def main(name, src, out):
     C = CARS[name]; bpy.ops.wm.open_mainfile(filepath=src, use_scripts=False)
     for o in bpy.data.objects:
         for m in o.modifiers:
-            if m.type == 'SUBSURF': m.levels = min(2, max(m.levels, m.render_levels))
+            if m.type == 'SUBSURF': m.levels = min(C.get('sub', 2) if len(o.data.polygons) < 1200 else C.get('sub', 2) - ('sub' in C), max(m.levels, m.render_levels))
             if m.type == 'BEVEL': m.segments = 1
     deps = bpy.context.evaluated_depsgraph_get(); parts = []; stat = {}
     for o in [x for x in bpy.data.objects if x.type == 'MESH' and len(x.data.polygons)]:
@@ -96,10 +105,13 @@ def main(name, src, out):
         if not w and re.search(C['drop'], o.name): continue
         r = triangles(o, deps)
         if not r: continue
+        if C.get('cap') and re.search(C['cap'], o.name):  # a badge covers a hole in the body: close it with a plain painted disc
+            q = r[0].reshape(-1, 3); c = (q.min(0) + q.max(0)) / 2; e, U = np.linalg.eigh(np.cov((q - c).T)); nz = U[:, 0] * np.sign(U[1, 0] * c[1]); u = U[:, 1]; v = np.cross(nz, u); rad = np.linalg.norm(q - c, axis=1).max() * 1.05; a = np.linspace(0, 2 * np.pi, 25)
+            ring = c + rad * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * v); parts.append((np.stack([np.tile(c, (24, 1)), ring[:-1], ring[1:]], 1), np.tile(nz, (24, 3, 1)), False, ('paint', 0xffffff, 1))); continue
         for k, nm in enumerate(r[3]):
             s = r[2] == k
             if not s.any(): continue
-            rule = next(x for x in C['mats'] if re.search(x[0], nm, re.I)); stat[f'{o.name}/{nm}'] = (int(s.sum()), rule[1])
+            rule = next(x for x in C['mats'] if re.search(x[0], nm, re.I)); rule = next(((a, *b) for a, b in C.get('fix', []) if re.search(a, f'{o.name}/{nm}')), rule); stat[f'{o.name}/{nm}'] = (int(s.sum()), rule[1])
             if rule[1] == 'skip' or re.search(r'Plane\.091/Metal|Cube\.001/', f'{o.name}/{nm}'): continue
             parts.append((r[0][s], r[1][s], w, rule[1:]))
     print(stat); ax = (lambda a: a[..., [1, 2, 0]]) if C['face'] == '-x' else (lambda a: a[..., [0, 2, 1]] * np.array([-1, 1, 1])); parts = [(ax(p), ax(n), w, r) for p, n, w, r in parts]
@@ -107,7 +119,7 @@ def main(name, src, out):
     A = np.concatenate([p.reshape(-1, 3) for p, _, w, _ in parts if not w]); WP = np.concatenate([p.reshape(-1, 3) for p, _, w, _ in parts if w]); k = C['length'] / (A[:, 2].max() - A[:, 2].min()); x0 = (A[:, 0].max() + A[:, 0].min()) / 2; y0 = WP[:, 1].min(); zm = (WP[:, 2].max() + WP[:, 2].min()) / 2
     fit = lambda p: (p - [x0, y0, zm]) * k; parts = [(fit(p), n, w, r) for p, n, w, r in parts]; W = fit(WP); ends = []
     for s in (-1, 1): q = W[(W[:, 2] * s > 0) & (W[:, 0] > 0)]; ends.append([float((q[:, i].max() + q[:, i].min()) / 2) for i in range(3)] + [float((q[:, 1].max() - q[:, 1].min()) / 2)])
-    if ends[0][3] > ends[1][3] * 1.05: ends[0][1] = ends[1][1]; ends[0][3] = ends[1][3]  # stray geometry around a front wheel
+    ends[0][1] = ends[1][1]; ends[0][3] = ends[1][3]  # the rear wheel mesh is drawn on both axles
     print('wheels', ends)
     if name == 'e60':  # the grille bars share the body paint in the source: find them as loose pieces and give them their own look
         from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; new = []
@@ -147,7 +159,7 @@ def main(name, src, out):
             p = np.concatenate([x[0] for x in L]).reshape(-1, 3); n = np.concatenate([x[1] for x in L]).reshape(-1, 3); c4 = np.concatenate([np.tile([x[2] >> 16 & 255, x[2] >> 8 & 255, x[2] & 255, round(x[3] * 255)], (len(x[0]) * 3, 1)) for x in L])
             row = np.column_stack([np.round(p * 8000), np.round(n * 24), c4]).astype(np.int32); u, inv = np.unique(row, axis=0, return_inverse=True); pos = u[:, :3].astype('<i2'); nn = (u[:, 3:6] * 5).clip(-127, 127).astype('i1'); assert len(u) < 65536
             head['groups'][g] = [len(u), len(inv)]; nn = np.column_stack([nn, np.zeros(len(u), 'i1')]); pos = np.column_stack([pos, np.zeros(len(u), '<i2')]); blob += pos.astype('<i2').tobytes() + nn.astype('i1').tobytes() + u[:, 6:].astype('u1').tobytes() + inv.astype('<u2').tobytes() + (b'\0\0' if len(inv) % 2 else b'')
-        h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); f = f'{out}/{name}.bin'; data = gzip.compress(len(h).to_bytes(4, 'little') + h + blob, 9, mtime=0); open(f, 'wb').write(data); print(f, len(data) >> 10, 'KB', {g: v[1] // 3 for g, v in head['groups'].items()})
+        h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); f = f'{out}/{name}{"-hi" if lod == 0 and C["tris"][1] else ""}.bin'; data = gzip.compress(len(h).to_bytes(4, 'little') + h + blob, 9, mtime=0); open(f, 'wb').write(data); print(f, len(data) >> 10, 'KB', {g: v[1] // 3 for g, v in head['groups'].items()})
 
 
 main(*sys.argv[1:4])

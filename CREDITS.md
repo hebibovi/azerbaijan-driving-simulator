@@ -4,10 +4,13 @@ Car models, all free downloads from BlenderKit under its Royalty Free licence (h
 
 | In the game | Original | Author |
 |---|---|---|
-| Player's car | "Bmw 5-series" | AmJViZ |
-| Traffic | "Hyundai veloster sport car" | AmJViZ |
-| Traffic | "VAZ 2107 lada" | Alex Samusenko |
-| Traffic, taxi | "2020 Audi Q3 Sportback" | cgi Moon |
+| BMW E60 | "Bmw 5-series" | AmJViZ |
+| Mercedes-AMG GT 63 | "Mercedes amg gt 63" | Jayrenn Reeve |
+| Mercedes EQS | "Mercedes Benz EQS 2021" | Jayrenn Reeve |
+| Tesla Model X | "Tesla Model X" | cgi Moon |
+| Hyundai Veloster, also traffic | "Hyundai veloster sport car" | AmJViZ |
+| LADA 2107, also traffic | "VAZ 2107 lada" | Alex Samusenko |
+| Audi Q3, also traffic and taxi | "2020 Audi Q3 Sportback" | cgi Moon |
 
 Changes (`tools/convert_car.py`): badges, number plates and cabins removed, meshes simplified, colours redone. The source files are not kept in this repository.
 

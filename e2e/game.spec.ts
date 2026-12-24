@@ -42,3 +42,10 @@ test('every start point places the car on a real road', async ({ page }) => {
 test('shows a clear message without WebGL 2', async ({ page }) => {
   await page.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, ...a: unknown[]) { return t === 'webgl2' ? null : (o as Function).call(this, t, ...a); } as never; }); await page.goto('/'); await expect(page.locator('h1')).toContainText('WebGL 2');
 });
+test('car choice changes the car, survives a refresh and drives', async ({ page }) => {
+  const errs = await boot(page); await page.click('#open-garage'); await expect(page.locator('#car-name')).toHaveText('BMW E60'); const first = await page.evaluate(() => __ads.model.root.uuid);
+  await page.click('[data-car=gt63]'); await expect(page.locator('#car-name')).toHaveText('Mercedes-AMG GT 63'); await expect(page.locator('#drive-car')).toBeEnabled({ timeout: 20000 }); expect(await page.evaluate(() => __ads.model.root.uuid)).not.toBe(first);
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('#car-name')).toHaveText('Mercedes EQS'); await page.keyboard.press('ArrowLeft'); await page.click('.paints button >> nth=4'); await page.waitForTimeout(600);
+  await page.reload(); await page.waitForSelector('#free-drive', { timeout: 60000 }); await expect(page.locator('.car-row b')).toHaveText('Mercedes-AMG GT 63'); expect(await page.evaluate(() => [__ads.model.paint.color.getHex(), __ads.car.power.top])).toEqual([0xa3161d, 62]);
+  await page.click('#open-garage'); await page.click('#drive-car'); await page.waitForSelector('.gauge', { timeout: 60000 }); await page.keyboard.down('KeyW'); await page.waitForTimeout(3000); expect((await st(page)).v).toBeGreaterThan(4); expect(errs).toEqual([]);
+});

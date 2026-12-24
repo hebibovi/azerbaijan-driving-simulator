@@ -63,6 +63,10 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
+## Car choice
+
+The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts`): seven cars, eight colours, drag to turn, choice kept between visits. Each car has its own acceleration and top speed; these are game values, not measured data. Only the chosen car's detailed mesh is downloaded (270-390 KB). Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
 ## Known limits
 
 - Only about 4% of buildings have a known height or floor count. The rest are estimated from footprint, land use and distance to the centre, so ordinary skylines are plausible, not exact.

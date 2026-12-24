@@ -13,6 +13,7 @@ export const steerLimit = (v: number) => SPEC.maxSteer / (1 + (v * v) / 130);
 export class Car {
   s = newCar(); prev = newCar(); private hits: Hit[] = []; private acc = 0; private roadT = 0; private pv = 0; private rv = 0; private bv = 0; private lastSafe = { x: 0, z: 0, yaw: 0 };
   /** other cars as circles */ obstacles: { x: number; z: number; y: number; vx: number; vz: number; r: number; hit?: (ix: number, iz: number) => void }[] = [];
+  /** performance of the chosen car */ power: { engine: number; top: number } = SPEC;
   constructor(public ground: Ground, private roadDist: (x: number, z: number) => number = () => 0) {}
   get speed() { const s = this.s; return s.vx * Math.sin(s.yaw) - s.vz * Math.cos(s.yaw); }
   place(x: number, z: number, yaw: number, y = Infinity) { this.s = { ...newCar(), x, z, yaw, y: this.ground.height(x, z, y) }; this.prev = { ...this.s }; this.acc = 0; this.pv = this.rv = this.bv = 0; }
@@ -33,7 +34,7 @@ export class Car {
     const fl = H(hb, -ht), fr = H(hb, ht), rl = H(-hb, -ht), rr = H(-hb, ht), gy = (fl + fr + rl + rr) / 4, sp = clamp((fl + fr - rl - rr) / (2 * S.wheelbase), -0.7, 0.7), sr = clamp((fr + rr - fl - rl) / (2 * S.track), -0.5, 0.5);
     if (s.grounded) {
       let a = 0; const thr = clamp(c.throttle, 0, 1), br = clamp(c.brake, 0, 1);
-      if (thr > 0) a += vf < -0.4 ? S.brake * thr : S.engine * thr * Math.max(0, 1 - (av / S.top) ** 1.6) * (s.onRoad ? 1 : 0.7);
+      if (thr > 0) a += vf < -0.4 ? S.brake * thr : this.power.engine * thr * Math.max(0, 1 - (av / this.power.top) ** 1.6) * (s.onRoad ? 1 : 0.7);
       let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : 0.5 + av * 0.05) + (thr === 0 && br === 0 ? 0.55 : 0);
       if (br > 0) { if (vf > 0.4) resist += S.brake * br * (s.onRoad ? 1 : 0.7); else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
       if (c.hand) resist += 5.5;

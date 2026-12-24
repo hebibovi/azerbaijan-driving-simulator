@@ -8,6 +8,7 @@ import { Nav } from '../nav/client';
 import type { Route } from '../nav/graph';
 import { Traffic } from '../traffic/traffic';
 import { CarModel, loadCars } from '../vehicle/carModel';
+import { carOf } from '../vehicle/garage';
 import { Car } from '../vehicle/physics';
 import { FOG, Materials } from '../world/materials';
 import { SUN } from '../world/mesher';
@@ -28,10 +29,10 @@ export class Game {
   canvas = document.createElement('canvas'); renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam: THREE.PerspectiveCamera; P: Profile; mats: Materials; stream: Streamer; far: Far; farT: FarTerrain; water: ReturnType<typeof water>; tower = tvTower(); sun: THREE.DirectionalLight;
   car: Car; model: CarModel; traffic: Traffic; input: Input; sound = new Sound(); nav: Nav;
   route: Route | null = null; follow: Follower | null = null; dest: { x: number; z: number; name: string } | null = null; origin = { x: 0, z: 0 };
-  private raf = 0; private last = 0; private scale = 1; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; private hudT = 0; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private dead = false; private pendingSpawn: { x: number; z: number; yaw: number | null; min: number } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky = sky(); private lift = 0.09;
+  private raf = 0; private last = 0; private scale = 1; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; private hudT = 0; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private dead = false; private pendingSpawn: { x: number; z: number; yaw: number | null; min: number } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky = sky(); private lift = 0.09; private carN = 0;
 
-  static async load() { // shared by all profiles, small
-    const cars = loadCars(import.meta.env.BASE_URL), man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
+  static async load(car: string) { // shared by all profiles, small
+    const cars = loadCars(import.meta.env.BASE_URL, [carOf(car).file, 'lada', 'veloster', 'q3']), man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
     const far = await gunzip(await getBytes(`${BASE}far.bin?v=${man.version}`)); await cars; return { man, far };
   }
   constructor(private host: HTMLElement, public data: { man: Manifest; far: Uint8Array }, id: ProfileId) {
@@ -43,13 +44,18 @@ export class Game {
     this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.scene.add(this.sky, this.farT.mesh, this.water.mesh, this.tower);
     this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root);
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
-    this.model = new CarModel(0xc2c5c7, P.shadows > 0, 'e60'); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
+    const c0 = useStore.getState(), pick = carOf(c0.car); this.car.power = pick; this.model = new CarModel(c0.paint, P.shadows > 0, pick.file); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
     this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); };
     this.stream.onNet = (ok) => set({ online: ok });
     this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
     this.input = new Input(this.canvas, (c) => this.action(c), () => useStore.getState().phase === 'driving' && !useStore.getState().map);
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.dead) set({ ctxLost: true }); }); this.canvas.addEventListener('webglcontextrestored', () => { set({ ctxLost: false }); this.adaptT = 0; this.fn = 0; });
     addEventListener('resize', this.resize); addEventListener('online', this.onOnline); document.addEventListener('visibilitychange', this.onVis); this.resize();
+  }
+  /** Swap the player's car; the mesh is fetched on first use. */
+  async setCar(id: string, color: number) {
+    const c = carOf(id), n = ++this.carN; set({ carBusy: true }); await loadCars(import.meta.env.BASE_URL, [c.file]); if (this.dead || n !== this.carN) return;
+    const old = this.model; this.model = new CarModel(color, this.P.shadows > 0, c.file); this.model.root.position.copy(old.root.position); this.scene.add(this.model.root); old.dispose(); this.car.power = c; set({ carBusy: false });
   }
   private onOnline = () => { this.stream.retryNow(); };
   private onVis = () => { if (document.hidden) { this.input.down.clear(); this.save(); this.sound.suspend(); if (useStore.getState().phase === 'driving' && !this.benchS) this.pause(true); } else { this.last = performance.now(); this.fn = 0; if (!useStore.getState().mute && useStore.getState().phase === 'driving') this.sound.start(); } };
@@ -101,7 +107,7 @@ export class Game {
     if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.car.update(dt, ctl); if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); }
     const s = this.car.s, v = this.car.view(a);
     if (Math.hypot(s.x - this.origin.x, s.z - this.origin.z) > 800) { const nx = Math.round(s.x / CHUNK) * CHUNK, nz = Math.round(s.z / CHUNK) * CHUNK; this.camP.x += this.origin.x - nx; this.camP.z += this.origin.z - nz; this.origin = { x: nx, z: nz }; this.stream.root.position.set(-nx, 0, -nz); }
-    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); if (driving || st.phase === 'menu') this.traffic.update(dt, this.car, this.P.view, O.x, O.z);
+    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.traffic.group.visible = !st.garage; if (driving || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car, this.P.view, O.x, O.z);
     this.lift += ((s.onRoad ? 0.09 : 0.01) - this.lift) * Math.min(1, dt * 6); this.model.root.position.set(v.x - O.x, v.y + this.lift, v.z - O.z); this.model.pose(v.yaw, v.pitch, v.roll, v.bounce, v.steer, v.wheel, ctl.brake > 0 || ctl.hand); this.model.root.visible = !this.pendingSpawn && !(this.camMode === 2 && driving);
     this.tower.position.set(this.tower.userData.x - O.x, this.far.at(this.tower.userData.x, this.tower.userData.z) - 4, this.tower.userData.z - O.z); this.water.mesh.position.x = v.x - O.x; this.water.mesh.position.z = v.z - O.z; this.water.u.uT.value = now / 1000; this.mats.time.value = (now / 1000) % 1000; this.water.u.uO.value.set(O.x % 60000, O.z % 60000);
     this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.set(Math.round(c.x), c.y, Math.round(c.z)); this.sun.position.set(...SUN).multiplyScalar(110).add(t); }
@@ -112,6 +118,7 @@ export class Game {
   }
   private camera(v: ReturnType<Car['view']>, dt: number, phase: string, now: number) {
     const c = this.cam, O = this.origin, px = v.x - O.x, pz = v.z - O.z, d = this.input.drag, sp = Math.hypot(v.vx, v.vz);
+    if (phase === 'menu' && useStore.getState().garage) { if (!d.active && now - d.last > 2500) d.x += dt * 0.25; const a = v.yaw + 0.6 + d.x, el = 0.2 + d.y, r = Math.max(6.6, 8.6 / Math.max(0.6, c.aspect)) * Math.min(1.5, Math.max(0.75, this.input.zoom)); c.position.set(px + Math.sin(a) * r * Math.cos(el), v.y + 0.7 + r * Math.sin(el), pz - Math.cos(a) * r * Math.cos(el)); c.lookAt(px, v.y + 0.1, pz); this.camP.set(NaN, 0, 0); return; }
     if (phase === 'menu' || phase === 'boot' || (phase === 'loading' && !this.saveOn)) { this.menuT += dt; const a = v.yaw + 2.5 + Math.sin(this.menuT * 0.07) * 0.5, r = 8.5; c.position.set(px + Math.sin(a) * r, v.y + 1.9, pz - Math.cos(a) * r); c.lookAt(px - Math.cos(a) * -1.6, v.y + 1.3, pz - Math.sin(a) * -1.6); this.camP.set(NaN, 0, 0); return; }
     if (!d.active && now - d.last > 1600 && sp > 3) { const k = Math.exp(-dt * 2.5); d.x *= k; d.y *= k; }
     if (this.camMode === 2) { const a = v.yaw + d.x, e = 1.18 + v.bounce; c.position.set(px + Math.sin(v.yaw) * 0.45, v.y + e, pz - Math.cos(v.yaw) * 0.45); c.lookAt(c.position.x + Math.sin(a) * 10, c.position.y + Math.sin(v.pitch) * 10 - 0.3 - d.y * 6, c.position.z - Math.cos(a) * 10); return; }
