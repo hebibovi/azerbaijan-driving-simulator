@@ -13,7 +13,7 @@ export class Follower {
     let lim = vmax; for (let d = 0; d < 12 + v * 3; d += 5) { let k = this.hdg(this.s + d + 5) - this.hdg(this.s + d); k = Math.abs(Math.atan2(Math.sin(k), Math.cos(k))) / 5; const vc = Math.sqrt(3.2 / Math.max(k, 1e-4)); lim = Math.min(lim, Math.sqrt(Math.max(3.5, vc) ** 2 + 2 * 3.5 * Math.max(0, d - 4))); }
     for (const o of car.obstacles) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * Math.sin(c.yaw) - dz * Math.cos(c.yaw), l = Math.abs(dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw)); if (f > 0 && f < 8 + v * 1.8 && l < 1.9) lim = Math.min(lim, Math.max(0, (f - 6.5) * 0.7)); }
     if (this.length - this.s < 40) lim = Math.min(lim, Math.max(0, (this.length - this.s - 3) * 0.5));
-    const steer = Math.max(-1, Math.min(1, Math.atan2(2 * 2.7 * Math.sin(e), Math.max(5, 5 + v * 0.55)) / steerLimit(v)));
+    const steer = Math.max(-1, Math.min(1, Math.atan2(2 * 2.7 * Math.sin(e), Math.max(5, 5 + v * 0.55)) / steerLimit(v, car.power.maxSteer)));
     return { throttle: v < lim ? Math.min(1, (lim - v) * 0.6 + 0.15) : 0, brake: v > lim + 0.8 ? Math.min(1, (v - lim) * 0.35) : 0, steer, hand: false };
   }
 }

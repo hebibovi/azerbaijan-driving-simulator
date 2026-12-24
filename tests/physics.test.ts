@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Car, type Controls, DT, steerLimit } from '../src/vehicle/physics';
+import { CATEGORIES, HANDLING, rating, VEHICLES, vehicleOf } from '../src/vehicle/registry';
 import { Ground } from '../src/world/ground';
 import { CELL, CELLS, type Phys } from '../src/world/mesher';
 const C = (o: Partial<Controls> = {}): Controls => ({ throttle: 0, brake: 0, steer: 0, hand: false, ...o });
@@ -21,4 +22,20 @@ describe('car', () => {
   it('drives over a bridge deck but also under it', () => { const deck = [250, 260, 0, 250, 200, 6, 5, 250, 200, 6, 250, 100, 6, 5], top = new Car(world({ decks: deck })); top.place(250, 270, 0, 1); run(top, 8, C({ throttle: 0.45 })); expect(top.s.z).toBeLessThan(200); if (top.s.z > 105) expect(top.s.y).toBeCloseTo(6, 0); const u = new Car(world({ decks: deck })); u.place(230, 150, Math.PI / 2, 1); run(u, 3, C({ throttle: 1 })); expect(u.s.x).toBeGreaterThan(245); expect(u.s.y).toBeLessThan(0.5); });
   it('falls off a deck and lands', () => { const c = new Car(world({ decks: [250, 260, 6, 250, 200, 6, 5] })); c.place(250, 230, Math.PI / 2); expect(c.s.y).toBeCloseTo(6); c.s.vx = 14; run(c, 0.5, C()); expect(c.s.grounded).toBe(false); run(c, 2.5, C()); expect(c.s.grounded).toBe(true); expect(c.s.y).toBeCloseTo(0, 1); });
   it('collides with other cars', () => { const c = new Car(world({})); c.place(250, 300, 0); c.s.vz = -15; let hit = 0; c.obstacles = [{ x: 250, z: 280, y: 0, vx: 0, vz: 0, r: 1.15, hit: () => hit++ }]; run(c, 3, C()); expect(hit).toBeGreaterThan(0); expect(c.s.z).toBeGreaterThan(282); });
+});
+
+describe('vehicle registry', () => {
+  it('has unique ids and models, every category, and a safe fallback', () => {
+    expect(new Set(VEHICLES.map((v) => v.id)).size).toBe(VEHICLES.length); expect(new Set(VEHICLES.map((v) => v.model)).size).toBe(VEHICLES.length); for (const c of CATEGORIES) expect(VEHICLES.some((v) => v.category === c), c).toBe(true);
+    for (const v of VEHICLES) { expect(v.mass).toBeGreaterThan(800); expect(v.fuel.capacity).toBeGreaterThan(20); for (const k of Object.keys(HANDLING) as (keyof typeof HANDLING)[]) expect(rating(v, k)).toBeGreaterThan(0); } expect(vehicleOf('gone').id).toBe('e60'); expect(vehicleOf(undefined).id).toBe('e60'); expect(vehicleOf('lada').name).toBe('LADA 2107');
+  });
+  for (const v of VEHICLES) it(`${v.name}: the garage figures are what the car does`, () => {
+    const c = new Car(world({})); c.power = v.handling; c.place(250, 450, 0); let t = 0, h = 0; for (let i = 0; i < 9000; i++) { c.step(C({ throttle: 1 })); t += DT; if (!h && c.speed * 3.6 >= 100) h = t; if (c.s.z < 50) c.s.z = 450; }
+    expect(Math.abs(h - v.zeroTo100)).toBeLessThan(0.1); expect(Math.abs(c.speed * 3.6 - v.maxSpeed)).toBeLessThan(1);
+  });
+  it('handling changes the drive: brakes, cornering, rough ground', () => {
+    const stop = (id: string) => { const c = new Car(world({})); c.power = vehicleOf(id).handling; c.place(250, 450, 0); c.s.vz = -25; const z = c.s.z; for (let i = 0; i < 600 && c.speed > 0.3; i++) c.step(C({ brake: 1 })); return z - c.s.z; }; expect(stop('gt63')).toBeLessThan(stop('lada') * 0.8);
+    const turn = (id: string) => { const c = new Car(world({})); c.power = vehicleOf(id).handling; c.place(250, 400, 0); c.s.vz = -20; run(c, 1.2, C({ steer: 1, throttle: 0.4 })); return c.s.yaw; }; expect(turn('gt63')).toBeGreaterThan(turn('lada') * 1.05);
+    /** share of its top speed a car keeps off the road */ const rough = (id: string) => { const c = new Car(world({}), () => 9); c.power = vehicleOf(id).handling; c.place(250, 480, 0); for (let i = 0; i < 2400; i++) { c.step(C({ throttle: 1 })); if (c.s.z < 50) c.s.z = 450; } return (c.speed * 3.6) / vehicleOf(id).maxSpeed; }; expect(rough('shahdag')).toBeGreaterThan(rough('gt63') * 1.15);
+  });
 });

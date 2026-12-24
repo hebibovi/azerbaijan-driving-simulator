@@ -1,10 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { carOf, GARAGE } from '../src/vehicle/garage';
-import { build, parseCar, REAL } from '../src/vehicle/carModel';
+import { build, canLoad, hasCar, keepCars, loadCars, loadedCars, parseCar, REAL } from '../src/vehicle/carModel';
 describe('car bodies', () => {
-  for (const kind of ['sport', 'sedan', 'hatch', 'suv'] as const) for (const lo of [false, true]) it(`${kind} ${lo ? 'traffic' : 'player'} mesh is sound and within budget`, () => {
+  for (const kind of ['sport', 'sedan', 'hatch', 'suv', 'offroad'] as const) for (const lo of [false, true]) it(`${kind} ${lo ? 'traffic' : 'player'} mesh is sound and within budget`, () => {
     const s = build(kind, lo); let tris = 0;
     for (const g of [s.paint, s.trim, s.tail]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'); tris += p.count / 3; expect(p.count).toBeGreaterThan(0); for (let i = 0; i < p.count; i++) { expect(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i) + n.getX(i))).toBe(true); expect(Math.abs(p.getX(i))).toBeLessThan(1.1); expect(p.getY(i)).toBeGreaterThan(0.05); expect(p.getY(i)).toBeLessThan(1.85); expect(Math.abs(p.getZ(i))).toBeLessThan(2.65); } }
     expect(tris).toBeLessThan(lo ? 5000 : 14000);
@@ -18,8 +17,18 @@ describe('converted cars', () => {
     expect(tris).toBeLessThan(['lada', 'veloster', 'q3'].includes(k) ? 12000 : 40000);
   });
 });
-describe('car choice', () => {
-  it('every choice has its own mesh and an unknown saved id falls back', () => {
-    expect(new Set(GARAGE.map((g) => g.id)).size).toBe(GARAGE.length); for (const g of GARAGE) expect(REAL).toContain(g.file); expect(carOf('gone').id).toBe('e60'); expect(carOf(undefined).id).toBe('e60'); expect(carOf('lada').name).toBe('LADA 2107');
+describe('car memory', () => {
+  const file = (u: string) => new Response(new Uint8Array(readFileSync('public/' + u.split('?')[0])));
+  afterEach(() => vi.unstubAllGlobals());
+  it('downloads a mesh once, frees what is not kept, and knows what it holds', async () => {
+    const get = vi.fn(async (u: string) => file(u)); vi.stubGlobal('fetch', get);
+    await Promise.all([loadCars('', ['e60', 'lada']), loadCars('', ['e60'])]); expect(get).toHaveBeenCalledTimes(2); expect(loadedCars().sort()).toEqual(['e60', 'lada']);
+    keepCars(['lada', 'offroad']); expect(loadedCars()).toEqual(['lada']); expect(hasCar('e60')).toBe(false); expect(hasCar('offroad')).toBe(true);
+  });
+  it('reports a missing file, or a page served in its place, as not loadable', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 })); expect(await canLoad('', 'eqs')).toBe(false); expect(await canLoad('', 'offroad')).toBe(true);
+    vi.stubGlobal('fetch', async () => new Response('', { headers: { 'content-type': 'text/html' } })); expect(await canLoad('', 'eqs')).toBe(false);
+    vi.stubGlobal('fetch', async () => new Response('')); expect(await canLoad('', 'eqs')).toBe(true);
+    vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.stubGlobal('fetch', async () => new Response('', { status: 404 })); await loadCars('', ['eqs']); expect(hasCar('eqs')).toBe(false);
   });
 });

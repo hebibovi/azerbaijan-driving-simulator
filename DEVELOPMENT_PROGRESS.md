@@ -28,15 +28,15 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (visual update, 2026-12-24)
+## Tests (vehicle garage, 2026-12-24)
 
-- Unit: 46 of 46 pass. Browser: 8 of 8 pass.
-- Autopilot soak: 3.9 km, no wall hits, resets or load errors.
+- Unit: 66 of 66 pass. Browser: 15 of 15 pass, four of them for the garage.
+- Autopilot soak (visual update, not repeated for the garage): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
 
 - Cars: four curved bodies (sports saloon for the player; saloon, hatchback, SUV and taxi in traffic). Windows and door lines are cut in the shader.
-- Real car models (2026-12-24): the player drives an E60-shape 5-series; traffic is a VAZ 2107, a Veloster, a Q3 and a Q3 taxi. Converted by `tools/convert_car.py`, about 0.7 MB for all four, credits in `CREDITS.md`. Badges removed; design rights of the car makers are not cleared, which matters if the game is ever sold. If a file fails to load, the built-in body is used.
+- Real car models (2026-12-24): the player drives an E60-shape 5-series; traffic is a VAZ 2107, a Veloster, a Q3 and a Q3 taxi. Converted by `tools/convert_car.py`, about 0.7 MB for all four, credits in `CREDITS.md`. Badges removed; design rights of the car makers are not cleared, which matters if the game is ever sold. If a traffic file fails to load, a built-in body is used.
 - Buildings: sharper facades with painted depth, street-level shops, cornices, tiled roofs, sky reflections. Shop signs are generic words, not real businesses.
 - Trees: leaf-card crowns, cypresses, palms by the sea, bushes, light wind sway, ground shadows.
 - Roads: kerbs, wheel tracks, light cracks, softer seams. Filmic tone mapping.
@@ -63,9 +63,25 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
-## Car choice
+## Vehicle garage (ADS Update 01, 2026-12-24)
 
-The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts`): seven cars, eight colours, drag to turn, choice kept between visits. Each car has its own acceleration and top speed; these are game values, not measured data. Only the chosen car's detailed mesh is downloaded (270-390 KB). Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+Replaces the earlier car choice screen.
+
+| Requirement | Where |
+|---|---|
+| Registry: id, name, category, top speed, 0-100, mass, tank or battery, handling, model | `src/vehicle/registry.ts`, one entry per vehicle |
+| Category filters, specification panel, selected mark, Select, Select and drive, main menu | `src/ui/Garage.tsx` |
+| Dark showroom with a turntable | `src/game/showroom.ts`, drawn with the game's own renderer, no second WebGL context |
+| Vehicle loading screen | `VehicleLoading` in `src/ui/Garage.tsx`, stays until the streets are ready, can be cancelled |
+
+- Eight vehicles: 3 sedans, 2 SUVs, 1 hatchback, 1 sports, 1 off-road. The off-road one (Şahdağ 4x4, an invented name) is generated in code, because no off-road mesh was available.
+- Looking at a car does not change the player's car. Select, or Select and drive, does, and the choice is kept between visits.
+- Handling is real: engine, top speed, brakes, grip, steering lock and off-road ability go into the physics. The BMW E60 is the reference and drives exactly as before.
+- Top speed and 0-100 are what the car does **in this game**, and unit tests compare them with the physics. The old screen showed a figure the cars never reached (198 km/h for the E60, really 157).
+- Mass and tank or battery size are approximate figures from public car databases, which disagree by version. They are shown only: mass does not change the driving, and there is no fuel use yet.
+- Memory: only the player's car, the previewed car and the three traffic meshes are held. Others are freed on leaving them.
+- A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
+- Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
 
 ## Fixed after the car choice update
 

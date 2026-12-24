@@ -10,6 +10,8 @@ interface Agent { model: CarModel; on: boolean; lane: Lane; dir: 1 | -1; s: numb
 const key = (x: number, z: number) => Math.round(x) + ',' + Math.round(z);
 const COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c, 0xf2f2f2];
 const FLEET: RealKind[] = ['lada', 'q3', 'veloster', 'lada', 'q3', 'veloster'], TAXI = 4;   // one purple Baku taxi
+/** Meshes that must stay loaded while traffic exists. */
+export const TRAFFIC_CARS: readonly RealKind[] = [...new Set(FLEET)];
 const ok = (r: Road) => r.cls <= 6 && !r.unpaved;
 
 export class Traffic {

@@ -1,17 +1,17 @@
 import { create } from 'zustand';
 import type { Caps, ProfileId } from './config';
 import type { Lang } from './i18n';
-import type { CarId } from '../vehicle/garage';
+import type { VehicleId } from '../vehicle/registry';
 export type Phase = 'boot' | 'unsupported' | 'menu' | 'loading' | 'driving' | 'paused';
 export interface Hud { speed: number; gear: string; street: string; limit: number; offroad: boolean; turnIn: number; turnDir: number; turnName: string; left: number; eta: number; hasRoute: boolean }
 export interface Perf { fps: number; ms: number; p95: number; calls: number; tris: number; scale: number; w: number; h: number; chunks: number; pending: number; heap: number; tex: number; geo: number; hits: number; misses: number; traffic: number }
 export interface Bench { when: string; profile: ProfileId; renderer: string; seconds: number; km: number; fps: number; p95: number; jsAvg: number; js95: number; texMB: number; geoMB: number; p99: number; worst: number; low1: number; calls: number; tris: number; heapStart: number; heapEnd: number; chunksBuilt: number; res: string }
 interface S {
-  phase: Phase; caps: Caps | null; profile: ProfileId; auto: boolean; lang: Lang; progress: number; error: string; map: boolean; settings: boolean; perfOpen: boolean; mute: boolean; online: boolean; ctxLost: boolean; hud: Hud; perf: Perf | null; bench: Bench | null; benching: number; navStage: number; hasSave: boolean; autopilot: boolean; toast: string; car: CarId; paint: number; garage: boolean; carBusy: boolean;
+  phase: Phase; caps: Caps | null; profile: ProfileId; auto: boolean; lang: Lang; progress: number; error: string; map: boolean; settings: boolean; perfOpen: boolean; mute: boolean; online: boolean; ctxLost: boolean; hud: Hud; perf: Perf | null; bench: Bench | null; benching: number; navStage: number; hasSave: boolean; autopilot: boolean; toast: string; car: VehicleId; paint: number; garage: boolean;
   set: (p: Partial<S>) => void;
 }
 export const useStore = create<S>((set) => ({
   phase: 'boot', caps: null, profile: 'low', auto: true, lang: 'en', progress: 0, error: '', map: false, settings: false, perfOpen: false, mute: false, online: true, ctxLost: false,
-  hud: { speed: 0, gear: 'N', street: '', limit: 0, offroad: false, turnIn: 0, turnDir: 0, turnName: '', left: 0, eta: 0, hasRoute: false }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', car: 'e60', paint: 0xc2c5c7, garage: false, carBusy: false,
+  hud: { speed: 0, gear: 'N', street: '', limit: 0, offroad: false, turnIn: 0, turnDir: 0, turnName: '', left: 0, eta: 0, hasRoute: false }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', car: 'e60', paint: 0xc2c5c7, garage: false,
   set: (p) => set(p),
 }));
