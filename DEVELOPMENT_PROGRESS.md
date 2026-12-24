@@ -28,10 +28,17 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (final build, 2026-12-24)
+## Tests (visual update, 2026-12-24)
 
-- Unit: 34 of 34 pass. Browser: 8 of 8 pass.
-- Autopilot soak on the final build: 4.1 km and 3.7 km, no wall hits, resets or load errors.
+- Unit: 42 of 42 pass. Browser: 8 of 8 pass.
+- Autopilot soak: 3.9 km and 3.5 km, no wall hits, resets or load errors.
+
+## Visual update
+
+- Cars: four curved bodies (sports saloon for the player; saloon, hatchback, SUV and taxi in traffic). Windows and door lines are cut in the shader.
+- Buildings: sharper facades with painted depth, street-level shops, cornices, tiled roofs, sky reflections. Shop signs are generic words, not real businesses.
+- Trees: leaf-card crowns, cypresses, palms by the sea, bushes, light wind sway, ground shadows.
+- Roads: kerbs, wheel tracks, light cracks, softer seams. Filmic tone mapping.
 
 ## Hosting
 
@@ -41,20 +48,22 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Benchmarks
 
-| Final run (software rendering) | Script avg / p95 | Draw calls | Triangles | Menu / drive ready |
+| Visual update (software rendering) | Script avg / p95 | Draw calls | Triangles | Menu / drive ready |
 |---|---:|---:|---:|---:|
-| Low | 1.9 / 2.9 ms | 54 | 53k | 0.8 / 3.1 s |
-| Low, CPU 4x slower, 10 Mbit/s | 11.1 / 20.6 ms | 54 | 57k | 2.2 / 3.0 s |
-| High | 3.1 / 7.6 ms | 109 | 168k | 1.0 / 6.6 s |
+| Low | 2.3 / 6.3 ms | 64 | 88k | 1.0 / 3.4 s |
+| Low, CPU 4x slower, 10 Mbit/s | 9.5 / 18.7 ms | 71 | 93k | 3.2 / 3.7 s |
+| High | 3.2 / 7.0 ms | 116 | 230k | 0.9 / 6.3 s |
 
-High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 221k and 125 at the places checked).
+Low now draws about 60% more triangles than before the update, still inside the 150k-300k budget. The effect on a real laptop GPU is not measured.
+
+High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
 ## Known limits
 
 - Only about 4% of buildings have a known height or floor count. The rest are estimated from footprint, land use and distance to the centre, so ordinary skylines are plausible, not exact.
-- Facades are generic styles. Flame Towers, Heydar Aliyev Center and the TV Tower have simple dedicated shapes; other landmarks are plain extrusions.
+- Facades and shop signs are generic. Flame Towers, Heydar Aliyev Center and the TV Tower have simple dedicated shapes; other landmarks are plain extrusions.
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.

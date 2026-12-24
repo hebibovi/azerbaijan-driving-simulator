@@ -16,47 +16,85 @@ function noiseTexture() {
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-/** 4 bays x 4 floors per layer. rgb = surface (multiplied by the building tint), alpha = 0 wall .. 1 glass. */
+/** 4 bays x 4 floors per layer. rgb = surface (multiplied by the building tint), alpha = 0 wall .. 1 glass.
+ *  Depth is painted in (recess shadow, sill light, balcony shade), so a flat wall reads as a facade. */
 function facadeTexture(size: number, aniso: number) {
-  const L = 10, S = 256, C = S / 4, out = new Uint8Array(size * size * 4 * L);
+  const L = 11, S = 512, C = 64, out = new Uint8Array(size * size * 4 * L);
   for (let l = 0; l < L; l++) {
-    const [c, g] = canvas(S), [m, a] = canvas(S), r = rng(100 + l * 31);
+    const [c, g] = canvas(S), [m, a] = canvas(S), r = rng(100 + l * 31); g.scale(2, 2); a.scale(2, 2);
     g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); a.fillStyle = '#000'; a.fillRect(0, 0, S, S);
     const rect = (col: string, x: number, y: number, w: number, h: number) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-    const win = (x: number, y: number, w: number, h: number, frame = '#ddd') => {
-      rect(frame, x - 2, y - 2, w + 4, h + 4); const v = 34 + r() * 44 | 0; rect(`rgb(${v},${v + 12},${v + 22})`, x, y, w, h);
-      a.fillStyle = '#fff'; a.fillRect(x, y, w, h); if (r() < 0.45) { rect(`rgba(230,220,200,${0.25 + r() * 0.4})`, x, y, w * (0.3 + r() * 0.3), h); }
-      rect(frame, x + w / 2 - 1, y, 2, h);
+    const grad = (x: number, y: number, w: number, h: number, c0: string, c1: string) => { const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, c0); q.addColorStop(1, c1); g.fillStyle = q; g.fillRect(x, y, w, h); };
+    const glass = (x: number, y: number, w: number, h: number) => { const v = 26 + r() * 30 | 0; grad(x, y, w, h, `rgb(${v},${v + 9},${v + 17})`, `rgb(${v + 26},${v + 38},${v + 48})`); a.fillStyle = '#fff'; a.fillRect(x, y, w, h); };
+    const win = (x: number, y: number, w: number, h: number, frame = '#e8e6e0', panes = 2) => {
+      rect('rgba(40,32,22,.35)', x - 3, y - 3, w + 6, 2); rect(frame, x - 1.5, y - 1.5, w + 3, h + 3); glass(x, y, w, h);
+      const k = r(); if (k < 0.35) { g.fillStyle = `rgba(236,228,212,${0.45 + r() * 0.35})`; g.fillRect(x, y, w * 0.26, h); g.fillRect(x + w * 0.74, y, w * 0.26, h); a.fillStyle = '#777'; a.fillRect(x, y, w * 0.26, h); a.fillRect(x + w * 0.74, y, w * 0.26, h); } else if (k < 0.5) { rect('rgba(226,220,206,.75)', x, y, w, h * (0.25 + r() * 0.4)); }
+      grad(x, y, w, h * 0.22, 'rgba(0,0,0,.6)', 'rgba(0,0,0,0)'); a.fillStyle = '#000';
+      for (let i = 1; i < panes; i++) { rect(frame, x + (w * i) / panes - 0.7, y, 1.4, h); a.fillRect(x + (w * i) / panes - 0.7, y, 1.4, h); }
+      rect(frame, x, y + h * 0.3, w, 1); a.fillRect(x, y + h * 0.3, w, 1);
+      rect('rgba(255,252,244,.95)', x - 3, y + h + 1, w + 6, 1.8); grad(x - 3, y + h + 2.8, w + 6, 5, 'rgba(50,40,28,.4)', 'rgba(50,40,28,0)');
     };
+    const ac = (x: number, y: number) => { rect('rgba(40,34,26,.4)', x + 1, y + 1.5, 13, 9); rect('#eeeeec', x, y, 13, 9); g.strokeStyle = '#8d9092'; g.lineWidth = 1; g.beginPath(); g.arc(x + 4.7, y + 4.5, 3, 0, 7); g.stroke(); rect('#c4c6c6', x + 9.5, y + 1, 0.7, 7); };
+    const rail = (x: number, y: number, w: number, h: number, col = '#38352f') => { rect(col, x, y, w, 1.2); rect(col, x, y + h - 1, w, 1); for (let k = 0; k <= w; k += 2.6) rect(col, x + k, y, 0.7, h); };
+    const blocks = (X: number, Y: number, h: number, w: number) => { for (let j = 0; j * h < C; j++) for (let i = -1; i * w < C; i++) { const v = 240 + r() * 15 | 0, x0 = Math.max(0, i * w + (j % 2) * w * 0.5), x1 = Math.min(C, (i + 1) * w + (j % 2) * w * 0.5); if (x1 > x0) { rect(`rgb(${v},${v - 3},${v - 9})`, X + x0, Y + j * h, x1 - x0, h); rect('rgba(110,92,66,.28)', X + x0, Y + j * h, x1 - x0, 0.6); rect('rgba(110,92,66,.2)', X + x0, Y + j * h, 0.6, h); } } };
+    const SIGN = ['#a8322a', '#1f5f94', '#2f6f45', '#b9801f', '#5a3478', '#22262b', '#c4541f', '#147a78'], WORD = ['APTEK', 'MARKET', 'ÇAY EVİ', 'KAFE', 'BANK', 'OPTİKA', 'GÜL', 'KİTAB', 'ÇÖRƏK', 'BƏRBƏR', 'DÖNƏR', 'MOBİL', 'TEXNİKA', 'ŞİRNİYYAT', 'GEYİM', 'NOTARİUS'];
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const X = x * C, Y = y * C;
-      if (l === 0) { rect('#e9e4da', X, Y + 58, C, 6); rect('#f8f4ea', X, Y + 55, C, 3); rect('#efe9dc', X + 14, Y + 6, 36, 48); win(X + 19, Y + 14, 26, 36, '#8a7458'); rect('#fff8ea', X + 14, Y + 5, 36, 5); if (y % 2) { rect('#6d675e', X + 13, Y + 44, 38, 2); for (let k = 0; k < 9; k++) rect('#6d675e', X + 14 + k * 4.4, Y + 44, 1, 9); } }
-      else if (l === 1) { rect('#c9c5bc', X, Y, C, 2); rect('#c9c5bc', X, Y, 2, C); if (x % 2) { rect('#dcd6ca', X + 5, Y + 32, 54, 26); win(X + 8, Y + 10, 48, 22); rect('#b9b2a4', X + 5, Y + 32, 54, 2); if (r() < 0.5) rect('#c9b893', X + 6, Y + 34, 52, 22); } else win(X + 16, Y + 14, 32, 30); if (r() < 0.35) rect('#efefef', X + 4, Y + 48, 12, 9); }
-      else if (l === 2) { rect('#8fa3b0', X, Y, C, C); for (let k = 0; k < 2; k++) { const v = 70 + r() * 40 | 0; rect(`rgb(${v},${v + 28},${v + 46})`, X + k * 32 + 1, Y + 1, 30, 52); a.fillStyle = '#fff'; a.fillRect(X + k * 32 + 1, Y + 1, 30, 52); } rect('#9fb4c0', X, Y + 54, C, 10); }
-      else if (l === 3) { if ((x + y) % 2) win(X + 18, Y + 16, 28, 26, '#f7f3ea'); rect('#f1ece2', X, Y + 60, C, 4); }
-      else if (l === 4) { for (let k = 0; k < 8; k++) rect(k % 2 ? '#e6e6e6' : '#fafafa', X + k * 8, Y, 8, C); if (y === 1) win(X + 6, Y + 14, 52, 16, '#999'); }
-      else if (l === 5) { for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) { const v = 225 + r() * 30 | 0; rect(`rgb(${v},${v - 4},${v - 12})`, X + i * 32 + (j % 2) * 8, Y + j * 16, 31, 15); } if (x % 2) win(X + 15, Y + 12, 34, 32, '#7a6248'); }
-      else if (l === 6) { rect('#eae6df', X, Y + 56, C, 8); if (x % 2) { win(X + 4, Y + 8, 56, 44, '#5a6066'); rect('rgba(190,205,215,.55)', X + 2, Y + 36, 60, 18); } else win(X + 14, Y + 10, 36, 40, '#5a6066'); }
-      else if (l === 9) { if (y === 3) { win(X + 3, Y + 12, 58, 50, '#444'); rect(['#b5483a', '#2f6f9f', '#3c7d4c', '#c08a2c'][x], X, Y, C, 11); } else if (y % 2) win(X + 14, Y + 14, 36, 32); }
+      if (l === 0) { blocks(X, Y, 8, 21); grad(X, Y, 5, C, 'rgba(255,250,238,.9)', 'rgba(255,250,238,.9)'); rect('rgba(90,74,50,.35)', X + 5, Y, 1, C); rect('#fffaf0', X + 13, Y + 7, 38, 46); win(X + 19, Y + 14, 26, 36, '#6f573c'); rect('#fffaf0', X + 11, Y + 3.5, 42, 4.5); grad(X + 12, Y + 8, 40, 3.5, 'rgba(60,46,28,.55)', 'rgba(60,46,28,0)'); rect('#fff8ea', X + 29, Y + 1, 6, 8); rect('#fffdf6', X, Y + 57, C, 4); grad(X, Y + 61, C, 3, 'rgba(60,46,28,.5)', 'rgba(60,46,28,.1)'); if (y % 2 && x % 2) { rect('rgba(50,40,28,.45)', X + 10, Y + 53, 44, 4); rail(X + 10, Y + 38, 44, 15); } }
+      else if (l === 1) { rect('#efebe2', X, Y, C, C); rect('rgba(70,62,50,.5)', X, Y, C, 1.2); rect('rgba(70,62,50,.4)', X, Y, 1, C); rect('rgba(255,255,255,.7)', X, Y + 1.2, C, 0.8); if (x % 2) { rect('rgba(38,32,26,.72)', X + 5, Y + 6, 54, 28); win(X + 8, Y + 9, 48, 24, '#d9d6cc', 4); grad(X + 5, Y + 6, 54, 10, 'rgba(0,0,0,.5)', 'rgba(0,0,0,0)'); const q = r(); rect(q < 0.3 ? '#d6c49a' : q < 0.5 ? '#a9bccb' : '#f4f1e8', X + 4, Y + 34, 56, 20); for (let k = 0; k < 7; k++) rect('rgba(80,70,56,.18)', X + 4 + k * 8, Y + 34, 0.8, 20); rect('rgba(255,255,255,.9)', X + 4, Y + 33, 56, 1.4); grad(X + 4, Y + 54, 56, 7, 'rgba(40,32,24,.55)', 'rgba(40,32,24,0)'); } else { win(X + 15, Y + 13, 34, 30, '#f4f2ec', 2 + (r() * 2 | 0)); if (r() < 0.45) ac(X + 47, Y + 47); } }
+      else if (l === 2) { rect('#86a0b2', X, Y, C, C); for (let k = 0; k < 2; k++) { const v = 58 + r() * 34 | 0; grad(X + k * 32 + 1, Y + 1, 30, 50, `rgb(${v},${v + 30},${v + 52})`, `rgb(${v + 26},${v + 58},${v + 80})`); a.fillStyle = '#fff'; a.fillRect(X + k * 32 + 1, Y + 1, 30, 50); } grad(X, Y + 52, C, 12, '#5f7e94', '#7f9fb4'); rect('#c2d3de', X, Y + 51, C, 1); }
+      else if (l === 3) { rect('#f7f3ea', X, Y, C, C); if ((x + y) % 2) win(X + 18, Y + 15, 28, 27, '#fffdf6'); rect('#e4dccb', X, Y + 58, C, 6); }
+      else if (l === 4) { for (let k = 0; k < 16; k++) { rect(k % 2 ? '#dcdcdc' : '#fbfbfb', X + k * 4, Y, 4, C); } rect('rgba(60,60,60,.25)', X, Y, C, 1); if (y === 1) win(X + 6, Y + 14, 52, 16, '#8a8c8e', 4); }
+      else if (l === 5) { blocks(X, Y, 10.67, 25); if (x % 2) win(X + 15, Y + 12, 34, 34, '#6b533a'); }
+      else if (l === 6) { rect('#f6f3ec', X, Y, C, C); if (x % 2) { rect('rgba(30,30,32,.55)', X + 2, Y + 4, 60, 52); win(X + 4, Y + 7, 56, 46, '#3f454a', 3); g.fillStyle = 'rgba(196,214,224,.5)'; g.fillRect(X + 2, Y + 36, 60, 18); rect('#dfe6ea', X + 2, Y + 35, 60, 1.2); } else { rect('#c9b28c', X + 6, Y, 5, C); win(X + 17, Y + 9, 34, 42, '#3f454a'); } rect('#fffefa', X, Y + 56, C, 6); grad(X, Y + 62, C, 2, 'rgba(40,34,28,.5)', 'rgba(40,34,28,.2)'); }
+      else if (l === 9) { rect('#f7f4ec', X, Y, C, C); if (y === 3) { rect('#2b2d30', X + 1, Y + 11, 62, 53); glass(X + 3, Y + 13, 58, 46); rect(SIGN[x], X, Y, C, 11); } else if (y % 2) win(X + 14, Y + 14, 36, 32); }
+      else if (l === 10) { // street level: shop window, sign and door per bay
+        const k = (x + y * 4), col = SIGN[(k * 5 + 1) % 8]; rect('#d8d2c6', X, Y, C, C); for (let j = 0; j < 4; j++) rect('rgba(70,60,46,.25)', X, Y + j * 16, C, 0.7);
+        rect('#26282b', X + 3, Y + 18, 58, 44); if (k % 4 === 3) { rect('#8d9296', X + 4, Y + 19, 56, 43); for (let j = 0; j < 11; j++) rect('rgba(30,34,38,.35)', X + 4, Y + 19 + j * 4, 56, 1); }
+        else { glass(X + 5, Y + 20, 34, 36); glass(X + 42, Y + 20, 17, 41); grad(X + 5, Y + 40, 34, 16, 'rgba(255,214,150,0)', 'rgba(255,214,150,.38)'); for (let j = 0; j < 6; j++) rect(`rgba(${120 + r() * 130 | 0},${110 + r() * 100 | 0},${90 + r() * 90 | 0},.7)`, X + 7 + j * 5.2, Y + 45 + r() * 5, 3.6, 10); a.fillStyle = '#999'; a.fillRect(X + 5, Y + 44, 34, 12); rect('#d8dadb', X + 44, Y + 40, 1.4, 7); }
+        rect(col, X + 2, Y + 4, 60, 12.5); rect('rgba(255,255,255,.35)', X + 2, Y + 4, 60, 0.8); g.fillStyle = '#fff'; g.font = '700 8.5px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(WORD[k], X + 32, Y + 10.8, 54); grad(X + 2, Y + 16.5, 60, 6, 'rgba(0,0,0,.55)', 'rgba(0,0,0,0)'); rect('#8d877b', X, Y + 61, C, 3);
+      }
     }
-    for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '70,60,45' : '255,255,255'},${r() * 0.05})`; g.fillRect(r() * S, r() * S, 2 + r() * 10, 8 + r() * 50); }
-    const [q, qg] = canvas(size), get = (s: HTMLCanvasElement) => { qg.clearRect(0, 0, size, size); qg.imageSmoothingQuality = 'high'; qg.drawImage(s, 0, 0, size, size); return qg.getImageData(0, 0, size, size).data; }; void q;
+    if (l !== 10) for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '84,70,50' : '255,255,255'},${r() * 0.06})`; g.fillRect(r() * 256, r() * 256, 1 + r() * 6, 8 + r() * 46); }
+    const [, qg] = canvas(size), get = (s: HTMLCanvasElement) => { qg.clearRect(0, 0, size, size); qg.imageSmoothingQuality = 'high'; qg.drawImage(s, 0, 0, size, size); return qg.getImageData(0, 0, size, size).data; };
     const C1 = get(c), A1 = get(m);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const s = (y * size + x) * 4, t = ((size - 1 - y) * size + x + l * size * size) * 4; out[t] = C1[s]; out[t + 1] = C1[s + 1]; out[t + 2] = C1[s + 2]; out[t + 3] = A1[s]; }
   }
   const t = new THREE.DataArrayTexture(out, size, size, L); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true; return t;
 }
 
+/** 2 x 2 foliage atlas: broad leaves, needles, palm frond, plain. Mips keep their coverage so distant crowns do not thin out. */
+function leafTexture() {
+  const S = 256, H = S / 2, [c, g] = canvas(S), r = rng(77);
+  const leaf = (x: number, y: number, a: number, w: number, h: number, v: number) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${v},${v},${v * 0.92 | 0})`; g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, 7); g.fill(); g.restore(); };
+  for (let k = 0; k < 330; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * 54 * (0.8 + 0.2 * Math.sin(a * 5)); leaf(H / 2 + Math.cos(a) * d, H / 2 + Math.sin(a) * d, r() * 6.3, 3 + r() * 2, 6 + r() * 3.5, 120 + r() * 135 | 0); }
+  for (let k = 0; k < 420; k++) { const y = 6 + r() * (H - 12), w = 14 + 34 * Math.sin((Math.PI * y) / H), x = H * 1.5 + (r() - 0.5) * 2 * w; leaf(x, y, (x - H * 1.5) * -0.012 + (r() - 0.5) * 0.7, 1.7, 8 + r() * 5, 105 + r() * 150 | 0); }
+  for (let k = 0; k < 44; k++) { const x = 4 + k * 2.75, h = 46 * Math.sin((Math.PI * (k + 5)) / 54); for (const s of [-1, 1]) { g.strokeStyle = `rgb(${150 + r() * 100 | 0},${150 + r() * 100 | 0},140)`; g.lineWidth = 2.6; g.beginPath(); g.moveTo(x, H * 1.5); g.lineTo(x + 12, H * 1.5 + s * h); g.stroke(); } } g.strokeStyle = '#ddd'; g.lineWidth = 3; g.beginPath(); g.moveTo(2, H * 1.5); g.lineTo(H - 6, H * 1.5); g.stroke();
+  g.fillStyle = '#fff'; g.fillRect(H, H, H, H);
+  const mips: { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] = [], base = g.getImageData(0, 0, S, S).data; let cur = new Uint8Array(S * S * 4), w = S;
+  for (let i = 0; i < S * S; i++) { const a = base[i * 4 + 3]; for (let q = 0; q < 3; q++) cur[i * 4 + q] = a > 8 ? base[i * 4 + q] : 165; cur[i * 4 + 3] = a; }
+  const keep = (d: Uint8Array, k: number) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] * k > 115) n++; return n / (d.length / 4); }, want = keep(cur, 1);
+  for (; ;) { let k = 1; while (w < S && k < 4 && keep(cur, k) < want) k += 0.1; const o = cur.slice(); for (let i = 3; i < o.length; i += 4) o[i] = Math.min(255, o[i] * k); mips.push({ data: o, width: w, height: w }); if (w === 1) break; const n = w / 2, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let q = 0; q < 4; q++) d[(y * n + x) * 4 + q] = (cur[(y * 2 * w + x * 2) * 4 + q] + cur[(y * 2 * w + x * 2 + 1) * 4 + q] + cur[((y * 2 + 1) * w + x * 2) * 4 + q] + cur[((y * 2 + 1) * w + x * 2 + 1) * 4 + q]) / 4; cur = d; w = n; }
+  void c; const t = new THREE.DataTexture(mips[0].data, S, S); t.mipmaps = mips; t.generateMipmaps = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+}
+
 const DITHER = `float bayer(vec2 p){ivec2 i=ivec2(p)&3;int v[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(v[i.y*4+i.x])+.5)/16.;}`;
 
 export class Materials {
-  noise = noiseTexture(); facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; lamp: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
+  noise = noiseTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; lamp: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
   constructor(p: Profile) {
     this.facade = facadeTexture(p.facade, p.aniso);
     this.bld = this.building(null);
     this.conc = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.conc.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor=vec4(pow(color.rgb,vec3(1.75)),1.);'); };
-    this.tree = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.tree = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.leaves, alphaTest: 0.45, side: THREE.DoubleSide });
+    this.tree.onBeforeCompile = (s) => { // crowns are lit as volumes (no back-face flip) and sway a little
+      s.uniforms.uT = this.time; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        float sw=max(position.y-1.5,0.)*.012;transformed.x+=sin(uT*1.3+instanceMatrix[3].x*.7+position.y*.6)*sw;transformed.z+=cos(uT*1.1+instanceMatrix[3].z*.7+position.x)*sw;
+        #endif`);
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
+    };
     this.lamp = new THREE.MeshLambertMaterial({ color: 0x8d949a });
     this.terrainFar = new THREE.MeshLambertMaterial({ vertexColors: true });
   }
@@ -64,14 +102,16 @@ export class Materials {
     const m = new THREE.MeshLambertMaterial(), fac = this.facade;
     m.customProgramCacheKey = () => (fade ? 'bf' : 'b');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uFac = { value: fac }; s.uniforms.uSky = { value: FOG }; if (fade) s.uniforms.uFade = fade;
+      s.uniforms.uFac = { value: fac }; s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; if (fade) s.uniforms.uFade = fade;
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + 'uniform mediump sampler2DArray uFac;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
+      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + 'uniform mediump sampler2DArray uFac;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
         float glass=0.;vec3 bc=vB.rgb;float ly=floor(vB.a+.5);
-        if(ly<14.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix(vB.rgb*lin(f.rgb),lin(f.rgb),f.a);}
+        if(ly<12.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
+        else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
+          if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
         diffuseColor.rgb=bc;`).replace('#include <opaque_fragment>', `
-        if(glass>.01){vec3 vd=normalize(vW-cameraPosition);float fr=pow(1.-abs(dot(vd,normalize(vWN))),3.);outgoingLight=mix(outgoingLight,uSky*.8,glass*(.16+.6*fr));}
+        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(1.-abs(dot(vd,wn)),3.);vec3 rf=reflect(vd,wn);vec3 sk=mix(uSky,vec3(.2,.42,.75),clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
         #include <opaque_fragment>`);
       s.vertexShader = 'varying vec3 vWN;' + '\n' + s.vertexShader.replace('vB=vec4', 'vWN=normal;vB=vec4'); s.fragmentShader = 'varying vec3 vWN;' + '\n' + s.fragmentShader;
     };
@@ -85,7 +125,11 @@ export class Materials {
       s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise };
       s.vertexShader = 'uniform float uN;varying vec2 vG;varying vec2 vP;' + '\n' + s.vertexShader.replace('#include <uv_vertex>', 'vP=position.xz;vG=(.5+position.xz/500.*(uN-1.))/uN;');
       s.fragmentShader = 'uniform sampler2D uNoise;varying vec2 vG;varying vec2 vP;' + '\n' + s.fragmentShader.replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
-        diffuseColor.rgb=gt.rgb*(.78+.2*nz.r+.18*nz.g)*(.86+.28*n2)*gt.a;`);
+        float fw=fwidth(vP.x)+fwidth(vP.y),near=1.-smoothstep(.04,.5,fw),gr=smoothstep(.0,.05,gt.g-gt.r*1.02);vec3 fn=texture2D(uNoise,vP*1.3).rgb,md=texture2D(uNoise,vP.yx*.057).rgb;
+        vec3 base=gt.rgb*(.72+.18*nz.r+.22*nz.g)*(.8+.4*n2);
+        vec3 lawn=base*mix(vec3(1.),mix(vec3(.62,.72,.5),vec3(1.3,1.22,1.05),fn.r*.65+md.g*.35),.35+.65*near);
+        vec3 dirt=base*(1.-near*.34*step(fn.b,.5))*(1.+near*.3*(fn.r-.5))*mix(vec3(.9,.92,.88),vec3(1.1,1.06,1.),md.g);
+        diffuseColor.rgb=mix(dirt,lawn,gr)*gt.a;`);
     };
     return m;
   }
@@ -94,19 +138,22 @@ export class Materials {
     m.customProgramCacheKey = () => (walk ? 'w' : 'r');
     m.onBeforeCompile = (s) => {
       s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise };
-      s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec3 re;varying vec3 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
-      s.fragmentShader = `uniform sampler2D uNoise;${walk ? '' : 'varying vec3 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <map_fragment>', walk ? `
+      s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec4 re;varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
+      s.fragmentShader = `uniform sampler2D uNoise;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <map_fragment>', walk ? `
         float sh=texture2D(map,vG).a;vec3 nz=texture2D(uNoise,vP*.4).rgb;float fw=fwidth(vP.x)+fwidth(vP.y);
         vec2 t=abs(fract(vec2(vA.x,vA.y)/.8)-.5);float j=smoothstep(.46,.5,max(t.x,t.y))*(1.-smoothstep(.05,.3,fw));
-        float kerb=smoothstep(vA.z-.12,vA.z,abs(vA.x));diffuseColor.rgb=(vec3(.42,.39,.35)*(.85+.2*nz.g+.08*nz.r)-j*.07-kerb*.06)*sh;` : `
+        float kerb=smoothstep(vA.z-.12,vA.z,abs(vA.x));vec2 id=floor(vec2(vA.x,vA.y)/.8);float tone=fract(sin(dot(id,vec2(12.9,78.2)))*437.5);vec3 pv=mix(vec3(.40,.375,.34),vec3(.375,.335,.295),step(.5,fract((id.x+id.y)*.25)));
+        diffuseColor.rgb=(pv*(.8+.2*nz.g+.1*nz.r+.1*(tone-.5)*(1.-smoothstep(.1,.6,fw)))-j*.09-kerb*.08)*sh;` : `
         float sh=texture2D(map,vG).a;vec3 nz=texture2D(uNoise,vP*.37).rgb;vec3 big=texture2D(uNoise,vP*.021).rgb;
         float u=vA.x,v=vA.y,hw=vA.z,ln=vA.w,d=min(vE.x,vE.y),fu=max(fwidth(u),1e-4);
         vec3 c;
         if(ln<0.){c=vec3(.36,.29,.2)*(.8+.3*nz.g+.12*nz.r)*(1.-.18*smoothstep(.5,.0,abs(abs(u)-hw*.45)));}
         else{
           c=vec3(.082,.083,.087)*(.78+.26*nz.r+.3*big.g);
-          c*=1.+.35*smoothstep(hw-.8,hw,abs(u));
-          float flg=floor(vE.z+.5),one=mod(flg,2.),zb=mod(floor(flg/2.),2.),mj=mod(floor(flg/4.),2.),nom=mod(floor(flg/8.),2.);
+          c*=1.+.06*smoothstep(hw-.8,hw,abs(u));
+          float flg=floor(vE.z+.5),one=mod(flg,2.),zb=mod(floor(flg/2.),2.),mj=mod(floor(flg/4.),2.),nom=mod(floor(flg/8.),2.),urb=mod(floor(flg/16.),2.);
+          float lwt=2.*hw/ln,xl=abs(fract((u+hw)/lwt)*lwt-lwt*.5);c*=1.-.16*exp(-pow((xl-.82)*3.2,2.))*smoothstep(4.,14.,d);
+          float cr=abs(texture2D(uNoise,vP*.043).g-.5),cl=smoothstep(.62,.75,texture2D(uNoise,vP*.0071).g);c*=1.-.16*cl*(1.-smoothstep(.004,.016,cr))*(1.-smoothstep(.02,.12,fu));
           float mk=0.;float cov=clamp(.13/fu,0.,1.);
           if(nom<.5){
             float lw=2.*hw/ln,k=floor((u+hw)/lw+.5),x=abs(u+hw-k*lw),w=.07;
@@ -119,11 +166,12 @@ export class Materials {
             mk*=smoothstep(11.,12.,d);
             if(zb>.5){float z=step(6.8,d)*step(d,10.2);mk=max(mk,z*smoothstep(.5,.44,abs(fract(u)-.5)*2.)*step(abs(u),hw-.3));}
           }
-          c=mix(c,vec3(.62,.62,.58),mk*(.72+.2*nz.r)*mix(.6,1.,cov));
+          c=mix(c,vec3(.68,.68,.64),mk*(.66+.3*nz.r)*mix(.6,1.,cov)*(.8+.2*big.g));
+          if(urb>.5&&vE.w>.02){float kb=smoothstep(.5,.6,vE.w)*smoothstep(hw-.24-fu,hw-.24,abs(u))*smoothstep(hw+.5,hw+3.,d);float jt=smoothstep(.93,.98,abs(fract(v)-.5)*2.)*(1.-smoothstep(.05,.3,fwidth(v)));c=mix(c*(1.-.35*smoothstep(hw-.6,hw-.24,abs(u))*kb),vec3(.44,.43,.4)*(.85+.25*nz.r)*(1.-.4*jt),kb);c*=1.-.3*smoothstep(hw-.55,hw-.26,abs(u))*(1.-kb)*smoothstep(hw+.5,hw+3.,d);}
         }
         diffuseColor.rgb=c*sh;`);
     };
     return m;
   }
-  dispose() { this.facade.dispose(); this.noise.dispose(); for (const m of [this.bld, this.conc, this.tree, this.lamp, this.terrainFar]) m.dispose(); }
+  dispose() { this.facade.dispose(); this.noise.dispose(); this.leaves.dispose(); for (const m of [this.bld, this.conc, this.tree, this.lamp, this.terrainFar]) m.dispose(); }
 }

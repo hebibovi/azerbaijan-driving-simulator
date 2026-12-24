@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK, laneOffset, roadLanes } from '../core/geo';
-import { CarModel } from '../vehicle/carModel';
+import { CarModel, type CarKind } from '../vehicle/carModel';
 import type { Car } from '../vehicle/physics';
 import type { Ground } from '../world/ground';
 import type { Road } from '../world/pack';
@@ -8,13 +8,14 @@ import type { Road } from '../world/pack';
 interface Lane { road: Road; ox: number; oz: number; len: number; cum: Float32Array }
 interface Agent { model: CarModel; on: boolean; lane: Lane; dir: 1 | -1; s: number; v: number; x: number; y: number; z: number; yaw: number; spin: number; k: number; next: { lane: Lane; dir: 1 | -1 } | null; stun: number; stuck: number; ob: Car['obstacles'][number] }
 const key = (x: number, z: number) => Math.round(x) + ',' + Math.round(z);
-const COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c, 0xf2f2f2, 0x5b2a6e];   // last: Baku taxi purple
+const COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c, 0xf2f2f2];
+const FLEET: CarKind[] = ['sedan', 'suv', 'hatch', 'sport', 'suv', 'sedan'], TAXI = 4;   // one purple Baku taxi
 const ok = (r: Road) => r.cls <= 6 && !r.unpaved;
 
 export class Traffic {
   agents: Agent[] = []; group = new THREE.Group(); private ends = new Map<string, { lane: Lane; end: 0 | 1 }[]>(); private lanes: Lane[] = []; private t = 0; private spawnT = 0; max = 4;
   constructor(private ground: Ground, cast: boolean) {
-    for (let i = 0; i < 6; i++) { const model = new CarModel(COLORS[(i * 5 + 3) % COLORS.length], cast); model.root.visible = false; this.group.add(model.root); const a = { model, on: false, v: 0, x: 0, y: 0, z: 0, stun: 0 } as Agent; a.ob = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit: () => { a.stun = 3; a.v *= 0.3; } }; this.agents.push(a); }
+    for (let i = 0; i < 6; i++) { const model = new CarModel(i === TAXI ? 0x5b2a6e : COLORS[(i * 5 + 3) % COLORS.length], cast, FLEET[i], true, i === TAXI); model.root.visible = false; this.group.add(model.root); const a = { model, on: false, v: 0, x: 0, y: 0, z: 0, stun: 0 } as Agent; a.ob = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit: () => { a.stun = 3; a.v *= 0.3; } }; this.agents.push(a); }
   }
   /** Rebuild the lane graph from loaded chunks. */
   rebuild() {
@@ -45,7 +46,7 @@ export class Traffic {
     for (let k = 0; k < 14; k++) {
       const l = this.lanes[(Math.random() * this.lanes.length) | 0]; if (!l) return; const s = Math.random() * l.len, dir = l.road.oneway || Math.random() < 0.5 ? 1 : -1, p = this.at(l, s, dir), d = Math.hypot(p.x - px, p.z - pz), front = ((p.x - px) * fx + (p.z - pz) * fz) / (d || 1);
       if (d < (front > 0.4 ? 170 : 60) || d > Math.min(380, view * 0.5) || (l.road.cls > 5 && Math.random() < 0.7) || this.agents.some((b) => b.on && Math.hypot(b.x - p.x, b.z - p.z) < 18)) continue;
-      Object.assign(a, { on: true, lane: l, dir, s, v: 6, next: null, stun: 0, stuck: 0, k: (Math.random() * 2) | 0, spin: 0 }); const q = this.pose(a); a.x = q.x; a.z = q.z; a.yaw = q.yaw; a.y = this.ground.height(q.x, q.z, Infinity); a.model.paint.color.setHex(COLORS[(Math.random() * COLORS.length) | 0]); a.model.root.visible = true; return;
+      Object.assign(a, { on: true, lane: l, dir, s, v: 6, next: null, stun: 0, stuck: 0, k: (Math.random() * 2) | 0, spin: 0 }); const q = this.pose(a); a.x = q.x; a.z = q.z; a.yaw = q.yaw; a.y = this.ground.height(q.x, q.z, Infinity); if (this.agents.indexOf(a) !== TAXI) a.model.paint.color.setHex(COLORS[(Math.random() * COLORS.length) | 0]); a.model.root.visible = true; return;
     }
   }
   update(dt: number, car: Car, view: number, ox: number, oz: number) {
