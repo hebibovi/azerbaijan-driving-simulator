@@ -10,7 +10,7 @@ npm run e2e                        # browser tests (needs a build)
 npm run bench -- low 45 4 10       # profile, seconds, CPU throttle, Mbit/s
 ```
 
-The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) is streamed in packs, never loaded at once. For hosts with a file-count limit, run `node tools/bundle.mjs` and upload `dist-bundled/` instead.
+The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) is streamed in packs, never loaded at once. `.github/workflows/pages.yml` tests, builds and deploys it to GitHub Pages on every push to `main` (Settings > Pages > Source: GitHub Actions). For hosts with a file-count limit, run `node tools/bundle.mjs` and upload `dist-bundled/` instead.
 
 ## Layout
 
