@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { Game } from '../src/game/Game';
+import { PLACES as ALL } from '../src/game/places';
+const PLACES = ALL.map((p) => p.id);
 declare const __ads: Game;
 const boot = async (p: Page) => { const errs: string[] = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text())) errs.push(m.text()); }); await p.goto('/'); await p.waitForSelector('#free-drive', { timeout: 60000 }); return errs; };
 const start = async (p: Page) => { await p.click('#free-drive'); await p.waitForSelector('.gauge', { timeout: 60000 }); };
@@ -10,7 +12,7 @@ test('opens, stays small at startup, and drives with the keyboard', async ({ pag
   const errs = await boot(page); await start(page); await page.waitForTimeout(800);
   expect(packs).toBeGreaterThan(0); expect(packs).toBeLessThan(14); expect(bytes / 1e6).toBeLessThan(15); console.log('startup MB', (bytes / 1e6).toFixed(2), 'packs', packs);
   const a = await st(page); expect(a.road).toBe(true); await page.keyboard.down('KeyW'); await page.waitForTimeout(4000); const b = await st(page); expect(b.v).toBeGreaterThan(5); expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeGreaterThan(8);
-  await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await page.keyboard.up('KeyD'); expect((await st(page)).yaw).toBeGreaterThan(b.yaw); await page.keyboard.up('KeyW'); await page.keyboard.down('KeyS'); await page.waitForTimeout(2500); expect((await st(page)).v).toBeLessThan(b.v); await page.keyboard.up('KeyS');
+  await page.keyboard.down('KeyD'); await page.waitForFunction((y) => __ads.car.s.yaw > y + 0.05, b.yaw, { timeout: 6000 }); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW'); await page.keyboard.down('KeyS'); await page.waitForTimeout(2500); expect((await st(page)).v).toBeLessThan(b.v); await page.keyboard.up('KeyS');
   await page.keyboard.press('KeyR'); await page.waitForTimeout(500); expect((await st(page)).road).toBe(true); for (let i = 0; i < 3; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(200); }
   await page.keyboard.press('KeyP'); await expect(page.locator('#perf')).toContainText('Draw calls'); await page.keyboard.press('Escape'); await expect(page.locator('.pause')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('.gauge')).toBeVisible(); expect(errs).toEqual([]);
 });
@@ -36,8 +38,8 @@ test('streams across the city without leaking GPU resources', async ({ page }) =
   await boot(page); await start(page); const mem = () => page.evaluate(() => ({ g: __ads.renderer.info.memory.geometries, t: __ads.renderer.info.memory.textures, c: __ads.stream.stats.chunks })); await page.waitForFunction(() => __ads.ready(700) && !__ads.stream.stats.pending, null, { timeout: 60000 }); const a = await mem();
   for (const id of ['flame', 'heydar', 'ganjlik', 'sumqayit', 'ganja', 'bulvar']) { await page.evaluate((q) => __ads.spawnPlace(q), id); await page.waitForFunction(() => __ads.ready(700) && !__ads.stream.stats.pending, null, { timeout: 60000 }); expect((await mem()).c).toBeLessThan(36); } await page.waitForTimeout(2500); const b = await mem(); console.log('resources', JSON.stringify(a), JSON.stringify(b)); expect(b.g).toBeLessThan(a.g * 1.35 + 12); expect(b.t).toBeLessThan(a.t * 1.35 + 8);
 });
-test('every start point places the car on a real road', async ({ page }) => {
-  await boot(page); await start(page); for (const id of ['bulvar', 'flame', 'heydar', 'ganjlik', 'airport', 'sumqayit', 'ganja', 'sheki']) { await page.evaluate((q) => __ads.spawnPlace(q), id); await page.waitForFunction(() => __ads.ready(200), null, { timeout: 60000 }); await page.waitForTimeout(400); const s = await st(page); expect(s.road, id).toBe(true); expect(s.y, id).toBeGreaterThan(-29); }
+for (const [n, LIST] of [PLACES.slice(0, 8), PLACES.slice(8)].entries()) test(`every start point places the car on a real road, part ${n + 1}`, async ({ page }) => {
+  await boot(page); await start(page); for (const id of LIST) { await page.evaluate((q) => __ads.spawnPlace(q), id); await page.waitForFunction(() => __ads.ready(200), null, { timeout: 60000 }); await page.waitForTimeout(400); const s = await st(page); expect(s.road, id).toBe(true); expect(s.y, id).toBeGreaterThan(-29); }
 });
 test('shows a clear message without WebGL 2', async ({ page }) => {
   await page.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, ...a: unknown[]) { return t === 'webgl2' ? null : (o as Function).call(this, t, ...a); } as never; }); await page.goto('/'); await expect(page.locator('h1')).toContainText('WebGL 2');
@@ -45,7 +47,7 @@ test('shows a clear message without WebGL 2', async ({ page }) => {
 test('car choice changes the car, survives a refresh and drives', async ({ page }) => {
   const errs = await boot(page); await page.click('#open-garage'); await expect(page.locator('#car-name')).toHaveText('BMW E60'); const first = await page.evaluate(() => __ads.model.root.uuid);
   await page.click('[data-car=gt63]'); await expect(page.locator('#car-name')).toHaveText('Mercedes-AMG GT 63'); await expect(page.locator('#drive-car')).toBeEnabled({ timeout: 20000 }); expect(await page.evaluate(() => __ads.model.root.uuid)).not.toBe(first);
-  await page.keyboard.press('ArrowRight'); await expect(page.locator('#car-name')).toHaveText('Mercedes EQS'); await page.keyboard.press('ArrowLeft'); await page.click('.paints button >> nth=4'); await page.waitForTimeout(600);
+  await page.keyboard.press('ArrowRight'); await expect(page.locator('#car-name')).toHaveText('BMW M4 Competition'); await page.keyboard.press('ArrowLeft'); await page.click('.paints button >> nth=4'); await page.waitForTimeout(600);
   await page.reload(); await page.waitForSelector('#free-drive', { timeout: 60000 }); await expect(page.locator('.car-row b')).toHaveText('Mercedes-AMG GT 63'); expect(await page.evaluate(() => [__ads.model.paint.color.getHex(), __ads.car.power.top])).toEqual([0xa3161d, 62]);
   await page.click('#open-garage'); await page.click('#drive-car'); await page.waitForSelector('.gauge', { timeout: 60000 }); await page.keyboard.down('KeyW'); await page.waitForTimeout(3000); expect((await st(page)).v).toBeGreaterThan(4); expect(errs).toEqual([]);
 });
@@ -67,4 +69,21 @@ test('a phone can be driven with the on-screen controls', async ({ browser }) =>
   const a = await st(page); await touch('touchStart', [W]); await page.waitForTimeout(3000); expect((await st(page)).v).toBeGreaterThan(4); await touch('touchStart', [W, D]); expect(await keys()).toBe('KeyD,KeyW'); await page.waitForTimeout(700); expect((await st(page)).yaw).toBeGreaterThan(a.yaw);
   await touch('touchMove', [W, A]); expect(await keys()).toBe('KeyA,KeyW'); await touch('touchEnd', []); expect(await keys()).toBe(''); const v = (await st(page)).v; await touch('touchStart', [S]); await page.waitForTimeout(1200); expect((await st(page)).v).toBeLessThan(v); await touch('touchEnd', []);
   await page.tap('.touch-top button:last-child'); await expect(page.locator('.pause')).toBeVisible(); expect(errs).toEqual([]); await c.close();
+});
+test('the brake stops the car and holds it, a second press reverses', async ({ page }) => {
+  await boot(page); await start(page); await page.evaluate(() => { __ads.traffic.max = 0; __ads.traffic.clear(); }); await page.keyboard.down('KeyW'); await page.waitForTimeout(3000); await page.keyboard.up('KeyW'); await page.keyboard.down('KeyS'); await page.waitForTimeout(5000); expect(Math.abs((await st(page)).v)).toBeLessThan(0.05);
+  await page.keyboard.up('KeyS'); await page.waitForTimeout(300); await page.keyboard.down('KeyS'); await page.waitForFunction(() => __ads.car.speed < -1, null, { timeout: 6000 });
+});
+test('driving into the sea puts the car back on the road', async ({ page }) => {
+  await boot(page); await start(page); await page.waitForTimeout(800); const a = await st(page); expect(await page.evaluate(() => { const G = __ads.stream.ground, s = __ads.car.s; for (let r = 40; r < 700; r += 20) for (let q = 0; q < 6.3; q += 0.2) { const x = s.x + Math.sin(q) * r, z = s.z - Math.cos(q) * r; if (G.get(Math.floor(x / 500), Math.floor(z / 500)) && G.water(x, z, G.terrain(x, z))) { Object.assign(s, { x, z, y: G.terrain(x, z) }); return true; } } return false; })).toBe(true);
+  await expect(page.locator('.note.ok')).toBeVisible({ timeout: 5000 }); const b = await st(page); expect(b.road).toBe(true); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(5);
+});
+test('time of day can be chosen, is remembered, and N steps through it', async ({ page }) => {
+  const errs = await boot(page); await page.click('[data-time=night]'); await start(page); await page.waitForTimeout(3500); const sun = () => page.evaluate(() => [__ads.hour, __ads.sun.intensity]); expect(await sun()).toEqual([23, 0.55]);
+  await page.keyboard.press('KeyN'); await page.waitForTimeout(800); expect((await sun())[0]).not.toBe(23); await page.keyboard.press('KeyN'); await page.waitForTimeout(4500); expect((await sun())[0]).toBe(13); expect((await sun())[1]).toBeGreaterThan(3); await page.keyboard.press('KeyN'); await page.waitForTimeout(500);
+  await page.reload(); await page.waitForSelector('#free-drive', { timeout: 60000 }); await expect(page.locator('[data-time=sunset]')).toHaveAttribute('aria-pressed', 'true'); expect(errs).toEqual([]);
+});
+test('traffic fills the street around the player and stays within the draw budget', async ({ page }) => {
+  const errs = await boot(page); await start(page); await page.waitForFunction(() => __ads.traffic.agents.filter((a) => a.on).length >= 10, null, { timeout: 20000 }); await page.waitForTimeout(2000);
+  const r = await page.evaluate(() => { const s = __ads.car.s, i = __ads.renderer.info.render; return { near: __ads.traffic.agents.filter((a) => a.on && Math.hypot(a.x - s.x, a.z - s.z) < 370).length, calls: i.calls, tris: i.triangles }; }); expect(r.near).toBeGreaterThan(8); expect(r.calls).toBeLessThan(150); expect(r.tris).toBeLessThan(300000); expect(errs).toEqual([]);
 });

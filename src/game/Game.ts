@@ -6,13 +6,15 @@ import { getBytes } from '../core/net';
 import { useStore, type Bench } from '../core/store';
 import { Nav } from '../nav/client';
 import type { Route } from '../nav/graph';
+import { FAR_KINDS, KINDS, type Pose } from '../traffic/fleet';
 import { Traffic } from '../traffic/traffic';
 import type { Hit } from '../world/ground';
 import { CarModel, hasCar, loadCars } from '../vehicle/carModel';
 import { carOf } from '../vehicle/garage';
 import { Car } from '../vehicle/physics';
-import { FOG, Materials } from '../world/materials';
-import { SUN } from '../world/mesher';
+import { Materials } from '../world/materials';
+import { CYCLE, ENV, FOG, HOUR, light, lampsOn, setHour, TIMES } from '../world/daytime';
+import { Effects } from '../world/effects';
 import { Far, gunzip, type Manifest } from '../world/pack';
 import { FarTerrain, sky, tvTower, water } from '../world/scenery';
 import { Streamer } from '../world/streamer';
@@ -31,22 +33,22 @@ export class Game {
   canvas = document.createElement('canvas'); renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam: THREE.PerspectiveCamera; P: Profile; mats: Materials; stream: Streamer; far: Far; farT: FarTerrain; water: ReturnType<typeof water>; tower = tvTower(); sun: THREE.DirectionalLight;
   car: Car; model: CarModel; traffic: Traffic; input: Input; sound = new Sound(); nav: Nav;
   route: Route | null = null; follow: Follower | null = null; dest: { x: number; z: number; name: string } | null = null; origin = { x: 0, z: 0 };
-  private before: Save | null = null; private raf = 0; private last = 0; private scale = 1; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; private hudT = 0; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private dead = false; pendingSpawn: { x: number; z: number; yaw: number | null; min: number } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky = sky(); private lift = 0.09; private carN = 0; private camK = 1; private newSize = false; /** pixels at the bottom covered by the car choice bar */ inset = 0;
+  private before: Save | null = null; private raf = 0; private last = 0; private scale = 1; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; private hudT = 0; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private dead = false; pendingSpawn: { x: number; z: number; yaw: number | null; min: number } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky = sky(); private lift = 0.09; private carN = 0; private camK = 1; private newSize = false; /** pixels at the bottom covered by the car choice bar */ inset = 0; private hemi: THREE.HemisphereLight; private fx = new Effects(); hour = 13; private shownHour = -1; private me: Pose & { z0: number; z1: number } = { kind: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, spin: 0, steer: 0, color: new THREE.Color(), brake: false, taxi: false, z0: -2.3, z1: 2.3 }; private toastT = 0;
 
   static async load(car: string) { // shared by all profiles, small
-    const cars = loadCars(import.meta.env.BASE_URL, [carOf(car).file, 'lada', 'veloster', 'q3']), man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
+    const cars = loadCars(import.meta.env.BASE_URL, [carOf(car).file]), man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
     const far = await gunzip(await getBytes(`${BASE}far.bin?v=${man.version}`)); await cars; return { man, far };
   }
   constructor(private host: HTMLElement, public data: { man: Manifest; far: Uint8Array }, id: ProfileId) {
     const P = (this.P = PROFILES[id]); this.canvas.id = 'view'; this.canvas.tabIndex = -1; host.prepend(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: P.antialias, powerPreference: 'high-performance', alpha: false, stencil: false }); const R = this.renderer; R.info.autoReset = false; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.02; R.shadowMap.enabled = P.shadows > 0; R.shadowMap.type = THREE.PCFShadowMap;
-    this.cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.45, P.farPlane); this.scene.fog = new THREE.FogExp2(FOG.getHex(), P.id === 'low' ? 0.00058 : P.id === 'medium' ? 0.0004 : 0.00027);
-    this.scene.add(new THREE.HemisphereLight(0xcfe0f0, 0x8d7f68, 1.75)); this.sun = new THREE.DirectionalLight(0xffedcf, 3.7); this.sun.position.set(...SUN); this.scene.add(this.sun, this.sun.target);
+    this.cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.45, P.farPlane); this.scene.fog = new THREE.FogExp2(0, P.id === 'low' ? 0.00058 : P.id === 'medium' ? 0.0004 : 0.00027);
+    this.scene.fog.color = FOG; this.hemi = new THREE.HemisphereLight(); this.sun = new THREE.DirectionalLight(); this.scene.add(this.hemi, this.sun, this.sun.target);
     if (P.shadows) { this.sun.castShadow = true; this.sun.shadow.mapSize.set(P.shadows, P.shadows); const c = this.sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 220; this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05; }
-    this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.scene.add(this.sky, this.farT.mesh, this.water.mesh, this.tower);
+    this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.mats.glow.uniforms.uFog.value = (this.scene.fog as THREE.FogExp2).density; this.scene.add(this.fx.group, this.sky, this.farT.mesh, this.water.mesh, this.tower);
     this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root);
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
-    const c0 = useStore.getState(), pick = carOf(c0.car); this.car.power = pick; this.model = new CarModel(c0.paint, P.shadows > 0, pick.file); this.scene.add(this.model.root); if (!hasCar(pick.file)) void this.setCar(pick.id); else if (c0.carBusy) set({ carBusy: false }); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
+    const c0 = useStore.getState(), pick = carOf(c0.car); this.car.power = pick; this.model = new CarModel(c0.paint, P.shadows > 0, pick.file); this.scene.add(this.model.root); if (!hasCar(pick.file)) void this.setCar(pick.id); else if (c0.carBusy) set({ carBusy: false }); this.traffic = new Traffic(this.stream.ground, P.shadows > 0, this.mats.glow); void loadCars(import.meta.env.BASE_URL, [...FAR_KINDS, ...KINDS]); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
     this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); };
     this.stream.onNet = (ok) => set({ online: ok });
     this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
@@ -64,7 +66,7 @@ export class Game {
   private onVis = () => { if (document.hidden) { this.input.down.clear(); this.save(); this.sound.suspend(); if (useStore.getState().phase === 'driving' && !this.benchS) this.pause(true); } else { this.last = performance.now(); this.fn = 0; if (!useStore.getState().mute && useStore.getState().phase === 'driving') this.sound.start(); } };
   resize = () => {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, this.P.maxW / (w * dpr), this.P.maxH / (h * dpr)) * dpr * this.scale;
-    this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h > 1.2 ? 60 : 75; this.cam.updateProjectionMatrix();
+    this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w / h > 1.2 ? 60 : 75; this.cam.updateProjectionMatrix(); const px = (h * k) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); this.mats.glow.uniforms.uH.value = px; this.fx.setSize(px);
   };
   /** Ask for a start point; the car is placed once that chunk is loaded. */
   spawn(x: number, z: number, yaw: number | null = null, min = 6) { this.pendingSpawn = { x, z, yaw, min }; this.car.s = { ...this.car.s, x, z, y: this.stream.ground.terrain(x, z), vx: 0, vz: 0, vy: 0 }; this.car.prev = { ...this.car.s }; this.traffic.clear(); this.saveOn = false; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }
@@ -76,11 +78,21 @@ export class Game {
     this.pendingSpawn = null; this.camYaw = this.car.s.yaw; this.camP.set(NaN, 0, 0); this.saveOn = true;
   }
   resetCar() { const s = this.car.s, r = this.stream.ground.nearestRoad(s.x, s.z, 400, (q) => q.cls <= 7); if (!r) return; const d = r.tx * Math.sin(s.yaw) - r.tz * Math.cos(s.yaw) < 0 && !r.road.oneway ? -1 : 1, o = laneOffset(r.road.cls, r.road.oneway, r.road.link, 0); this.car.place(r.x - r.tz * d * o, r.z + r.tx * d * o, Math.atan2(r.tx * d, -r.tz * d)); this.camP.set(NaN, 0, 0); }
+  /** The sea and the lakes are not drivable: back to the last piece of road. */
+  private rescue() { const { x, z, yaw } = this.car.lastSafe; this.car.place(x, z, yaw); if (this.stream.ground.water(x, z, this.car.s.y)) this.resetCar(); this.camP.set(NaN, 0, 0); this.toast('water'); }
+  private toast(k: 'arrive' | 'water') { set({ toast: k }); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => set({ toast: '' }), 3500); }
+  /** Move the clock towards the chosen time of day and recolour the world when it changed. */
+  private clock(dt: number, still: boolean) {
+    const t = useStore.getState().time; if (t === 'cycle') { if (!still) this.hour = (this.hour + (dt * 24) / CYCLE) % 24; } else { const d = (HOUR[t] - this.hour + 24) % 24; this.hour = this.shownHour < 0 || d < 0.02 ? HOUR[t] : (this.hour + Math.min(d, dt * 9)) % 24; }
+    if (Math.abs(this.hour - this.shownHour) < 0.004) return; this.shownHour = this.hour; setHour(this.hour); this.hemi.color.copy(light.sky); this.hemi.groundColor.copy(light.ground); this.hemi.intensity = light.fill; this.sun.color.copy(light.sun); this.sun.intensity = light.power; this.renderer.toneMappingExposure = light.exposure; (this.tower.material as THREE.MeshLambertMaterial).emissive.setRGB(0.5, 0.1, 0.42).multiplyScalar(ENV.uNight.value); this.stream.relight(); if (!this.P.shadows) this.sun.position.copy(light.dir);
+  }
   action(code: string) {
     const st = useStore.getState(); if (code === 'F3' || code === 'KeyP') { set({ perfOpen: !st.perfOpen }); return; }
     if (code === 'Escape') { if (st.map) set({ map: false }); else if (st.settings) set({ settings: false }); else if (this.benchS) this.stopBench(); else if (st.phase === 'driving') this.pause(true); else if (st.phase === 'paused') this.pause(false); return; }
-    if (st.phase !== 'driving' || this.benchS) return; if (st.autopilot && !st.map && DRIVE.has(code)) set({ autopilot: false }); if (code === 'KeyM') { set({ map: !st.map }); return; } if (st.map) return; if (code === 'KeyC') { this.camMode = (this.camMode + 1) % 3; this.camP.set(NaN, 0, 0); } else if (code === 'KeyR') this.resetCar(); else if (code === 'KeyT') set({ autopilot: !!this.follow && !st.autopilot });
+    if (st.phase !== 'driving' || this.benchS) return; if (st.autopilot && !st.map && DRIVE.has(code)) set({ autopilot: false }); if (code === 'KeyM') { set({ map: !st.map }); return; } if (st.map) return; if (code === 'KeyC') { this.camMode = (this.camMode + 1) % 3; this.camP.set(NaN, 0, 0); } else if (code === 'KeyR') this.resetCar(); else if (code === 'KeyN') this.nextTime(); else if (code === 'KeyT') set({ autopilot: !!this.follow && !st.autopilot });
   }
+  onTime: (t: (typeof TIMES)[number]) => void = () => {};
+  nextTime() { this.onTime(TIMES[(TIMES.indexOf(useStore.getState().time) + 1) % TIMES.length]); }
   /** Escape ends a running performance test and gives the car back where it was. */
   private stopBench() { this.benchS = null; this.clearRoute(); set({ benching: 0 }); if (this.before) this.spawn(this.before.x, this.before.z, this.before.yaw); this.pause(true); }
   pause(on: boolean) { set({ phase: on ? 'paused' : 'driving' }); if (on) { this.save(); this.sound.update(0, 0, 0, false, false); } else if (!useStore.getState().mute) this.sound.start(); }
@@ -111,17 +123,26 @@ export class Game {
     if (this.pendingSpawn) this.trySpawn();
     let a = 1; const ctl = driving && !this.pendingSpawn ? (st.autopilot && this.follow ? this.follow.drive(this.car, 24) : st.map ? { throttle: 0, brake: Math.abs(this.car.speed) > 0.5 ? 0.4 : 0, steer: 0, hand: false } : this.input.controls()) : { throttle: 0, brake: 0, steer: 0, hand: false };
     // never simulate over ground that has not arrived yet
-    if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.car.update(dt, ctl); if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); }
+    if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.car.update(dt, ctl); if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); const q = this.car.s; if (!q.onRoad && this.stream.ground.water(q.x, q.z, q.y)) this.rescue(); }
     const s = this.car.s, v = this.car.view(a);
-    if (Math.hypot(s.x - this.origin.x, s.z - this.origin.z) > 800) { const nx = Math.round(s.x / CHUNK) * CHUNK, nz = Math.round(s.z / CHUNK) * CHUNK; this.camP.x += this.origin.x - nx; this.camP.z += this.origin.z - nz; this.origin = { x: nx, z: nz }; this.stream.root.position.set(-nx, 0, -nz); }
-    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.traffic.group.visible = !st.garage; if (driving || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car, this.P.view, O.x, O.z);
+    if (Math.hypot(s.x - this.origin.x, s.z - this.origin.z) > 800) { const nx = Math.round(s.x / CHUNK) * CHUNK, nz = Math.round(s.z / CHUNK) * CHUNK; this.camP.x += this.origin.x - nx; this.camP.z += this.origin.z - nz; this.origin = { x: nx, z: nz }; this.stream.root.position.set(-nx, 0, -nz); this.fx.origin(nx, nz); }
+    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.traffic.group.visible = !st.garage; if (driving || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car); this.clock(dt, st.phase === 'paused');
     this.lift += ((s.onRoad ? 0.09 : 0.01) - this.lift) * Math.min(1, dt * 6); this.model.root.position.set(v.x - O.x, v.y + this.lift, v.z - O.z); this.model.pose(v.yaw, v.pitch, v.roll, v.bounce, v.steer, v.wheel, ctl.brake > 0 || ctl.hand); this.model.root.visible = !this.pendingSpawn && !(this.camMode === 2 && driving);
+    const on = lampsOn(), hx = Math.sin(v.yaw), hz = -Math.cos(v.yaw), ends = this.model.ends, lit = on && !this.pendingSpawn; ENV.uHL.value.set(v.x - O.x - hx * ends[0], v.z - O.z - hz * ends[0], v.y, lit ? 1 : 0); ENV.uHD.value.set(hx, hz); ENV.uTime.value = (now / 1000) % 1000;
+    this.effects(dt, v, driving);
     this.tower.position.set(this.tower.userData.x - O.x, this.far.at(this.tower.userData.x, this.tower.userData.z) - 4, this.tower.userData.z - O.z); this.water.mesh.position.x = v.x - O.x; this.water.mesh.position.z = v.z - O.z; this.water.u.uT.value = now / 1000; this.mats.time.value = (now / 1000) % 1000; this.water.u.uO.value.set(O.x % 60000, O.z % 60000);
-    this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.set(Math.round(c.x), c.y, Math.round(c.z)); this.sun.position.set(...SUN).multiplyScalar(110).add(t); }
+    this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.set(Math.round(c.x), c.y, Math.round(c.z)); this.sun.position.copy(light.dir).multiplyScalar(110).add(t); }
     if (s.impact > 1.5) this.sound.hit(s.impact); s.impact = 0; if (!st.mute) { this.sound.update(this.car.speed, ctl.throttle, s.slip, !s.onRoad, driving); this.sound.setHorn(driving && !st.map && this.input.down.has('KeyH')); }
+    Object.assign(this.me, { x: v.x - O.x, y: v.y + this.lift, z: v.z - O.z, yaw: v.yaw, pitch: v.pitch, brake: ctl.brake > 0 || ctl.hand, z0: ends[0], z1: ends[1] }); this.cam.updateMatrixWorld(); this.traffic.draw(this.cam, O.x, O.z, this.me);
     const R = this.renderer; R.info.reset(); R.render(this.scene, this.cam);
     if (this.benchS && driving) { const b = this.benchS; b.t += raw / 1000; b.f.push(raw); b.calls += R.info.render.calls; b.tris += R.info.render.triangles; b.n++; if (this.follow && this.follow.off > 40) this.resetCar(); }
     this.telemetry(dt, driving, now); if (this.benchS) this.benchS.js.push(performance.now() - c0);
+  }
+  private rear: [number, number, number][] = [[0, 0, 0], [0, 0, 0]]; private fxAt = { x: NaN, z: 0 };
+  private effects(dt: number, v: ReturnType<Car['view']>, driving: boolean) {
+    const s = this.car.s, far = !(Math.hypot(v.x - this.fxAt.x, v.z - this.fxAt.z) < 25); if (far) { this.fx.clear(v.x, v.z); this.fx.origin(this.origin.x, this.origin.z); } this.fxAt.x = v.x; this.fxAt.z = v.z;
+    const amount = driving && s.grounded ? Math.min(1, Math.max(0, (s.slip - 1.5) / 4)) : 0; if (amount > 0) [-0.76, 0.76].forEach((k, i) => { const w = this.rear[i]; w[0] = v.x - Math.sin(v.yaw) * 1.4 + Math.cos(v.yaw) * k; w[2] = v.z + Math.cos(v.yaw) * 1.4 + Math.sin(v.yaw) * k; w[1] = this.stream.ground.height(w[0], w[2], v.y + 0.5) + (s.onRoad ? 0.08 : 0); });
+    this.fx.update(driving ? dt : 0, this.rear, amount, s.onRoad, v.yaw);
   }
   /** Share of the way from the car to the camera that is free of buildings. */
   private clear(x0: number, z0: number, x1: number, z1: number, y: number, dt: number) {
@@ -142,11 +163,11 @@ export class Game {
   private telemetry(dt: number, driving: boolean, now: number) {
     const s = this.car.s; this.adaptT += dt; this.hudT += dt; this.perfT += dt; this.saveT += dt; const n = this.fn; let sum = 0; for (let i = 0; i < n; i++) sum += this.frames[i]; const avg = n ? sum / n : 16;
     if (this.adaptT > 1.5 && n > 40 && !useStore.getState().auto && this.scale < 1) { this.scale = 1; this.newSize = true; } else if (this.adaptT > 1.5 && n > 40 && useStore.getState().auto) { this.adaptT = 0; const T = 1000 / this.P.targetFps; let k = this.scale; if (avg > T * 1.08) k = Math.max(this.P.minScale, k - (avg > T * 1.5 ? 0.12 : 0.05)); else if (avg < T * 0.8) k = Math.min(1, k + 0.04); if (Math.abs(k - this.scale) > 0.001) { this.scale = k; this.newSize = true; } }
-    if (this.follow && driving) { this.follow.update(s.x, s.z); if (this.follow.length - this.follow.s < 18 && !this.benchS) { this.clearRoute(); set({ toast: 'arrive' }); setTimeout(() => set({ toast: '' }), 3500); } else if (this.follow.off > 45 && this.dest && now - this.reroute > 5000 && !this.benchS) { this.reroute = now; const d = this.dest; void this.nav.route([s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw)], [d.x, d.z]).then((r) => { if (r && this.dest === d) { this.route = r; this.follow = new Follower(r.pts); } }); } }
-    if (this.hudT > 0.1) { this.hudT = 0; const v = this.car.speed, f = this.follow, r = this.route, t = f && r ? r.turns.find((q) => q.at > f.s + 2) : undefined; set({ hud: { speed: Math.abs(v * 3.6), gear: v < -0.5 ? 'R' : Math.abs(v) < 0.3 ? 'N' : 'D', street: this.lastRoad.street, limit: this.lastRoad.limit, offroad: !s.onRoad, hasRoute: !!f, turnIn: t && f ? t.at - f.s : 0, turnDir: t?.dir ?? 0, turnName: t?.name ?? '', left: f ? f.length - f.s : 0, eta: f && r ? r.time * (1 - f.s / f.length) : 0 }, benching: this.benchS ? Math.max(0.001, this.benchS.t / this.benchS.dur) : useStore.getState().benching }); if (useStore.getState().phase === 'loading') set({ progress: this.pendingSpawn ? this.stream.loadedFraction(this.pendingSpawn.x, this.pendingSpawn.z, 450) : 1 }); }
+    if (this.follow && driving) { this.follow.update(s.x, s.z); if (this.follow.length - this.follow.s < 18 && !this.benchS) { this.clearRoute(); this.toast('arrive'); } else if (this.follow.off > 45 && this.dest && now - this.reroute > 5000 && !this.benchS) { this.reroute = now; const d = this.dest; void this.nav.route([s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw)], [d.x, d.z]).then((r) => { if (r && this.dest === d) { this.route = r; this.follow = new Follower(r.pts); } }); } }
+    if (this.hudT > 0.1) { this.hudT = 0; const v = this.car.speed, f = this.follow, r = this.route, t = f && r ? r.turns.find((q) => q.at > f.s + 2) : undefined; set({ hud: { speed: Math.abs(v * 3.6), drift: s.drift > 0.4 && Math.abs(s.slip) > 2.5, gear: v < -0.5 ? 'R' : Math.abs(v) < 0.3 ? 'N' : 'D', street: this.lastRoad.street, limit: this.lastRoad.limit, offroad: !s.onRoad, hasRoute: !!f, turnIn: t && f ? t.at - f.s : 0, turnDir: t?.dir ?? 0, turnName: t?.name ?? '', left: f ? f.length - f.s : 0, eta: f && r ? r.time * (1 - f.s / f.length) : 0 }, benching: this.benchS ? Math.max(0.001, this.benchS.t / this.benchS.dur) : useStore.getState().benching }); if (useStore.getState().phase === 'loading') set({ progress: this.pendingSpawn ? this.stream.loadedFraction(this.pendingSpawn.x, this.pendingSpawn.z, 450) : 1 }); }
     if (this.perfT > 0.5) { this.perfT = 0; const i = this.renderer.info, st = this.stream.stats, q = Array.from(this.frames.slice(0, n)).sort((x, y) => x - y); set({ perf: { fps: 1000 / avg, ms: avg, p95: q[Math.floor(n * 0.95)] ?? 0, calls: i.render.calls, tris: i.render.triangles, scale: this.scale, w: this.canvas.width, h: this.canvas.height, chunks: st.chunks, pending: st.pending, heap: this.heap(), tex: st.texMB + this.P.facade ** 2 * 53e-6 + 0.6 + (this.P.shadows ** 2 * 4) / 1e6, geo: st.geoMB, hits: st.hits, misses: st.misses, traffic: this.traffic.agents.filter((q) => q.on).length } }); }
     if (this.saveT > 5) { this.saveT = 0; if (driving && !this.benchS) this.save(); if (driving && this.nav.stage === 1 && (s.x < -28000 || s.x > 44000 || s.z < -28000 || s.z > 12000)) this.nav.more(); }
   }
   ready(r = 450) { return !this.pendingSpawn && this.stream.loadedFraction(this.car.s.x, this.car.s.z, r) >= 1; }
-  dispose() { this.save(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
+  dispose() { this.save(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.fx.dispose(); this.traffic.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
 }

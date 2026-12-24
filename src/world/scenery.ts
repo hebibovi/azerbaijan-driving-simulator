@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CHUNK, SEA, toWorld } from '../core/geo';
 import type { Profile } from '../core/config';
-import { FOG, type Materials } from './materials';
-import { SUN } from './mesher';
+import { ENV, FOG } from './daytime';
+import type { Materials } from './materials';
 import type { Far } from './pack';
 
 /** Coarse horizon terrain. Cells covered by streamed chunks are cut out of the index. */
@@ -11,7 +11,7 @@ export class FarTerrain {
   constructor(private far: Far, mats: Materials, p: Profile) {
     const n = (this.n = p.farCells), V = (n + 1) ** 2; this.pos = new Float32Array(V * 3); this.col = new Float32Array(V * 3); this.idx = new Uint32Array(n * n * 6);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(V * 3), 3)); g.setIndex(new THREE.BufferAttribute(this.idx, 1));
-    this.mesh = new THREE.Mesh(g, mats.terrainFar); this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
+    this.mesh = new THREE.Mesh(g, mats.terrainFar); this.mesh.frustumCulled = false; this.mesh.renderOrder = -1.5;
   }
   update(x: number, z: number, has: (cx: number, cz: number) => boolean, force = false) {
     const cx = Math.round(x / CHUNK), cz = Math.round(z / CHUNK), n = this.n, g = this.mesh.geometry, moved = cx !== this.gx || cz !== this.gz;
@@ -33,26 +33,30 @@ export class FarTerrain {
 }
 
 export function sky() {
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: { uFog: { value: FOG }, uSun: { value: new THREE.Vector3(...SUN).normalize() } },
+  // drawn after the solid world and only where nothing covers it
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uFog: { value: FOG }, uSun: ENV.uSunD, uTop: ENV.uTop, uSunC: ENV.uSunC, uNight: ENV.uNight, uWarm: ENV.uWarm, uT: ENV.uTime },
     vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `varying vec3 d;uniform vec3 uFog,uSun;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-      void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(uFog,vec3(.13,.32,.62),pow(y,.52));float s=max(dot(v,uSun),0.);c+=vec3(1.,.85,.6)*(pow(s,700.)*3.+pow(s,9.)*.13);
-      if(v.y>.03){vec2 p=v.xz/(v.y+.14)*1.5;float q=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;c=mix(c,vec3(.95,.95,.96),smoothstep(.52,.85,q)*.6*smoothstep(.03,.22,v.y));}
+    fragmentShader: `varying vec3 d;uniform vec3 uFog,uSun,uTop,uSunC;uniform float uNight,uWarm,uT;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){vec3 v=normalize(d);float y=max(v.y,0.),s=max(dot(v,uSun),0.),day=1.-uNight;vec3 c=mix(uFog,uTop,pow(y,.52));
+      float az=max(dot(normalize(v.xz+1e-4),normalize(uSun.xz)),0.);c+=uSunC*uWarm*pow(az,3.)*exp(-y*5.5)*.42*max(.25,day);
+      float mo=smoothstep(.75,1.,uNight);c+=mix(uSunC*(pow(s,700.)*3.+pow(s,9.)*.13),vec3(.85,.9,1.)*(smoothstep(.99955,.9997,s)*.9+pow(s,220.)*.09),mo);
+      if(mo>0.){vec3 a=v*170.;vec2 q=abs(v.y)>.6?a.xz:vec2(atan(v.z,v.x)*170.,a.y);vec2 id=floor(q);float r=h(id);c+=vec3(.9,.95,1.)*step(.988,r)*mo*smoothstep(.04,.3,v.y)*smoothstep(.5,.1,length(fract(q)-.5))*(.25+.75*fract(r*913.))*(.8+.2*sin(uT*2.+r*900.));}
+      if(v.y>.03){vec2 p=v.xz/(v.y+.14)*1.5+uT*.004;float q=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;vec3 cl=mix(vec3(.95,.95,.96),uFog*1.25+uSunC*.16*uWarm,clamp(uWarm+uNight,0.,1.));c=mix(c,cl,smoothstep(.52,.85,q)*.6*smoothstep(.03,.22,v.y)*(1.-mo*.75));}
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }` });
-  const s = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), m); s.frustumCulled = false; s.renderOrder = -10; return s;
+  const s = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), m); s.frustumCulled = false; s.renderOrder = 5; return s;
 }
 export function water(noise: THREE.Texture) {
   const u = { uT: { value: 0 }, uO: { value: new THREE.Vector2() } };
   const m = new THREE.MeshLambertMaterial({ color: 0x2b5a68 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { uNoise: { value: noise }, uSky: { value: FOG }, uSun: { value: new THREE.Vector3(...SUN).normalize() } });
+    Object.assign(s.uniforms, u, { uNoise: { value: noise }, uSky: { value: FOG }, uSun: ENV.uSunD, uSunC: ENV.uSunC, uNight: ENV.uNight });
     s.vertexShader = 'varying vec3 vW;' + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = 'varying vec3 vW;uniform float uT;uniform vec2 uO;uniform sampler2D uNoise;uniform vec3 uSky,uSun;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+    s.fragmentShader = 'varying vec3 vW;uniform float uT;uniform vec2 uO;uniform sampler2D uNoise;uniform vec3 uSky,uSun,uSunC;uniform float uNight;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
       vec2 p=vW.xz+uO;vec2 a=texture2D(uNoise,p*.006+vec2(uT*.006,0.)).gg-.5+texture2D(uNoise,p.yx*.017-vec2(0.,uT*.011)).gg-.5;float far=1./(1.+length(vW-cameraPosition)*.004);
       vec3 n=normalize(vec3(a.x*.5*far,1.,texture2D(uNoise,p*.011+uT*.008).g*.5*far-.25*far)),v=normalize(cameraPosition-vW);float f=.05+.75*pow(1.-max(dot(n,v),0.),4.);
-      outgoingLight=mix(outgoingLight*(.85+a.x*.5),uSky,f)+vec3(1.,.9,.7)*pow(max(dot(reflect(-v,n),uSun),0.),90.)*.7;
+      outgoingLight=mix(outgoingLight*(.85+a.x*.5),uSky,f)+uSunC*pow(max(dot(reflect(-v,n),uSun),0.),90.)*mix(.75,.25,uNight);
       #include <opaque_fragment>`);
   };
   const w = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), m); w.position.y = SEA; w.frustumCulled = false; w.renderOrder = -1;

@@ -1,4 +1,4 @@
-import { CHUNK } from '../core/geo';
+import { CHUNK, SEA } from '../core/geo';
 import { CELL, CELLS, gridHeight, type Phys } from './mesher';
 import type { Far, Road } from './pack';
 
@@ -12,6 +12,11 @@ export class Ground {
   terrain(x: number, z: number) {
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), p = this.get(cx, cz);
     return p ? gridHeight(p.h, p.n + 1, 0, CHUNK / p.n, x - cx * CHUNK, z - cz * CHUNK) : this.far.at(x, z);
+  }
+  /** Sea or lake at this point? Bridges are not water: pass the height of what stands there. */
+  water(x: number, z: number, y: number) {
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), p = this.get(cx, cz), t = this.terrain(x, z); if (!p || y > Math.max(t, SEA) + 1.5) return false; if (t < SEA - 0.15) return true;
+    if (!p.cover || !p.cm) return false; const c = p.cover[Math.round(((z - cz * CHUNK) / CHUNK) * p.cm) * (p.cm + 1) + Math.round(((x - cx * CHUNK) / CHUNK) * p.cm)]; return c === 7 || (c === 10 && t < SEA + 0.6);
   }
   /** Highest surface not more than `reach` above y, so cars can pass under bridges. */
   height(x: number, z: number, y = Infinity, reach = 1.2) {

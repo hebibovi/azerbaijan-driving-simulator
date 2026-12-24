@@ -3,11 +3,12 @@ import type { Profile } from '../core/config';
 import { CHUNK, chunkKey } from '../core/geo';
 import { Ground } from './ground';
 import type { Materials } from './materials';
-import type { ChunkMesh, Geo } from './mesher';
+import { lampsOn } from './daytime';
+import { type ChunkMesh, type Geo, LN } from './mesher';
 import type { ToWorker } from './chunk.worker';
 import type { Far, Manifest } from './pack';
 
-interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null }
+interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; lit: THREE.Texture | null; glow: THREE.Points | null }
 export interface StreamStats { chunks: number; pending: number; texMB: number; geoMB: number; built: number; hits: number; misses: number; errors: number; meshMs: number }
 
 /** Order and level of detail of chunks around a point. Pure: unit-tested. */
@@ -44,6 +45,9 @@ export class Streamer {
     this.stats.hits = d.hits!; this.stats.misses = d.misses!; this.stats.meshMs = d.mesh!.ms;
     if (q.gen === this.gen) this.ready.push(d.mesh!);
   }
+  private night = false;
+  /** Show or hide the street-light dots after a change of time. */
+  relight() { const on = lampsOn(); if (on === this.night) return; this.night = on; for (const s of this.slots.values()) if (s.glow) s.glow.visible = on; }
   /** Is everything needed to stand at this point loaded? */
   has(x: number, z: number) { return this.slots.has(chunkKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); }
   loadedFraction(x: number, z: number, r: number) { const w = wanted(x, z, 0, 0, r, r); return w.filter((c) => this.slots.has(c.key)).length / w.length; }
@@ -78,14 +82,15 @@ export class Streamer {
   private install(m: ChunkMesh) {
     const key = chunkKey(m.cx, m.cz), prev = this.slots.get(key), g = new THREE.Group(), P = this.profile; g.position.set(m.cx * CHUNK, 0, m.cz * CHUNK);
     const tex = new THREE.DataTexture(m.tex as Uint8Array<ArrayBuffer>, m.texN, m.texN); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = P.aniso; tex.needsUpdate = true;
-    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null };
+    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: null, glow: null };
+    if (m.lit) { const l = (slot.lit = new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RedFormat)); l.minFilter = l.magFilter = THREE.LinearFilter; l.needsUpdate = true; slot.texBytes += LN * LN; }
     const add = (geo: Geo | null, kind: 't' | 'r' | 'w' | 'c' | 'b', mat: THREE.Material, order: number) => { if (!geo) return null; slot.geoBytes += buf(geo); const q = new THREE.Mesh(this.geom(geo, kind), mat); q.renderOrder = order; q.receiveShadow = P.shadows > 0 && m.lod === 0 && kind !== 'b'; g.add(q); return q; };
     const own = <T extends THREE.Material>(q: T) => { slot.own.push(q); return q; };
-    add(m.terrain, 't', own(this.mats.terrain(tex, m.texN)), -4);
-    if (m.walk) add(m.walk, 'w', own(this.mats.road(tex, m.texN, true)), -3);
-    if (m.road) add(m.road, 'r', own(this.mats.road(tex, m.texN, false)), -2);
-    add(m.conc, 'c', this.mats.conc, 0);
-    slot.fade = { value: 0 }; slot.bld = add(m.bld, 'b', m.bld ? own(this.mats.building(slot.fade)) : this.mats.bld, 0);
+    add(m.terrain, 't', own(this.mats.terrain(tex, m.texN, slot.lit)), -4);
+    if (m.walk) add(m.walk, 'w', own(this.mats.road(tex, m.texN, true, slot.lit)), -3);
+    if (m.road) add(m.road, 'r', own(this.mats.road(tex, m.texN, false, slot.lit)), -2);
+    add(m.conc, 'c', this.mats.conc, -5);
+    slot.fade = { value: 0 }; slot.bld = add(m.bld, 'b', m.bld ? own(this.mats.building(slot.fade)) : this.mats.bld, -6); // buildings first: what they hide is then never shaded
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     for (let t = 0; t < 4; t++) {
       const L: number[] = []; for (let i = 0; i < m.trees.length; i += 5) if (m.trees[i + 4] === t) L.push(i); if (!L.length) continue;
@@ -94,13 +99,14 @@ export class Streamer {
       im.computeBoundingSphere(); im.castShadow = P.shadows > 0 && m.lod === 0 && t < 3; g.add(im);
     }
     if (m.lamps.length) { const im = new THREE.InstancedMesh(this.lampGeo, this.mats.lamp, m.lamps.length / 4); for (let i = 0; i < m.lamps.length; i += 4) { M.compose(new THREE.Vector3(m.lamps[i], m.lamps[i + 1], m.lamps[i + 2]), q.setFromAxisAngle(up, m.lamps[i + 3]), new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i / 4, M); } im.computeBoundingSphere(); g.add(im); }
+    if (m.glow.length) { const n = m.glow.length / 3, tint = new Float32Array(n * 4); for (let i = 0; i < n; i++) tint.set([1, 0.62, 0.28, 1.9], i * 4); const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.glow, 3)); b.setAttribute('tint', new THREE.BufferAttribute(tint, 4)); b.computeBoundingSphere(); slot.glow = new THREE.Points(b, this.mats.glow); slot.glow.renderOrder = 6; slot.glow.visible = this.night; g.add(slot.glow); }
     if (prev) { // LOD swap: keep only the old buildings until the new ones have faded in
       if (prev.old) { this.free(prev.old); prev.old = null; }
       prev.group.children.filter((c) => c !== prev.bld).forEach((c) => (c.visible = false)); slot.old = prev;
     }
     g.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); }); this.root.add(g); this.slots.set(key, slot); this.ground.chunks.set(key, m.phys); this.stats.built++; this.changed();
   }
-  private free(s: Slot) { this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); }
+  private free(s: Slot) { this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit?.dispose(); }
   private changed() { let t = 0, g = 0; for (const s of this.slots.values()) { t += s.texBytes; g += s.geoBytes; } this.stats.texMB = t / 1e6; this.stats.geoMB = g / 1e6; this.onChange(); }
   /** Drop everything and rebuild (profile change, context restore). */
   reset(profile = this.profile, mats = this.mats) { this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }

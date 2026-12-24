@@ -65,7 +65,7 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 ## Car choice
 
-The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts`): seven cars, eight colours, drag to turn, choice kept between visits. Each car has its own acceleration and top speed; these are game values, not measured data. Only the chosen car's detailed mesh is downloaded (270-390 KB). Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts`): seventeen cars, nine colours, drag to turn, choice kept between visits. Each car has its own acceleration and top speed; these are game values, not measured data. Only the chosen car's detailed mesh is downloaded (280-390 KB). Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
 
 ## Fixed after the car choice update
 
@@ -82,14 +82,28 @@ The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts
 
 Phones and tablets get steering and pedal pads plus camera, reset, pause and (on a route) autopilot buttons (`src/ui/Touch.tsx`). They also appear after a touch on a laptop screen and go away on a driving key. Checked in an emulated phone only, not on a real one.
 
+## Driving, traffic and time of day update
+
+- Pedals: the brake only stops the car and then holds it, on hills too. Reverse needs a second press after standing still.
+- Hills: terrain near the car is smoothed to 7.8 m, roads follow it with a centre line and rows at most 24 m apart, closer where the ground bends, and the body never sits lower than the road under its middle. Two autopilot drives (1.3 km, up to 7 degrees) found no wheel below the road in 7,700 samples.
+- Drifting: handbrake in a turn, then hold the throttle. Tyre smoke and skid marks, one draw call each (`src/world/effects.ts`).
+- Water: the sea and the lakes are not drivable; the car returns to the last piece of road.
+- Time of day (`src/world/daytime.ts`): day, sunset, night and an automatic 12-minute cycle; menu, pause screen or key N. At night windows, shops, street lamps, headlights and the Flame Towers light up. No real lights are added, so the cost stays in the existing shaders.
+- Traffic (`src/traffic/fleet.ts`): 12, 16 or 22 cars by quality instead of 4-6, drawn with instanced meshes and a light version beyond 55 m. Six kinds, taxis included. They yield at crossings and stop for the player.
+- Cars: ten more models. A dark inner body (`tools/fill_car.py`) closes gaps in converted meshes.
+- Baku: Maiden Tower, Olympic Stadium and Crystal Hall have their own simple shapes; eight more start places. The roads and buildings of the whole city were already in the data.
+- Ground mesh: flat ground uses large blocks and curved ground small ones; a test checks for cracks and for the distance to the driving surface.
+- Measured in software rendering at 960x540, old version against new, Low: frame time 100/154/120/138 ms before and 109/123/117/145 ms after (Boulevard, Flame Towers, Heydar Aliyev Center, Ganjlik), so about equal with 12 cars instead of 4. Script time per frame 1.2-1.4 ms before, 1.4-1.9 ms after. Triangles on Low 125k-189k, 74-88 draw calls. High at Flame Towers: 331k triangles, 131 draw calls, slightly above the 300k budget. These are not hardware frame rates.
+- Drawing order: buildings first, sky last, so hidden surfaces are not shaded.
+
 ## Known limits
 
 - Only about 4% of buildings have a known height or floor count. The rest are estimated from footprint, land use and distance to the centre, so ordinary skylines are plausible, not exact.
-- Facades and shop signs are generic. Flame Towers, Heydar Aliyev Center and the TV Tower have simple dedicated shapes; other landmarks are plain extrusions.
+- Facades and shop signs are generic. Flame Towers, Heydar Aliyev Center, TV Tower, Maiden Tower, Olympic Stadium and Crystal Hall have simple dedicated shapes; other landmarks are plain extrusions.
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.
-- Traffic does not obey lights or priority. There are no pedestrians.
+- Traffic has no traffic lights and only simple priority at crossings. There are no pedestrians.
 - Texture memory is an estimate; browsers do not report it.
 - A service worker needs a normal HTTPS host. Sandboxed hosts refuse it, and packs are then cached in IndexedDB only.
 
@@ -97,4 +111,4 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 
 1. Performance test on a real 8 GB ThinkPad, then tune the Low profile.
 2. Underpasses with real depth; traffic lights.
-3. More dedicated landmarks (Maiden Tower, Government House, Crescent City).
+3. More dedicated landmarks (Government House, Crescent City).

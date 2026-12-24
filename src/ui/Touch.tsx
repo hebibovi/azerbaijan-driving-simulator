@@ -12,12 +12,12 @@ export function useTouch() {
   }, []);
   return on;
 }
-/** Two keys side by side. A finger may slide from one to the other, and each finger counts on its own. */
-function Pad({ g, codes, names, name, children }: { g: Game; codes: [string, string]; names: [string, string]; name: string; children: [ReactNode, ReactNode] }) {
+/** Keys side by side. A finger may slide from one to the other, and each finger counts on its own. */
+function Pad({ g, codes, names, name, children }: { g: Game; codes: string[]; names: string[]; name: string; children: ReactNode[] }) {
   const held = useRef(new Map<number, string>()), [down, setDown] = useState<string[]>([]);
   const sync = () => { const now = new Set(held.current.values()); for (const c of codes) if (now.has(c)) g.input.press(c); else g.input.down.delete(c); setDown([...now]); };
   useEffect(() => { const h = held.current; return () => { h.clear(); for (const c of codes) g.input.down.delete(c); }; }, [g]); // eslint-disable-line
-  const at = (e: PointerEvent<HTMLDivElement>) => { const b = e.currentTarget.getBoundingClientRect(); return codes[e.clientX < b.left + b.width / 2 ? 0 : 1]; };
+  const at = (e: PointerEvent<HTMLDivElement>) => { const b = e.currentTarget.getBoundingClientRect(); return codes[Math.min(codes.length - 1, Math.max(0, Math.floor(((e.clientX - b.left) / b.width) * codes.length)))]; };
   const off = (e: PointerEvent) => { e.stopPropagation(); if (held.current.delete(e.pointerId)) sync(); };
   return <div className="pad" role="group" aria-label={name} onContextMenu={(e) => e.preventDefault()}
     onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); held.current.set(e.pointerId, at(e)); sync(); }}
@@ -33,10 +33,11 @@ export function Touch({ g }: { g: Game }) {
     <div className="touch-top">
       {route && <button aria-label={t('kAuto')} aria-pressed={auto} onClick={() => g.action('KeyT')}>A</button>}
       <button aria-label={t('kCam')} onClick={() => g.action('KeyC')}><Icon d="M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.2 3.2 0 1 0 .01 0" /></button>
+      <button aria-label={t('kTime')} onClick={() => g.action('KeyN')}><Icon d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" /></button>
       <button aria-label={t('kReset')} onClick={() => g.action('KeyR')}><Icon d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4" /></button>
       <button aria-label={t('kPause')} onClick={() => g.action('Escape')}><Icon d="M8 5v14M16 5v14" /></button>
     </div>
     <Pad g={g} codes={['KeyA', 'KeyD']} names={[t('steerL'), t('steerR')]} name={t('steer')}><Icon d="M15 5l-7 7 7 7" /><Icon d="M9 5l7 7-7 7" /></Pad>
-    <Pad g={g} codes={['KeyS', 'KeyW']} names={[t('brake'), t('gas')]} name={t('pedals')}><b>{t('brake')}</b><b>{t('gas')}</b></Pad>
+    <Pad g={g} codes={['Space', 'KeyS', 'KeyW']} names={[t('kHand'), t('brake'), t('gas')]} name={t('pedals')}><b>{t('drift')}</b><b>{t('brake')}</b><b>{t('gas')}</b></Pad>
   </div>;
 }
