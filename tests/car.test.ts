@@ -1,7 +1,9 @@
+import { cleanLook, cleanLooks, defaultLook, sameLook } from '../src/vehicle/customization';
+import { VEHICLES, vehicleOf } from '../src/vehicle/registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { build, canLoad, hasCar, keepCars, loadCars, loadedCars, parseCar, REAL } from '../src/vehicle/carModel';
+import { build, canLoad, hasCar, keepCars, loadCars, loadedCars, parseCar, REAL, splitGlass } from '../src/vehicle/carModel';
 describe('car bodies', () => {
   for (const kind of ['sport', 'sedan', 'hatch', 'suv', 'offroad'] as const) for (const lo of [false, true]) it(`${kind} ${lo ? 'traffic' : 'player'} mesh is sound and within budget`, () => {
     const s = build(kind, lo); let tris = 0;
@@ -15,6 +17,18 @@ describe('converted cars', () => {
     for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); for (let i = 0; i < I.count; i++) expect(I.getX(i)).toBeLessThan(p.count); for (let i = 0; i < p.count; i += 7) { expect(Math.abs(p.getX(i))).toBeLessThan(1.15); expect(p.getY(i)).toBeLessThan(1.8); expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeGreaterThan(0.7); } }
     expect(len).toBeGreaterThan(4); expect(len).toBeLessThan(5.3); expect(c.wheels[0][2]).toBeLessThan(-1); expect(c.wheels[1][2]).toBeGreaterThan(1); for (const w of c.wheels) expect(Math.abs(w[1] - w[3])).toBeLessThan(0.01);
     expect(tris).toBeLessThan(['lada', 'veloster', 'q3'].includes(k) ? 12000 : 40000);
+  });
+});
+describe('customization', () => {
+  it('fills gaps in saved looks and refuses damaged values', () => {
+    const v = vehicleOf('gt63'), d = defaultLook(v); expect(cleanLook(v, undefined)).toEqual(d); expect(cleanLook(v, { paint: 0x123456, tint: 0.2 })).toEqual({ ...d, paint: 0x123456, tint: 0.2 });
+    expect(cleanLook(v, { paint: -1, wheels: 'gone', rim: 7, tint: 3, interior: null, lights: 'x' })).toEqual(d); expect(cleanLooks({ gt63: { rim: 'red' }, gone: {} })).toEqual({ gt63: { ...d, rim: 'red' } }); expect(cleanLooks('x')).toEqual({}); expect(sameLook(d, { ...d })).toBe(true); expect(sameLook(d, { ...d, tint: 0 })).toBe(false);
+  });
+  for (const v of VEHICLES.filter((q) => q.model !== 'offroad')) it(`${v.name}: windows, rims and lamps are found, without copying the mesh`, () => {
+    const c = parseCar(new Uint8Array(gunzipSync(readFileSync(`public/data/cars/${v.model}.bin`))).buffer), s = splitGlass(c), n = (g: { getIndex(): { count: number } | null }) => g.getIndex()!.count / 3, has = (g: typeof c.trim, k: number) => (g.getAttribute('kind').array as Uint8Array).includes(k);
+    expect(n(s.glass)).toBeGreaterThan(80); expect(n(s.glass) + n(s.rest)).toBeLessThanOrEqual(n(c.trim)); expect(n(s.rest)).toBeGreaterThan(n(c.trim) * 0.5); expect(s.glass.getAttribute('position')).toBe(c.trim.getAttribute('position')); expect(s.lining.getAttribute('position')).toBe(c.paint.getAttribute('position')); expect(splitGlass(c)).toBe(s);
+    expect(has(c.wheel, 1)).toBe(true); expect(has(c.trim, 2)).toBe(true); expect(n(s.lining) + s.cabin.getAttribute('position').count / 3).toBeLessThan(11000);
+    s.cabin.computeBoundingBox(); const b = s.cabin.boundingBox!; expect(b.max.y).toBeLessThan(c.top - 0.05); expect(b.max.x).toBeLessThan(0.9); expect(b.min.z).toBeGreaterThan(c.z[0] + 0.6); expect(b.max.z).toBeLessThan(c.z[1] - 0.2);
   });
 });
 describe('car memory', () => {

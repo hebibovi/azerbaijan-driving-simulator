@@ -17,7 +17,7 @@ const ok = (r: Road) => r.cls <= 6 && !r.unpaved;
 export class Traffic {
   agents: Agent[] = []; group = new THREE.Group(); private ends = new Map<string, { lane: Lane; end: 0 | 1 }[]>(); private lanes: Lane[] = []; private t = 0; private spawnT = 0; max = 4;
   constructor(private ground: Ground, cast: boolean) {
-    for (let i = 0; i < 6; i++) { const model = new CarModel(i === TAXI ? 0x5b2a6e : COLORS[(i * 5 + 3) % COLORS.length], cast, FLEET[i], true, i === TAXI); model.root.visible = false; this.group.add(model.root); const a = { model, on: false, v: 0, x: 0, y: 0, z: 0, stun: 0 } as Agent; a.ob = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit: () => { a.stun = 3; a.v *= 0.3; } }; this.agents.push(a); }
+    for (let i = 0; i < 6; i++) { const model = new CarModel(FLEET[i], { color: i === TAXI ? 0x5b2a6e : COLORS[(i * 5 + 3) % COLORS.length], cast, lo: true, taxi: i === TAXI }); model.root.visible = false; this.group.add(model.root); const a = { model, on: false, v: 0, x: 0, y: 0, z: 0, stun: 0 } as Agent; a.ob = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit: () => { a.stun = 3; a.v *= 0.3; } }; this.agents.push(a); }
   }
   /** Rebuild the lane graph from loaded chunks. */
   rebuild() {

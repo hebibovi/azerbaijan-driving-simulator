@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CarModel, type ModelRef } from '../vehicle/carModel';
+import type { Look } from '../vehicle/customization';
 import type { Input } from './input';
 
 export interface Stage { x: number; y: number; w: number; h: number }
@@ -16,11 +17,13 @@ export class Showroom {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(3.12, 3.15, 96).rotateX(-Math.PI / 2).translate(0, 0.004, 0), new THREE.MeshBasicMaterial({ color: 0x8794a1, transparent: true, opacity: 0.55 })); this.ring.renderOrder = -2; this.scene.add(this.floor, this.ring);
   }
   /** Puts a loaded car on the turntable; the previous one leaves memory with `keepCars`. */
-  show(ref: ModelRef, color: number) {
-    this.clear(); const m = (this.model = new CarModel(color, false, ref, false, false, true)); this.ref = ref; m.pose(0, 0, 0, 0, 0.32, 0, false); this.table.add(m.root);
-    this.mirror = m.root.clone(true); this.mirror.remove(this.mirror.children[m.root.children.indexOf(m.shadow)]); this.mirror.scale.y = -1; this.table.add(this.mirror); this.lit = this.still ? 1 : 0;
+  show(ref: ModelRef, look: Look) {
+    this.clear(); const m = (this.model = new CarModel(ref, { studio: true, look })); this.ref = ref; m.pose(0, 0, 0, 0, 0.32, 0, false); this.table.add(m.root);
+    this.reflect(); this.lit = this.still ? 1 : 0;
   }
-  paint(c: number) { this.model?.paint.color.setHex(c); }
+  apply(look: Look) { if (this.model) { this.model.apply(look); this.reflect(); } }
+  /** The floor reflection: the same shapes and materials, upside down, drawn before the half-clear floor. */
+  private reflect() { const m = this.model!; this.mirror?.removeFromParent(); const q = (this.mirror = m.root.clone(true)); q.remove(q.children[m.root.children.indexOf(m.shadow)]); q.scale.y = -1; q.traverse((o) => { o.renderOrder -= 10; }); this.table.add(q); }
   private clear() { this.mirror?.removeFromParent(); this.mirror = null; this.model?.dispose(); this.model = null; this.ref = null; }
   /** The car is centred in `stage`, or in the whole screen without one. */
   render(R: THREE.WebGLRenderer, W: number, H: number, dt: number, now: number, input: Input, stage: Stage | null) {

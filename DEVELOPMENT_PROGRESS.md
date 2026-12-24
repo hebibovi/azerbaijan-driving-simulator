@@ -28,10 +28,10 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (vehicle garage, 2026-12-24)
+## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 66 of 66 pass. Browser: 15 of 15 pass, four of them for the garage.
-- Autopilot soak (visual update, not repeated for the garage): 3.9 km, no wall hits, resets or load errors.
+- Unit: 74 of 74 pass. Browser: 18 of 18 pass, four for the garage and three for customization.
+- Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
 
@@ -82,6 +82,26 @@ Replaces the earlier car choice screen.
 - Memory: only the player's car, the previewed car and the three traffic meshes are held. Others are freed on leaving them.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
+## Vehicle customization (ADS Update 02, 2026-12-24)
+
+An Appearance tab in the garage panel. Every change is drawn on the 3D car at once.
+
+| Option | How it works |
+|---|---|
+| Paint: 11 presets and a colour picker | Paint material colour |
+| Wheels: original, 5-spoke, multi-spoke, aero, steel | Four shapes generated once in code and shared; no download |
+| Rim colour (7), headlights (5), interior (6) | Shader values on one material per car. The converter gave each source material its own colour, so rims, lamps and glass are recognised by colour when the file is read |
+| Window tint, 0-100% | The glass is really transparent now. Behind it is a simple cabin (seats, dashboard, wheel) sized to each car's windows, because the converted models have none. At 100% the cabin is not drawn |
+
+- All eight cars support every option. Lists and checks: `src/vehicle/customization.ts` (a new colour or lamp is one line). Panel: `src/ui/Customize.tsx`. Model: `CarModel.apply` in `src/vehicle/carModel.ts`.
+- Saved by itself in IndexedDB (`kv` store, key `looks`), separately for each car, 0.25 s after the last change and on leaving the page. Damaged or old values fall back one by one. A colour chosen before this update is carried over. Restore default resets one car.
+- Default glass is now half tinted; before, all glass was solid black.
+- Cost of the see-through glass: 2 draw calls and about 6,000 triangles, for the player's car only (measured on the BMW E60: Low 111k triangles / 64 calls at the start point, High 200k / 98, traffic hidden). Traffic is unchanged. No textures were added; window and lining meshes share the vertex data of the car.
+- Headlights change how the lamps look. They do not light the road; the game has no night.
+- Brake parts fixed to the body are no longer drawn on the player's car: they stuck out of the turned front wheel of the Audi Q3.
+
+Also fixed: the "Network interrupted" notice could stay for good if the car was moved away from an area that had failed to load.
 
 ## Fixed after the car choice update
 

@@ -9,6 +9,7 @@ import type { Route } from '../nav/graph';
 import { Traffic, TRAFFIC_CARS } from '../traffic/traffic';
 import type { Hit } from '../world/ground';
 import { CarModel, hasCar, keepCars, loadCars } from '../vehicle/carModel';
+import { type Look, lookOf } from '../vehicle/customization';
 import { type Vehicle, vehicleOf } from '../vehicle/registry';
 import { Car } from '../vehicle/physics';
 import { FOG, Materials } from '../world/materials';
@@ -47,7 +48,7 @@ export class Game {
     this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.scene.add(this.sky, this.farT.mesh, this.water.mesh, this.tower);
     this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root);
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
-    const c0 = useStore.getState(), pick = vehicleOf(c0.car); this.car.power = pick.handling; this.carRef = pick.model; this.model = new CarModel(c0.paint, P.shadows > 0, pick.model); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
+    const c0 = useStore.getState(), pick = vehicleOf(c0.car); this.car.power = pick.handling; this.carRef = pick.model; this.model = new CarModel(pick.model, { cast: P.shadows > 0, look: lookOf(c0.looks, pick) }); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
     this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); };
     this.stream.onNet = (ok) => set({ online: ok });
     this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
@@ -56,15 +57,17 @@ export class Game {
     addEventListener('resize', this.resize); addEventListener('online', this.onOnline); document.addEventListener('visibilitychange', this.onVis); this.resize();
   }
   /** Swap the player's car, shape and handling together. False means it could not be loaded and nothing changed. */
-  async setCar(id: string, paint: number) {
+  async setCar(id: string, look: Look) {
     const c = vehicleOf(id); await loadCars(import.meta.env.BASE_URL, [c.model]); if (this.dead || !hasCar(c.model)) return false;
-    const old = this.model; this.model = new CarModel(paint, this.P.shadows > 0, c.model); this.model.root.position.copy(old.root.position); this.scene.add(this.model.root); old.dispose(); this.car.power = c.handling; this.carRef = c.model; this.trimCars(); return true;
+    const old = this.model; this.model = new CarModel(c.model, { cast: this.P.shadows > 0, look }); this.model.root.position.copy(old.root.position); this.scene.add(this.model.root); old.dispose(); this.car.power = c.handling; this.carRef = c.model; this.trimCars(); return true;
   }
   /** Show a car in the garage. Only this one, the player's and the traffic meshes stay in memory. 'late' means another car was asked for meanwhile. */
-  async preview(id: string, paint: number): Promise<'ok' | 'failed' | 'late'> {
+  async preview(id: string, look: Look): Promise<'ok' | 'failed' | 'late'> {
     const c = vehicleOf(id), n = ++this.roomN; this.wanted = c.model; this.room ??= new Showroom(); await loadCars(import.meta.env.BASE_URL, [c.model]); if (this.dead || !this.room || n !== this.roomN) { this.trimCars(); return 'late'; } if (!hasCar(c.model)) return 'failed';
-    this.room.show(c.model, paint); this.trimCars(); return 'ok';
+    this.room.show(c.model, look); this.trimCars(); return 'ok';
   }
+  /** Show a changed look at once, on the turntable and on the player's car if it is that one. */
+  restyle(id: string, look: Look) { const m = vehicleOf(id).model; if (this.room?.ref === m) this.room.apply(look); if (this.carRef === m) this.model.apply(look); }
   closeRoom() { if (!this.room) return; this.roomN++; this.wanted = null; this.room?.dispose(); this.room = null; this.trimCars(); }
   private trimCars() { keepCars([this.carRef, ...TRAFFIC_CARS, ...[this.wanted, this.room?.ref].filter((k) => !!k)] as Vehicle['model'][]); }
   private hits: Hit[] = [];

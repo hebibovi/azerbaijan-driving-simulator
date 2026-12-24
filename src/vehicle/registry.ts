@@ -25,7 +25,6 @@ export const VEHICLES = [
   { id: 'shahdag', name: 'Şahdağ 4x4', category: 'offroad', maxSpeed: 126, zeroTo100: 8.4, mass: 1850, fuel: { capacity: 80, unit: 'L' }, handling: { engine: 5, top: 44, brake: 9.4, grip: 8.6, maxSteer: 0.64, offroad: 1 }, model: 'offroad', color: 0x5d6a4a },
 ] as const satisfies readonly Vehicle[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
-export const PAINTS = [0xc2c5c7, 0xe8e8e4, 0x15181c, 0x3a3f45, 0xa3161d, 0x24406b, 0x5d6a4a, 0x5b2a6e];
 /** An id from storage may be unknown after an update; fall back to the first vehicle. */
 export const vehicleOf = (id: string | undefined): Vehicle & { id: VehicleId } => VEHICLES.find((v) => v.id === id) ?? VEHICLES[0];
 
