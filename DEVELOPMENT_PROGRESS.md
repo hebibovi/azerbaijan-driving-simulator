@@ -78,6 +78,10 @@ The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts
 - Map search: Enter always uses the typed text, late results no longer reopen the list.
 - High view distance is 1,340 m, to stay inside 300k triangles in the heaviest views checked.
 
+## Touch controls
+
+Phones and tablets get steering and pedal pads plus camera, reset, pause and (on a route) autopilot buttons (`src/ui/Touch.tsx`). They also appear after a touch on a laptop screen and go away on a driving key. Checked in an emulated phone only, not on a real one.
+
 ## Known limits
 
 - Only about 4% of buildings have a known height or floor count. The rest are estimated from footprint, land use and distance to the centre, so ordinary skylines are plausible, not exact.

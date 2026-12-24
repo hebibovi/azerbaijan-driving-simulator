@@ -7,6 +7,7 @@ import { Game, type Save } from '../game/Game';
 import { PLACES } from '../game/places';
 import { type CarId, carOf } from '../vehicle/garage';
 import { Garage } from './Garage';
+import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
 
 export const useT = () => { const l = useStore((s) => s.lang); return (k: Key) => tr(l, k); };
@@ -30,10 +31,11 @@ export function App() {
   const enter = async (save?: boolean) => { const q = game.current!; if (!save) q.clearRoute(); s.set({ autopilot: false }); if (!s.mute) q.sound.start(); s.set({ phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
   useEffect(() => { if (s.phase !== 'loading' || s.benching) return; const i = setInterval(() => { if (game.current?.ready()) useStore.getState().set({ phase: 'driving' }); }, 120); return () => clearInterval(i); }, [s.phase, s.benching]);
   useEffect(() => { if (s.phase === 'menu') game.current?.spawnPlace(place); }, [place, s.phase]);
+  const touch = useTouch();
   const play = s.phase === 'driving' || s.phase === 'paused';
   const Quality = <fieldset className="seg"><legend>{t('quality')}</legend>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.profile === q} onClick={() => quality(q)}>{t(q)}{s.caps?.recommended === q && <small>{t('rec')}</small>}</button>)}</fieldset>;
   const Lang = <fieldset className="seg"><legend>{t('lang')}</legend>{(['az', 'en'] as const).map((q) => <button key={q} aria-pressed={s.lang === q} onClick={() => prefs({ lang: q })}>{q === 'az' ? 'Azərbaycanca' : 'English'}</button>)}</fieldset>;
-  return <div className="app" data-phase={s.phase} ref={host}>
+  return <div className="app" data-phase={s.phase} data-touch={touch} ref={host}>
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
     {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
     {s.phase === 'menu' && s.garage && <Garage g={g} pick={pickCar} paint={repaint} close={() => garage(false)} drive={() => { garage(false); void enter(); }} />}
@@ -47,13 +49,14 @@ export function App() {
     </main>}
     {s.phase === 'loading' && <div className="load" role="status"><b>{t('loading')}</b><div><i style={{ width: Math.round(s.progress * 100) + '%' }} /></div></div>}
     {play && g && !s.map && <Hud g={g} />}
+    {touch && s.phase === 'driving' && g && !s.map && <Touch g={g} />}
     {s.map && g && <MapView g={g} />}
     {s.phase === 'paused' && !s.map && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
       {s.bench && <BenchTable />}
       <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button><button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button></div>
       {!s.bench && <>{Quality}{Lang}<fieldset className="seg"><legend>{t('sound')}</legend><button aria-pressed={!s.mute} onClick={() => prefs({ mute: false })}>{t('on')}</button><button aria-pressed={s.mute} onClick={() => prefs({ mute: true })}>{t('off')}</button></fieldset>
         <fieldset className="seg"><legend>{t('auto')}</legend><button aria-pressed={s.auto} onClick={() => prefs({ auto: true })}>{t('on')}</button><button aria-pressed={!s.auto} onClick={() => prefs({ auto: false })}>{t('off')}</button></fieldset>
-        <h2>{t('keys')}</h2><Keys /><button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button></>}
+        <h2 className="keys-title">{t('keys')}</h2><Keys /><button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button></>}
     </section>}
     {s.perfOpen && <PerfPanel />}
     {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t('arrive')}</div>}

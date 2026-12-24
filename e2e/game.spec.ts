@@ -60,3 +60,11 @@ test('leaving a performance test returns the car and the game still starts', asy
   await page.keyboard.press('Escape'); await expect(page.locator('.pause')).toBeVisible(); await page.waitForFunction(() => __ads.ready(), null, { timeout: 60000 }); const b = await st(page); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(3);
   await page.click('.pause .row .alt'); await start(page); expect(errs).toEqual([]);
 });
+test('a phone can be driven with the on-screen controls', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 800, height: 360 }, hasTouch: true, isMobile: true }), page = await c.newPage(), errs = await boot(page); await page.tap('#free-drive'); await page.waitForSelector('.touch', { timeout: 60000 });
+  const cdp = await c.newCDPSession(page), mid = async (k: string) => { const b = (await page.locator(`[data-code=${k}]`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, W = { ...(await mid('KeyW')), id: 1 }, D = { ...(await mid('KeyD')), id: 2 }, A = { ...(await mid('KeyA')), id: 2 }, S = { ...(await mid('KeyS')), id: 1 };
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints }), keys = () => page.evaluate(() => [...__ads.input.down].sort().join());
+  const a = await st(page); await touch('touchStart', [W]); await page.waitForTimeout(3000); expect((await st(page)).v).toBeGreaterThan(4); await touch('touchStart', [W, D]); expect(await keys()).toBe('KeyD,KeyW'); await page.waitForTimeout(700); expect((await st(page)).yaw).toBeGreaterThan(a.yaw);
+  await touch('touchMove', [W, A]); expect(await keys()).toBe('KeyA,KeyW'); await touch('touchEnd', []); expect(await keys()).toBe(''); const v = (await st(page)).v; await touch('touchStart', [S]); await page.waitForTimeout(1200); expect((await st(page)).v).toBeLessThan(v); await touch('touchEnd', []);
+  await page.tap('.touch-top button:last-child'); await expect(page.locator('.pause')).toBeVisible(); expect(errs).toEqual([]); await c.close();
+});
