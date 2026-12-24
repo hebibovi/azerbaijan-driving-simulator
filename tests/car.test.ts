@@ -16,7 +16,7 @@ describe('car bodies', () => {
 describe('converted cars', () => {
   for (const k of REAL) it(`${k} file is sound, sits on the ground and is within budget`, () => {
     const b = gunzipSync(readFileSync(`public/data/cars/${k}.bin`)), c = parseCar(new Uint8Array(b).buffer), len = c.z[1] - c.z[0]; let tris = 0;
-    for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); for (let i = 0; i < I.count; i++) expect(I.getX(i)).toBeLessThan(p.count); for (let i = 0; i < p.count; i += 7) { expect(Math.abs(p.getX(i))).toBeLessThan(1.15); expect(p.getY(i)).toBeLessThan(1.8); expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeGreaterThan(0.7); } }
+    for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); for (let i = 0; i < I.count; i++) expect(I.getX(i)).toBeLessThan(p.count); for (let i = 0; i < p.count; i += 7) { expect(Math.abs(p.getX(i))).toBeLessThan(1.15); expect(p.getY(i)).toBeLessThan(1.95); expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeGreaterThan(0.7); } }
     expect(len).toBeGreaterThan(4); expect(len).toBeLessThan(5.3); expect(c.wheels[0][2]).toBeLessThan(-1); expect(c.wheels[1][2]).toBeGreaterThan(1); for (const w of c.wheels) expect(Math.abs(w[1] - w[3])).toBeLessThan(0.01);
     expect(tris).toBeLessThan(['lada', 'veloster', 'q3'].includes(k) ? 12000 : 40000);
   });
@@ -28,7 +28,7 @@ describe('customization', () => {
   });
   for (const v of VEHICLES.filter((q) => q.model !== 'offroad')) it(`${v.name}: windows, rims and lamps are found, without copying the mesh`, () => {
     const c = parseCar(new Uint8Array(gunzipSync(readFileSync(`public/data/cars/${v.model}.bin`))).buffer), s = splitGlass(c), n = (g: { getIndex(): { count: number } | null }) => g.getIndex()!.count / 3, has = (g: typeof c.trim, k: number) => (g.getAttribute('kind').array as Uint8Array).includes(k);
-    expect(n(s.glass)).toBeGreaterThan(80); expect(n(s.glass) + n(s.rest)).toBeLessThanOrEqual(n(c.trim)); expect(n(s.rest)).toBeGreaterThan(n(c.trim) * 0.5); expect(s.glass.getAttribute('position')).toBe(c.trim.getAttribute('position')); expect(s.lining.getAttribute('position')).toBe(c.paint.getAttribute('position')); expect(splitGlass(c)).toBe(s);
+    expect(n(s.glass)).toBeGreaterThan(60); expect(n(s.glass) + n(s.rest)).toBeLessThanOrEqual(n(c.trim)); expect(n(s.rest)).toBeGreaterThan(n(c.trim) * 0.5); expect(s.glass.getAttribute('position')).toBe(c.trim.getAttribute('position')); expect(s.lining.getAttribute('position')).toBe(c.paint.getAttribute('position')); expect(splitGlass(c)).toBe(s);
     expect(has(c.wheel, 1)).toBe(true); expect(has(c.trim, 2)).toBe(true); expect(n(s.lining) + s.cabin.getAttribute('position').count / 3).toBeLessThan(11000);
     s.cabin.computeBoundingBox(); const b = s.cabin.boundingBox!; expect(b.max.y).toBeLessThan(c.top - 0.05); expect(b.max.x).toBeLessThan(0.9); expect(b.min.z).toBeGreaterThan(c.z[0] + 0.6); expect(b.max.z).toBeLessThan(c.z[1] - 0.2);
   });

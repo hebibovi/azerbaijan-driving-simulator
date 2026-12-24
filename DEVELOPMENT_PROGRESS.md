@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 78 of 78 pass. Browser: 20 of 20 pass, four for the garage, three for customization, one for plates, one for stance and shadow.
+- Unit: 121 of 121 pass. Browser: 25 of 25 pass, four for the garage, three for customization, one for plates, one for stance and shadow.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -74,12 +74,12 @@ Replaces the earlier car choice screen.
 | Dark showroom with a turntable | `src/game/showroom.ts`, drawn with the game's own renderer, no second WebGL context |
 | Vehicle loading screen | `VehicleLoading` in `src/ui/Garage.tsx`, stays until the streets are ready, can be cancelled |
 
-- Eight vehicles: 3 sedans, 2 SUVs, 1 hatchback, 1 sports, 1 off-road. The off-road one (Şahdağ 4x4, an invented name) is generated in code, because no off-road mesh was available.
+- Eighteen vehicles: 5 sedans, 3 SUVs, 1 hatchback, 7 sports, 2 off-road. One off-road car (Şahdağ 4x4, an invented name) is generated in code.
 - Looking at a car does not change the player's car. Select, or Select and drive, does, and the choice is kept between visits.
-- Handling is real: engine, top speed, brakes, grip, steering lock and off-road ability go into the physics. The BMW E60 is the reference and drives exactly as before.
-- Top speed and 0-100 are what the car does **in this game**, and unit tests compare them with the physics. The old screen showed a figure the cars never reached (198 km/h for the E60, really 157).
+- Handling is real: engine, top speed, brakes, grip, steering lock and off-road ability go into the physics. The BMW E60 is the reference. All brakes are 14% stronger since the driving update.
+- Top speed and 0-100 are what the car does **in this game**, and unit tests compare them with the physics. The old screen showed a figure the cars never reached (198 km/h for the E60, then really 157).
 - Mass and tank or battery size are approximate figures from public car databases, which disagree by version. They are shown only: mass does not change the driving, and there is no fuel use yet.
-- Memory: only the player's car, the previewed car and the three traffic meshes are held. Others are freed on leaving them.
+- Memory: only the player's car, the previewed car and the traffic meshes are held. Others are freed on leaving them.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
 
@@ -93,6 +93,9 @@ A Plate tab in the garage: region from a list, two letters, three digits, with a
 - **Check**: only a complete, valid number reaches the car and IndexedDB (`looks`, per car). Looks saved before this update get the default number. Restore default keeps the number.
 - **Cost**: one 512 x 128 texture per customised car, drawn only when the number changes; two small meshes sharing one shape and material. Characters are drawn from strokes in `src/vehicle/plate.ts`, so there is no font or image to download.
 - **Placement**: height, distance and lean measured on each mesh. Before, some plates hung up to 14 cm away from the body (BMW rear, Veloster front).
+- **Night**: the player's plate is lit, so it stays readable.
+- **All 18 cars** were looked at front and rear. The R34 mesh has its own empty white panel below the plate.
+- Whole game with the update: Low 123k triangles / 66 draw calls, High 195k / 104.
 - Traffic keeps its simple unreadable plates.
 
 ## Fixed: car leaning off the road, trembling shadow (2026-12-24)
@@ -112,11 +115,11 @@ An Appearance tab in the garage panel. Every change is drawn on the 3D car at on
 | Rim colour (7), headlights (5), interior (6) | Shader values on one material per car. The converter gave each source material its own colour, so rims, lamps and glass are recognised by colour when the file is read |
 | Window tint, 0-100% | The glass is really transparent now. Behind it is a simple cabin (seats, dashboard, wheel) sized to each car's windows, because the converted models have none. At 100% the cabin is not drawn |
 
-- All eight cars support every option. Lists and checks: `src/vehicle/customization.ts` (a new colour or lamp is one line). Panel: `src/ui/Customize.tsx`. Model: `CarModel.apply` in `src/vehicle/carModel.ts`.
+- All cars support every option. Lists and checks: `src/vehicle/customization.ts` (a new colour or lamp is one line). Panel: `src/ui/Customize.tsx`. Model: `CarModel.apply` in `src/vehicle/carModel.ts`.
 - Saved by itself in IndexedDB (`kv` store, key `looks`), separately for each car, 0.25 s after the last change and on leaving the page. Damaged or old values fall back one by one. A colour chosen before this update is carried over. Restore default resets one car.
 - Default glass is now half tinted; before, all glass was solid black.
-- Cost of the see-through glass: 2 draw calls and about 6,000 triangles, for the player's car only (measured on the BMW E60: Low 111k triangles / 64 calls at the start point, High 200k / 98, traffic hidden). Traffic is unchanged. No textures were added; window and lining meshes share the vertex data of the car.
-- Headlights change how the lamps look. They do not light the road; the game has no night.
+- Cost of the see-through glass: 2 draw calls and about 6,000 triangles, for the player's car only (measured on the BMW E60: Low 111k triangles / 64 calls at the start point, High 200k / 98, traffic hidden). No textures were added; window and lining meshes share the vertex data of the car.
+- Headlights change how the lamps look. The beam on the road at night does not take the lamp colour.
 - Brake parts fixed to the body are no longer drawn on the player's car: they stuck out of the turned front wheel of the Audi Q3.
 
 Also fixed: the "Network interrupted" notice could stay for good if the car was moved away from an area that had failed to load.
@@ -136,14 +139,28 @@ Also fixed: the "Network interrupted" notice could stay for good if the car was 
 
 Phones and tablets get steering and pedal pads plus camera, reset, pause and (on a route) autopilot buttons (`src/ui/Touch.tsx`). They also appear after a touch on a laptop screen and go away on a driving key. Checked in an emulated phone only, not on a real one.
 
+## Driving, traffic and time of day update
+
+- Pedals: the brake only stops the car and then holds it, on hills too. Reverse needs a second press after standing still.
+- Hills: terrain near the car is smoothed to 7.8 m, roads follow it with a centre line and rows at most 24 m apart, closer where the ground bends, and the body never sits lower than the road under its middle. Measured on the drawn wheels in three autopilot drives (1.6 km, pitch up to 6 degrees, side slope up to 19): between 0.4 cm below and 2.4 cm above the road, 11,204 samples.
+- Drifting: handbrake in a turn, then hold the throttle. Tyre smoke and skid marks, one draw call each (`src/world/effects.ts`).
+- Water: the sea and the lakes are not drivable; the car returns to the last piece of road.
+- Time of day (`src/world/daytime.ts`): day, sunset, night and an automatic 12-minute cycle; menu, pause screen or key N. At night windows, shops, street lamps, headlights and the Flame Towers light up. No real lights are added, so the cost stays in the existing shaders.
+- Traffic (`src/traffic/fleet.ts`): 12, 16 or 22 cars by quality instead of 4-6, drawn with instanced meshes and a light version beyond 55 m. Six kinds, taxis included. They yield at crossings and stop for the player.
+- Cars: ten more models. A dark inner body (`tools/fill_car.py`) closes gaps in converted meshes.
+- Baku: Maiden Tower, Olympic Stadium and Crystal Hall have their own simple shapes; eight more start places. The roads and buildings of the whole city were already in the data.
+- Ground mesh: flat ground uses large blocks and curved ground small ones; a test checks for cracks and for the distance to the driving surface.
+- Measured in software rendering at 960x540, old version against new, Low: frame time 100/154/120/138 ms before and 109/123/117/145 ms after (Boulevard, Flame Towers, Heydar Aliyev Center, Ganjlik), so about equal with 12 cars instead of 4. Script time per frame 1.2-1.4 ms before, 1.4-1.9 ms after. Triangles on Low 125k-189k, 74-88 draw calls. With the garage update merged in, High at Flame Towers is 337k triangles and 129 draw calls, above the 300k budget. These are not hardware frame rates.
+- Drawing order: buildings first, sky last, so hidden surfaces are not shaded.
+
 ## Known limits
 
 - Only about 4% of buildings have a known height or floor count. The rest are estimated from footprint, land use and distance to the centre, so ordinary skylines are plausible, not exact.
-- Facades and shop signs are generic. Flame Towers, Heydar Aliyev Center and the TV Tower have simple dedicated shapes; other landmarks are plain extrusions.
+- Facades and shop signs are generic. Flame Towers, Heydar Aliyev Center, TV Tower, Maiden Tower, Olympic Stadium and Crystal Hall have simple dedicated shapes; other landmarks are plain extrusions.
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.
-- Traffic does not obey lights or priority. There are no pedestrians.
+- Traffic has no traffic lights and only simple priority at crossings. There are no pedestrians.
 - Texture memory is an estimate; browsers do not report it.
 - A service worker needs a normal HTTPS host. Sandboxed hosts refuse it, and packs are then cached in IndexedDB only.
 
@@ -151,4 +168,4 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 
 1. Performance test on a real 8 GB ThinkPad, then tune the Low profile.
 2. Underpasses with real depth; traffic lights.
-3. More dedicated landmarks (Maiden Tower, Government House, Crescent City).
+3. More dedicated landmarks (Government House, Crescent City).

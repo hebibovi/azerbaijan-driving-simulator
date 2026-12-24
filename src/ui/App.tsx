@@ -9,23 +9,26 @@ import { hasCar } from '../vehicle/carModel';
 import { cleanLooks, defaultLook, type Look, lookOf } from '../vehicle/customization';
 import { type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
 import { Garage, VehicleLoading } from './Garage';
+import { type TimeMode, TIMES } from '../world/daytime';
 import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
 
 export const useT = () => { const l = useStore((s) => s.lang); return (k: Key) => tr(l, k); };
-interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?: boolean; car?: VehicleId; /** before customization: colour of the chosen car */ paint?: number }
+interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?: boolean; car?: VehicleId; /** before customization: colour of the chosen car */ paint?: number; time?: TimeMode }
 export function App() {
   const host = useRef<HTMLDivElement>(null), game = useRef<Game | null>(null), data = useRef<Awaited<ReturnType<typeof Game.load>> | null>(null), [g, setG] = useState<Game | null>(null), s = useStore(), t = useT(), [place, setPlace] = useState('bulvar');
+  const save = useRef<(p: Prefs) => void>(() => {});
   const make = useCallback((id: ProfileId) => {
-    const o = game.current, at = o && (o.pendingSpawn ?? { ...o.car.s, min: 6 }), dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw, at.min); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.start(); setG(n);
+    const o = game.current, at = o && (o.pendingSpawn ?? { ...o.car.s, min: 6 }), dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw, at.min); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.onTime = (time) => save.current({ time }); n.start(); setG(n);
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ car: own.id, looks, caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ car: own.id, looks, time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
-  const prefs = (p: Prefs) => { const c = useStore.getState(); c.set(p); void kvSet('prefs', { profile: c.profile, lang: c.lang, mute: c.mute, auto: c.auto, car: c.car, ...p }); if (p.lang) document.documentElement.lang = p.lang; if (p.mute !== undefined) { game.current?.sound.mute(p.mute); if (!p.mute) game.current?.sound.start(); } };
+  const prefs = (p: Prefs) => { const c = useStore.getState(); c.set(p); void kvSet('prefs', { profile: c.profile, lang: c.lang, mute: c.mute, auto: c.auto, car: c.car, time: c.time, ...p }); if (p.lang) document.documentElement.lang = p.lang; if (p.mute !== undefined) { game.current?.sound.mute(p.mute); if (!p.mute) game.current?.sound.start(); } };
+  save.current = prefs;
   const quality = (id: ProfileId) => { if (id !== s.profile) { prefs({ profile: id }); make(id); } };
   const select = async (car: VehicleId) => { const q = game.current; if (!q || !(await q.setCar(car, lookOf(useStore.getState().looks, vehicleOf(car))))) return false; prefs({ car }); return true; };
   // a slider or colour picker changes the look many times a second: draw every step, write once it rests
@@ -40,6 +43,7 @@ export function App() {
   const touch = useTouch();
   const play = s.phase === 'driving' || s.phase === 'paused';
   const Quality = <fieldset className="seg"><legend>{t('quality')}</legend>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.profile === q} onClick={() => quality(q)}>{t(q)}{s.caps?.recommended === q && <small>{t('rec')}</small>}</button>)}</fieldset>;
+  const Time = <fieldset className="seg"><legend>{t('time')}</legend>{TIMES.map((q) => <button key={q} data-time={q} aria-pressed={s.time === q} onClick={() => prefs({ time: q })}>{t(q)}</button>)}</fieldset>;
   const Lang = <fieldset className="seg"><legend>{t('lang')}</legend>{(['az', 'en'] as const).map((q) => <button key={q} aria-pressed={s.lang === q} onClick={() => prefs({ lang: q })}>{q === 'az' ? 'Azərbaycanca' : 'English'}</button>)}</fieldset>;
   return <div className="app" data-phase={s.phase} data-touch={touch} ref={host}>
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
@@ -50,7 +54,7 @@ export function App() {
       <div className="car-row"><div><span>{t('car')}</span><b>{vehicleOf(s.car).name}</b></div><button className="alt" id="open-garage" onClick={() => garage(true)}>{t('garage')}</button></div>
       <h2>{t('from')}</h2><div className="places">{PLACES.map((p) => <button key={p.id} aria-pressed={place === p.id} onClick={() => setPlace(p.id)}>{s.lang === 'az' ? p.az : p.en}</button>)}</div>
       <div className="row"><button className="go" id="free-drive" onClick={() => void enter()}>{t('free')}</button>{s.hasSave && <button className="alt" onClick={() => void enter(true)}>{t('cont')}</button>}</div>
-      {Quality}{Lang}{s.caps?.software && <p className="warn">{t('sw')}</p>}
+      {Time}{Quality}{Lang}{s.caps?.software && <p className="warn">{t('sw')}</p>}
       <p className="attr"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('attr')}</a></p>
     </main>}
     {s.phase === 'loading' && !s.benching && <VehicleLoading g={g} cancel={() => s.set({ phase: 'menu' })} />}
@@ -61,15 +65,15 @@ export function App() {
     {s.phase === 'paused' && !s.map && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
       {s.bench && <BenchTable />}
       <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button><button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button></div>
-      {!s.bench && <>{Quality}{Lang}<fieldset className="seg"><legend>{t('sound')}</legend><button aria-pressed={!s.mute} onClick={() => prefs({ mute: false })}>{t('on')}</button><button aria-pressed={s.mute} onClick={() => prefs({ mute: true })}>{t('off')}</button></fieldset>
+      {!s.bench && <>{Time}{Quality}{Lang}<fieldset className="seg"><legend>{t('sound')}</legend><button aria-pressed={!s.mute} onClick={() => prefs({ mute: false })}>{t('on')}</button><button aria-pressed={s.mute} onClick={() => prefs({ mute: true })}>{t('off')}</button></fieldset>
         <fieldset className="seg"><legend>{t('auto')}</legend><button aria-pressed={s.auto} onClick={() => prefs({ auto: true })}>{t('on')}</button><button aria-pressed={!s.auto} onClick={() => prefs({ auto: false })}>{t('off')}</button></fieldset>
         <h2 className="keys-title">{t('keys')}</h2><Keys /><button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button></>}
     </section>}
     {s.perfOpen && <PerfPanel />}
-    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t('arrive')}</div>}
+    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t(s.toast)}</div>}
   </div>;
 }
-function Keys() { const t = useT(); return <dl className="keys">{([['W A S D', 'kDrive'], ['Space', 'kHand'], ['C', 'kCam'], ['R', 'kReset'], ['M', 'kMap'], ['H', 'kHorn'], ['T', 'kAuto'], ['P', 'kPerf'], ['Esc', 'kPause']] as [string, Key][]).map(([k, d]) => <div key={k}><dt>{k}</dt><dd>{t(d)}</dd></div>)}<div><dt>↔</dt><dd>{t('kLook')}</dd></div></dl>; }
+function Keys() { const t = useT(); return <dl className="keys">{([['W A S D', 'kDrive'], ['S', 'kBack'], ['Space', 'kHand'], ['C', 'kCam'], ['R', 'kReset'], ['M', 'kMap'], ['N', 'kTime'], ['H', 'kHorn'], ['T', 'kAuto'], ['P', 'kPerf'], ['Esc', 'kPause']] as [string, Key][]).map(([k, d]) => <div key={k}><dt>{k}</dt><dd>{t(d)}</dd></div>)}<div><dt>↔</dt><dd>{t('kLook')}</dd></div></dl>; }
 export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(m / 10) * 10) + ' m');
 export const dur = (s: number, t: (k: Key) => string) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} ${t('h')} ${m % 60} ${t('min')}`; };
 function Hud({ g }: { g: Game }) {
@@ -80,7 +84,7 @@ function Hud({ g }: { g: Game }) {
       <div>{h.turnIn > 0 ? <><b>{dist(h.turnIn)}</b><span>{h.turnName || t(h.turnDir < 0 ? 'left' : 'right')}</span></> : <b>{g.dest?.name || t('arriveIn')}</b>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · T' : ''}</small></div></div>}
     {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
     <MiniMap g={g} />
-    <div className="street">{h.street || (h.offroad ? t('offroad') : '')}</div>
+    <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /></svg><strong>{v}</strong><span>km/h {h.gear}</span>{h.limit > 0 && <em>{h.limit}</em>}</div>
     {help && !b && <div className="help"><Keys /></div>}
   </div>;

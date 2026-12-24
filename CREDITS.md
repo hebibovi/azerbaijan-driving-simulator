@@ -1,6 +1,6 @@
 # Credits
 
-Car models, all free downloads from BlenderKit under its Royalty Free licence (https://www.blenderkit.com/docs/licenses/). The licence allows use inside a game without naming the author; it does not allow passing the models on as 3D models.
+Car models, all free downloads from BlenderKit under its Royalty Free licence unless marked CC0 (https://www.blenderkit.com/docs/licenses/). The licence allows use inside a game without naming the author; it does not allow passing the models on as 3D models.
 
 | In the game | Original | Author |
 |---|---|---|
@@ -11,8 +11,19 @@ Car models, all free downloads from BlenderKit under its Royalty Free licence (h
 | Hyundai Veloster, also traffic | "Hyundai veloster sport car" | AmJViZ |
 | LADA 2107, also traffic | "VAZ 2107 lada" | Alex Samusenko |
 | Audi Q3, also traffic and taxi | "2020 Audi Q3 Sportback" | cgi Moon |
+| BMW M4 Competition | "BMW M4 Competition" (CC0) | Seatla Morake |
+| BMW M340i | "BMW m340i (Modified)" | MPlex |
+| BMW E30 | "BMW E30 Car" | AmJViZ |
+| Mercedes SLS AMG | "Mercedes Benz SLS 2011 car" | AmJViZ |
+| Audi RS6 Avant | "Car 006 - audi rs6 avant 2020" | AmJViZ |
+| Toyota Supra | "Toyota supra (2021)" | Jayrenn Reeve |
+| Nissan GT-R R34 | "Nissan GTR R34" | Seatla Morake |
+| Lexus LFA | "Lexus LFA" | Seatla Morake |
+| Toyota Land Cruiser 200, also traffic | "Toyota Land Cruiser 200" | Kentik khudosovtsev |
+| Porsche Macan, also traffic | "Porsche Macan EV" | Rick Van Dyk |
+| Toyota Camry, traffic only | "NYPD Toyota Camry", without its police parts | Suzanne studio |
 
-Changes (`tools/convert_car.py`): badges, number plates and cabins removed, meshes simplified, colours redone. The source files are not kept in this repository.
+Changes (`tools/convert_car.py`, `tools/fill_car.py`, `tools/far_car.py`): badges, number plates and cabins removed, meshes simplified, colours redone, gaps closed with a dark inner body. The Lexus LFA wears the wheels of the Mercedes SLS model. The source files are not kept in this repository.
 
 Makers' names are trademarks of their owners. This project is not connected with or endorsed by any of them.
 

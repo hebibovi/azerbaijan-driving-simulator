@@ -9,7 +9,7 @@ export interface Swatch extends Option { color: number | null; shine: number }
 
 export const PAINTS: readonly { color: number; name: Name }[] = [
   { color: 0xc2c5c7, name: ['Gümüşü', 'Silver'] }, { color: 0xe8e8e4, name: ['Ağ', 'White'] }, { color: 0x15181c, name: ['Qara', 'Black'] }, { color: 0x3a3f45, name: ['Qrafit', 'Graphite'] }, { color: 0xa3161d, name: ['Qırmızı', 'Red'] }, { color: 0x24406b, name: ['Tünd göy', 'Dark blue'] },
-  { color: 0x5d6a4a, name: ['Zeytuni', 'Olive'] }, { color: 0x5b2a6e, name: ['Bənövşəyi', 'Purple'] }, { color: 0xc9691c, name: ['Narıncı', 'Orange'] }, { color: 0xd3a91e, name: ['Sarı', 'Yellow'] }, { color: 0x1c6f78, name: ['Firuzəyi', 'Teal'] },
+  { color: 0x1f4a36, name: ['Tünd yaşıl', 'Dark green'] }, { color: 0x5d6a4a, name: ['Zeytuni', 'Olive'] }, { color: 0x5b2a6e, name: ['Bənövşəyi', 'Purple'] }, { color: 0xc9691c, name: ['Narıncı', 'Orange'] }, { color: 0xd3a91e, name: ['Sarı', 'Yellow'] }, { color: 0x1c6f78, name: ['Firuzəyi', 'Teal'] },
 ];
 /** `original` is the wheel of the car's own model; the others are generated once and shared. */
 export const WHEELS = [

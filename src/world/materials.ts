@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import type { Profile } from '../core/config';
 
-export const FOG = new THREE.Color(0xc3d3de);
+import { ENV, FOG, NIGHT_GLSL } from './daytime';
+export { FOG };
+const NU = { uNight: ENV.uNight, uHL: ENV.uHL, uHD: ENV.uHD };
+/** Shared 1 x 1 black light map for chunks without street lamps. */
+const DARK = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); DARK.needsUpdate = true;
+const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01)outgoingLight+=diffuseColor.rgb*(beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7+.05)*uNight);\n#include <opaque_fragment>';
 const LIN = 'vec3 lin(vec3 c){return pow(c,vec3(2.2));}';
 function canvas(n: number) { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d', { willReadFrequently: true })!] as const; }
 function rng(s: number) { return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
@@ -95,36 +100,46 @@ export class Materials {
         #endif`);
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
     };
-    this.lamp = new THREE.MeshLambertMaterial({ color: 0x8d949a });
+    this.lamp = new THREE.MeshLambertMaterial({ color: 0x8d949a }); this.lamp.onBeforeCompile = (s) => { s.uniforms.uNight = ENV.uNight; s.vertexShader = 'varying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=step(8.1,position.y)*step(1.7,position.z);'); s.fragmentShader = 'uniform float uNight;varying float vH;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=vec3(1.,.8,.5)*vH*uNight*2.5;\n#include <opaque_fragment>'); };
     this.terrainFar = new THREE.MeshLambertMaterial({ vertexColors: true });
   }
+  /** Soft light dots for lamps and cars: one draw call per set, additive, only shown at night. Size in metres comes per point. */
+  glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: ENV.uNight, uH: { value: 720 }, uFog: { value: 0.0005 } },
+    vertexShader: 'attribute vec4 tint;uniform float uH;varying vec4 vC;varying float vD;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vD=-p.z;vC=tint;gl_Position=projectionMatrix*p;gl_Position.z-=.0004*gl_Position.w;gl_PointSize=clamp(tint.a*uH/max(vD,1.),1.5,90.);}',
+    fragmentShader: 'uniform float uNight,uFog;varying vec4 vC;varying float vD;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d);a=a*a*(.55+a);gl_FragColor=vec4(vC.rgb*a*uNight*exp(-vD*uFog*.7),1.);\n#include <colorspace_fragment>\n}' });
   building(fade: { value: number } | null) {
     const m = new THREE.MeshLambertMaterial(), fac = this.facade;
     m.customProgramCacheKey = () => (fade ? 'bf' : 'b');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uFac = { value: fac }; s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; if (fade) s.uniforms.uFade = fade;
+      s.uniforms.uFac = { value: fac }; s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; Object.assign(s.uniforms, NU, { uTop: ENV.uTop, uT: this.time }); if (fade) s.uniforms.uFade = fade;
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + 'uniform mediump sampler2DArray uFac;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
+      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + 'uniform vec3 uTop;uniform float uT;uniform mediump sampler2DArray uFac;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
-        float glass=0.;vec3 bc=vB.rgb;float ly=floor(vB.a+.5);
+        float glass=0.;vec3 bc=vB.rgb;float ly=floor(vB.a+.5),flame=0.;if(ly>11.5&&ly<12.5){flame=1.;ly=2.;}
         if(ly<12.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
         diffuseColor.rgb=bc;`).replace('#include <opaque_fragment>', `
-        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(1.-abs(dot(vd,wn)),3.);vec3 rf=reflect(vd,wn);vec3 sk=mix(uSky,vec3(.2,.42,.75),clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
+        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(1.-abs(dot(vd,wn)),3.);vec3 rf=reflect(vd,wn);vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
+        if(uNight>.01){
+          outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight;
+          if(flame>.5){vec2 q=vF*vec2(.5,.13);float a=texture2D(uNoise,q*.35-vec2(0.,uT*.035)).g,b=texture2D(uNoise,q*1.1-vec2(uT*.01,uT*.09)).g,f=smoothstep(.25,.85,a*.6+b*.6);outgoingLight+=mix(vec3(.75,.03,.01),vec3(1.5,.62,.08),f)*(.25+f)*uNight;}
+          else if(glass>.05){vec2 id=floor(vF*4.);float h1=fract(sin(dot(id+floor(vB.r*97.),vec2(12.98,78.23)))*43758.5),h2=fract(h1*57.3);
+            float on=ly>9.5?step(h1,.72):step(h1,ly>1.5&&ly<2.5?.2:.36);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.85,.92,1.),step(.78,h2))*on*glass*(.35+.65*h2)*uNight*(ly>9.5?1.05:.75);}
+        }
         #include <opaque_fragment>`);
       s.vertexShader = 'varying vec3 vWN;' + '\n' + s.vertexShader.replace('vB=vec4', 'vWN=normal;vB=vec4'); s.fragmentShader = 'varying vec3 vWN;' + '\n' + s.fragmentShader;
     };
     return m;
   }
   /** ground colour + baked shade for one chunk */
-  terrain(tex: THREE.Texture, n: number) {
+  terrain(tex: THREE.Texture, n: number, lit: THREE.Texture | null) {
     const m = new THREE.MeshLambertMaterial({ map: tex }), noise = this.noise;
     m.customProgramCacheKey = () => 't';
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise };
-      s.vertexShader = 'uniform float uN;varying vec2 vG;varying vec2 vP;' + '\n' + s.vertexShader.replace('#include <uv_vertex>', 'vP=position.xz;vG=(.5+position.xz/500.*(uN-1.))/uN;');
-      s.fragmentShader = 'uniform sampler2D uNoise;varying vec2 vG;varying vec2 vP;' + '\n' + s.fragmentShader.replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, { uLit: { value: lit ?? DARK } });
+      s.vertexShader = 'uniform float uN;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <uv_vertex>', 'vP=position.xz;vG=(.5+position.xz/500.*(uN-1.))/uN;');
+      s.fragmentShader = NIGHT_GLSL + 'uniform sampler2D uNoise,uLit;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
         float fw=fwidth(vP.x)+fwidth(vP.y),near=1.-smoothstep(.04,.5,fw),gr=smoothstep(.0,.05,gt.g-gt.r*1.02);vec3 fn=texture2D(uNoise,vP*1.3).rgb,md=texture2D(uNoise,vP.yx*.057).rgb;
         vec3 base=gt.rgb*(.72+.18*nz.r+.22*nz.g)*(.8+.4*n2);
         vec3 lawn=base*mix(vec3(1.),mix(vec3(.62,.72,.5),vec3(1.3,1.22,1.05),fn.r*.65+md.g*.35),.35+.65*near);
@@ -133,13 +148,13 @@ export class Materials {
     };
     return m;
   }
-  road(tex: THREE.Texture, n: number, walk: boolean) {
+  road(tex: THREE.Texture, n: number, walk: boolean, lit: THREE.Texture | null) {
     const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: walk ? -1 : -2, polygonOffsetUnits: walk ? -2 : -6, depthWrite: !walk }), noise = this.noise;
     m.customProgramCacheKey = () => (walk ? 'w' : 'r');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise };
-      s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec4 re;varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
-      s.fragmentShader = `uniform sampler2D uNoise;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <map_fragment>', walk ? `
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, { uLit: { value: lit ?? DARK } });
+      s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec4 re;varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;varying vec3 vWp;` + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
+      s.fragmentShader = `${NIGHT_GLSL}uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', walk ? `
         float sh=texture2D(map,vG).a;vec3 nz=texture2D(uNoise,vP*.4).rgb;float fw=fwidth(vP.x)+fwidth(vP.y);
         vec2 t=abs(fract(vec2(vA.x,vA.y)/.8)-.5);float j=smoothstep(.46,.5,max(t.x,t.y))*(1.-smoothstep(.05,.3,fw));
         float kerb=smoothstep(vA.z-.12,vA.z,abs(vA.x));vec2 id=floor(vec2(vA.x,vA.y)/.8);float tone=fract(sin(dot(id,vec2(12.9,78.2)))*437.5);vec3 pv=mix(vec3(.40,.375,.34),vec3(.375,.335,.295),step(.5,fract((id.x+id.y)*.25)));
@@ -173,5 +188,5 @@ export class Materials {
     };
     return m;
   }
-  dispose() { this.facade.dispose(); this.noise.dispose(); this.leaves.dispose(); for (const m of [this.bld, this.conc, this.tree, this.lamp, this.terrainFar]) m.dispose(); }
+  dispose() { this.facade.dispose(); this.noise.dispose(); this.leaves.dispose(); this.glow.dispose(); for (const m of [this.bld, this.conc, this.tree, this.lamp, this.terrainFar]) m.dispose(); }
 }

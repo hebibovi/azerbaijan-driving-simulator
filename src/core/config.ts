@@ -5,9 +5,9 @@ export interface Profile {
   trees: number; lamps: boolean; texN: number; facade: number; aniso: number; shadows: 0 | 1024 | 2048; traffic: number; antialias: boolean; farCells: number;
 }
 export const PROFILES: Record<ProfileId, Profile> = {
-  low: { id: 'low', maxW: 1280, maxH: 720, targetFps: 30, minScale: 0.6, view: 950, near: 320, farPlane: 14000, trees: 0.6, lamps: true, texN: 256, facade: 512, aniso: 4, shadows: 0, traffic: 4, antialias: false, farCells: 48 },
-  medium: { id: 'medium', maxW: 1600, maxH: 900, targetFps: 40, minScale: 0.65, view: 1150, near: 420, farPlane: 20000, trees: 0.7, lamps: true, texN: 256, facade: 512, aniso: 4, shadows: 1024, traffic: 6, antialias: true, farCells: 64 },
-  high: { id: 'high', maxW: 1920, maxH: 1080, targetFps: 55, minScale: 0.7, view: 1340, near: 500, farPlane: 28000, trees: 1, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 2048, traffic: 6, antialias: true, farCells: 80 },
+  low: { id: 'low', maxW: 1280, maxH: 720, targetFps: 30, minScale: 0.6, view: 950, near: 320, farPlane: 14000, trees: 0.6, lamps: true, texN: 256, facade: 512, aniso: 4, shadows: 0, traffic: 12, antialias: false, farCells: 48 },
+  medium: { id: 'medium', maxW: 1600, maxH: 900, targetFps: 40, minScale: 0.65, view: 1150, near: 420, farPlane: 20000, trees: 0.7, lamps: true, texN: 256, facade: 512, aniso: 4, shadows: 1024, traffic: 16, antialias: true, farCells: 64 },
+  high: { id: 'high', maxW: 1920, maxH: 1080, targetFps: 55, minScale: 0.7, view: 1340, near: 500, farPlane: 28000, trees: 0.65, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 2048, traffic: 22, antialias: true, farCells: 80 },
 };
 export interface Caps { webgl2: boolean; renderer: string; software: boolean; memory: number | null; cores: number; maxTex: number; recommended: ProfileId; reason: string }
 
