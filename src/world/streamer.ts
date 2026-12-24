@@ -56,6 +56,8 @@ export class Streamer {
     // finish at most one upload per frame to avoid hitches
     const m = this.ready.shift(); if (m) this.install(m);
     for (const w of wanted(x, z, 0, 0, view + 220, near)) keep.add(w.key);
+    // a failed chunk left behind is no longer needed: without this the network notice would stay for good
+    if (this.retry.size) { const need = new Set(W.map((w) => w.key)); for (const k of this.retry.keys()) if (!keep.has(k) && !need.has(k)) this.retry.delete(k); if (!this.retry.size) this.onNet(true); }
     let changed = false;
     for (const [k, s] of this.slots) {
       if (s.fade) { s.fade.value += dt / 0.6; if (s.fade.value >= 1) { s.fade = null; if (s.bld) { s.own = s.own.filter((q) => q !== s.bld!.material); (s.bld.material as THREE.Material).dispose(); s.bld.material = this.mats.bld; } if (s.old) { this.free(s.old); s.old = null; } } }

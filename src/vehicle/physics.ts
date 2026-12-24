@@ -4,16 +4,18 @@ import type { Ground, Hit } from '../world/ground';
 export interface Controls { throttle: number; brake: number; steer: number; hand: boolean; /** the brake was pressed anew since the last frame, even if the release fell between two frames */ again?: boolean }
 export interface CarState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; yawRate: number; steer: number; pitch: number; roll: number; bounce: number; grounded: boolean; onRoad: boolean; wheel: number; slip: number; impact: number; /** 0 gripping .. 1 fully sliding */ drift: number }
 export const DT = 1 / 60, G = 9.81;
-export const SPEC = { wheelbase: 2.7, track: 1.56, halfLen: 2.25, halfWid: 0.92, engine: 7.2, top: 55, reverseTop: 9, brake: 12, roll: 0.16, drag: 0.0011, grip: 9.6, maxSteer: 0.6 };
+export const SPEC = { wheelbase: 2.7, track: 1.56, halfLen: 2.25, halfWid: 0.92, engine: 7.2, top: 55, reverseTop: 9, brake: 12, roll: 0.16, drag: 0.0011, grip: 9.6, maxSteer: 0.6, offroad: 0 };
+/** What differs from car to car; SPEC is the reference car. engine is m/s² from standstill, top is m/s before drag, offroad 0..1 is how little the car loses off the road. */
+export interface Tune { engine: number; top: number; brake: number; grip: number; maxSteer: number; offroad: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const newCar = (): CarState => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, steer: 0, pitch: 0, roll: 0, bounce: 0, grounded: true, onRoad: true, wheel: 0, slip: 0, impact: 0, drift: 0 });
 /** Maximum steering lock falls with speed so that lane changes stay controllable on a keyboard. */
-export const steerLimit = (v: number) => SPEC.maxSteer / (1 + (v * v) / 130);
+export const steerLimit = (v: number, max = SPEC.maxSteer) => max / (1 + (v * v) / 130);
 
 export class Car {
   s = newCar(); prev = newCar(); private hits: Hit[] = []; private acc = 0; private roadT = 0; private pv = 0; private rv = 0; private bv = 0; private thr = 0; private brk = 0; private reverse = true; /** last place on a road */ lastSafe = { x: 0, z: 0, yaw: 0 };
   /** other cars as circles */ obstacles: { x: number; z: number; y: number; vx: number; vz: number; r: number; hit?: (ix: number, iz: number) => void }[] = [];
-  /** performance of the chosen car */ power: { engine: number; top: number } = SPEC;
+  /** performance of the chosen car */ power: Tune = SPEC;
   constructor(public ground: Ground, private roadDist: (x: number, z: number) => number = () => 0) {}
   get speed() { const s = this.s; return s.vx * Math.sin(s.yaw) - s.vz * Math.cos(s.yaw); }
   place(x: number, z: number, yaw: number, y = Infinity) { this.s = { ...newCar(), x, z, yaw, y: this.ground.height(x, z, y) }; this.prev = { ...this.s }; this.acc = 0; this.pv = this.rv = this.bv = this.thr = this.brk = 0; this.reverse = true; this.lastSafe = { x, z, yaw }; }
@@ -22,7 +24,7 @@ export class Car {
   view(a: number): CarState { const p = this.prev, s = this.s, m = (u: number, v: number) => u + (v - u) * a; return { ...s, x: m(p.x, s.x), y: m(p.y, s.y), z: m(p.z, s.z), yaw: m(p.yaw, s.yaw), pitch: m(p.pitch, s.pitch), roll: m(p.roll, s.roll), bounce: m(p.bounce, s.bounce), wheel: m(p.wheel, s.wheel), steer: m(p.steer, s.steer) }; }
 
   step(c: Controls) {
-    const s = this.s, S = SPEC, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
+    const s = this.s, S = SPEC, T = this.power, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
     let vf = s.vx * fx + s.vz * fz, vl = s.vx * rx + s.vz * rz; const av = Math.abs(vf), v0 = vf;
     if (--this.roadT <= 0) { this.roadT = 10; s.onRoad = this.roadDist(s.x, s.z) < 0.6; }
     // pedals travel instead of snapping; the brake is quicker than the throttle
@@ -31,18 +33,18 @@ export class Car {
     if (vf > 0.6) this.reverse = false; else if ((c.brake <= 0 || c.again) && av < 0.3) this.reverse = true;
     // sliding starts with the handbrake and lives on while the throttle feeds it
     const side = Math.abs(vl); if (s.grounded && c.hand && av > 5) s.drift = Math.min(1, s.drift + DT * 4); else if (s.drift > 0 && c.throttle > 0.4 && side > 1.1 && av > 4.5 && c.brake <= 0) s.drift = Math.max(0.55, s.drift - DT * 0.25); else s.drift = Math.max(0, s.drift - DT * 1.9);
-    const grip = S.grip * (s.onRoad ? 1 : 0.62) * (1 - 0.6 * s.drift);
+    const grip = T.grip * (s.onRoad ? 1 : 0.62 + 0.26 * T.offroad) * (1 - 0.6 * s.drift);
     // steering: quick to centre, slower to lock
-    const want = clamp(c.steer, -1, 1) * steerLimit(av), rate = (Math.abs(want) < Math.abs(s.steer) || want * s.steer < 0 ? 3.6 : 2) * DT * S.maxSteer / (1 + av / 28);
+    const want = clamp(c.steer, -1, 1) * steerLimit(av, T.maxSteer), rate = (Math.abs(want) < Math.abs(s.steer) || want * s.steer < 0 ? 3.6 : 2) * DT * T.maxSteer / (1 + av / 28);
     s.steer += clamp(want - s.steer, -rate * 1.6, rate * 1.6);
     // surface under the wheels
     const hb = S.wheelbase / 2, ht = S.track / 2, H = (a: number, b: number) => this.ground.height(s.x + fx * a + rx * b, s.z + fz * a + rz * b, s.y);
     const fl = H(hb, -ht), fr = H(hb, ht), rl = H(-hb, -ht), rr = H(-hb, ht), gy = (fl + fr + rl + rr) / 4, sp = clamp((fl + fr - rl - rr) / (2 * S.wheelbase), -0.7, 0.7), sr = clamp((fr + rr - fl - rl) / (2 * S.track), -0.5, 0.5);
     if (s.grounded) {
       let a = 0; const thr = this.thr, br = this.brk;
-      if (thr > 0) a += vf < -0.4 ? S.brake * thr : this.power.engine * thr * Math.max(0, 1 - (av / this.power.top) ** 1.6) * (s.onRoad ? 1 : 0.7);
-      let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : 0.5 + av * 0.05) + (thr === 0 && br === 0 ? 0.55 : 0);
-      if (br > 0) { if (vf > 0.4) resist += S.brake * br * (s.onRoad ? 1 : 0.7); else if (!this.reverse) resist += S.brake * br; else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
+      if (thr > 0) a += vf < -0.4 ? T.brake * thr : T.engine * thr * Math.max(0, 1 - (av / T.top) ** 1.6) * (s.onRoad ? 1 : 0.7 + 0.25 * T.offroad);
+      let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : (0.5 + av * 0.05) * (1 - 0.6 * T.offroad)) + (thr === 0 && br === 0 ? 0.55 : 0);
+      if (br > 0) { if (vf > 0.4) resist += T.brake * br * (s.onRoad ? 1 : 0.7 + 0.2 * T.offroad); else if (!this.reverse) resist += T.brake * br; else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
       if (c.hand) resist += av < 4 ? 9 : thr > 0.3 ? 1.6 : 4.5;
       a -= (G * sp) / Math.hypot(1, sp);
       vf += a * DT; const stop = resist * DT; if (Math.abs(vf) <= stop) vf = 0; else vf -= Math.sign(vf) * stop;

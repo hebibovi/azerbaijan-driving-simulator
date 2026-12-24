@@ -28,15 +28,15 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (visual update, 2026-12-24)
+## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 46 of 46 pass. Browser: 8 of 8 pass.
-- Autopilot soak: 3.9 km, no wall hits, resets or load errors.
+- Unit: 74 of 74 pass. Browser: 18 of 18 pass, four for the garage and three for customization.
+- Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
 
 - Cars: four curved bodies (sports saloon for the player; saloon, hatchback, SUV and taxi in traffic). Windows and door lines are cut in the shader.
-- Real car models (2026-12-24): the player drives an E60-shape 5-series; traffic is a VAZ 2107, a Veloster, a Q3 and a Q3 taxi. Converted by `tools/convert_car.py`, about 0.7 MB for all four, credits in `CREDITS.md`. Badges removed; design rights of the car makers are not cleared, which matters if the game is ever sold. If a file fails to load, the built-in body is used.
+- Real car models (2026-12-24): the player drives an E60-shape 5-series; traffic is a VAZ 2107, a Veloster, a Q3 and a Q3 taxi. Converted by `tools/convert_car.py`, about 0.7 MB for all four, credits in `CREDITS.md`. Badges removed; design rights of the car makers are not cleared, which matters if the game is ever sold. If a traffic file fails to load, a built-in body is used.
 - Buildings: sharper facades with painted depth, street-level shops, cornices, tiled roofs, sky reflections. Shop signs are generic words, not real businesses.
 - Trees: leaf-card crowns, cypresses, palms by the sea, bushes, light wind sway, ground shadows.
 - Roads: kerbs, wheel tracks, light cracks, softer seams. Filmic tone mapping.
@@ -63,9 +63,45 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
-## Car choice
+## Vehicle garage (ADS Update 01, 2026-12-24)
 
-The menu opens a car screen (`src/ui/Garage.tsx`, list in `src/vehicle/garage.ts`): seventeen cars, nine colours, drag to turn, choice kept between visits. Each car has its own acceleration and top speed; these are game values, not measured data. Only the chosen car's detailed mesh is downloaded (280-390 KB). Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+Replaces the earlier car choice screen.
+
+| Requirement | Where |
+|---|---|
+| Registry: id, name, category, top speed, 0-100, mass, tank or battery, handling, model | `src/vehicle/registry.ts`, one entry per vehicle |
+| Category filters, specification panel, selected mark, Select, Select and drive, main menu | `src/ui/Garage.tsx` |
+| Dark showroom with a turntable | `src/game/showroom.ts`, drawn with the game's own renderer, no second WebGL context |
+| Vehicle loading screen | `VehicleLoading` in `src/ui/Garage.tsx`, stays until the streets are ready, can be cancelled |
+
+- Eighteen vehicles: 5 sedans, 3 SUVs, 1 hatchback, 7 sports, 2 off-road. One off-road car (Şahdağ 4x4, an invented name) is generated in code.
+- Looking at a car does not change the player's car. Select, or Select and drive, does, and the choice is kept between visits.
+- Handling is real: engine, top speed, brakes, grip, steering lock and off-road ability go into the physics. The BMW E60 is the reference. All brakes are 14% stronger since the driving update.
+- Top speed and 0-100 are what the car does **in this game**, and unit tests compare them with the physics. The old screen showed a figure the cars never reached (198 km/h for the E60, then really 157).
+- Mass and tank or battery size are approximate figures from public car databases, which disagree by version. They are shown only: mass does not change the driving, and there is no fuel use yet.
+- Memory: only the player's car, the previewed car and the traffic meshes are held. Others are freed on leaving them.
+- A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
+- Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
+## Vehicle customization (ADS Update 02, 2026-12-24)
+
+An Appearance tab in the garage panel. Every change is drawn on the 3D car at once.
+
+| Option | How it works |
+|---|---|
+| Paint: 11 presets and a colour picker | Paint material colour |
+| Wheels: original, 5-spoke, multi-spoke, aero, steel | Four shapes generated once in code and shared; no download |
+| Rim colour (7), headlights (5), interior (6) | Shader values on one material per car. The converter gave each source material its own colour, so rims, lamps and glass are recognised by colour when the file is read |
+| Window tint, 0-100% | The glass is really transparent now. Behind it is a simple cabin (seats, dashboard, wheel) sized to each car's windows, because the converted models have none. At 100% the cabin is not drawn |
+
+- All cars support every option. Lists and checks: `src/vehicle/customization.ts` (a new colour or lamp is one line). Panel: `src/ui/Customize.tsx`. Model: `CarModel.apply` in `src/vehicle/carModel.ts`.
+- Saved by itself in IndexedDB (`kv` store, key `looks`), separately for each car, 0.25 s after the last change and on leaving the page. Damaged or old values fall back one by one. A colour chosen before this update is carried over. Restore default resets one car.
+- Default glass is now half tinted; before, all glass was solid black.
+- Cost of the see-through glass: 2 draw calls and about 6,000 triangles, for the player's car only (measured on the BMW E60: Low 111k triangles / 64 calls at the start point, High 200k / 98, traffic hidden). No textures were added; window and lining meshes share the vertex data of the car.
+- Headlights change how the lamps look. The beam on the road at night does not take the lamp colour.
+- Brake parts fixed to the body are no longer drawn on the player's car: they stuck out of the turned front wheel of the Audi Q3.
+
+Also fixed: the "Network interrupted" notice could stay for good if the car was moved away from an area that had failed to load.
 
 ## Fixed after the car choice update
 
@@ -93,7 +129,7 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 - Cars: ten more models. A dark inner body (`tools/fill_car.py`) closes gaps in converted meshes.
 - Baku: Maiden Tower, Olympic Stadium and Crystal Hall have their own simple shapes; eight more start places. The roads and buildings of the whole city were already in the data.
 - Ground mesh: flat ground uses large blocks and curved ground small ones; a test checks for cracks and for the distance to the driving surface.
-- Measured in software rendering at 960x540, old version against new, Low: frame time 100/154/120/138 ms before and 109/123/117/145 ms after (Boulevard, Flame Towers, Heydar Aliyev Center, Ganjlik), so about equal with 12 cars instead of 4. Script time per frame 1.2-1.4 ms before, 1.4-1.9 ms after. Triangles on Low 125k-189k, 74-88 draw calls. High at Flame Towers: 331k triangles, 131 draw calls, slightly above the 300k budget. These are not hardware frame rates.
+- Measured in software rendering at 960x540, old version against new, Low: frame time 100/154/120/138 ms before and 109/123/117/145 ms after (Boulevard, Flame Towers, Heydar Aliyev Center, Ganjlik), so about equal with 12 cars instead of 4. Script time per frame 1.2-1.4 ms before, 1.4-1.9 ms after. Triangles on Low 125k-189k, 74-88 draw calls. With the garage update merged in, High at Flame Towers is 337k triangles and 129 draw calls, above the 300k budget. These are not hardware frame rates.
 - Drawing order: buildings first, sky last, so hidden surfaces are not shaded.
 
 ## Known limits

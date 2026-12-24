@@ -1,20 +1,73 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Key } from '../core/i18n';
 import { useStore } from '../core/store';
 import type { Game } from '../game/Game';
-import { type CarId, carOf, GARAGE, PAINTS } from '../vehicle/garage';
+import { canLoad } from '../vehicle/carModel';
+import { CATEGORIES, type Category, HANDLING, rating, type Vehicle, type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
+import { type Look, lookOf } from '../vehicle/customization';
 import { useT } from './App';
+import { Customize } from './Customize';
 
-/** Car choice: the car stands in the street behind this bar and can be turned by dragging. */
-export function Garage({ g: game, pick, paint, close, drive }: { pick: (id: CarId) => void; paint: (c: number) => void; close: () => void; drive: () => void; g: Game | null }) {
-  const t = useT(), id = useStore((s) => s.car), color = useStore((s) => s.paint), busy = useStore((s) => s.carBusy), c = carOf(id), i = GARAGE.findIndex((g) => g.id === c.id), step = (d: number) => pick(GARAGE[(i + d + GARAGE.length) % GARAGE.length].id);
-  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') close(); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
-  const bar = useRef<HTMLDivElement>(null); useEffect(() => { const o = new ResizeObserver(() => { if (game) game.inset = bar.current?.offsetHeight ?? 0; }); o.observe(bar.current!); return () => o.disconnect(); }, [game]);
-  return <main className="garage" aria-label={t('carPick')}>
-    <div className="garage-top"><button className="alt" onClick={close}>{t('back')}</button><span>{t('turn')}</span></div>
-    <div className="garage-bar" ref={bar}>
-      <div className="garage-head"><button className="alt step" aria-label={t('prev')} onClick={() => step(-1)}>‹</button><div aria-live="polite"><h1 id="car-name">{c.name}</h1><p>{busy ? t('carLoad') : `${t('top')} ${Math.round(c.top * 3.6)} km/h`}</p></div><button className="alt step" aria-label={t('next')} onClick={() => step(1)}>›</button></div>
-      <div className="garage-cars">{GARAGE.map((g) => <button key={g.id} data-car={g.id} aria-pressed={g.id === c.id} onClick={() => pick(g.id)}>{g.name}</button>)}</div>
-      <div className="garage-foot"><div className="paints" role="group" aria-label={t('colour')}>{PAINTS.map((p, k) => <button key={p} aria-label={`${t('colour')} ${k + 1}`} aria-pressed={p === color} style={{ background: '#' + p.toString(16).padStart(6, '0') }} onClick={() => paint(p)} />)}</div><button className="go" id="drive-car" disabled={busy} onClick={drive}>{t('driveCar')}</button></div>
-    </div>
+const CAT: Record<Category, Key> = { sedan: 'cSedan', suv: 'cSuv', hatchback: 'cHatch', sports: 'cSports', offroad: 'cOff' };
+const BARS: [keyof typeof HANDLING, Key][] = [['grip', 'hGrip'], ['brake', 'hBrake'], ['maxSteer', 'hSteer'], ['offroad', 'hOff']];
+/** The free part of the screen; the car is centred in it. */
+function Stage({ g }: { g: Game | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!g) return; const el = ref.current!, f = () => { const b = el.getBoundingClientRect(), a = g.canvas.getBoundingClientRect(); g.stage = { x: b.left - a.left, y: b.top - a.top, w: b.width, h: b.height }; }, o = new ResizeObserver(f);
+    f(); o.observe(el); o.observe(g.canvas); return () => { o.disconnect(); g.stage = null; };
+  }, [g]);
+  return <div className="stage" ref={ref} />;
+}
+/** Decimal comma in Azerbaijani. Written out, because not every browser ships the az locale. */
+const num = (n: number, lang: string, d = 0) => { const s = n.toFixed(d); return lang === 'az' ? s.replace('.', ',') : s; };
+
+export function Garage({ g, select, restyle, close, drive }: { g: Game | null; select: (id: VehicleId) => Promise<boolean>; restyle: (id: VehicleId, look: Look) => void; close: () => void; drive: () => void }) {
+  const t = useT(), lang = useStore((s) => s.lang), own = useStore((s) => s.car), looks = useStore((s) => s.looks);
+  const [id, setId] = useState<VehicleId>(own), [tab, setTab] = useState<'specs' | 'look'>('specs'), [cat, setCat] = useState<Category | null>(null), [able, setAble] = useState<Record<string, boolean>>({ [own]: true }), [busy, setBusy] = useState(true), [fail, setFail] = useState('');
+  const v = vehicleOf(id), chosen = id === own, list: readonly (Vehicle & { id: VehicleId })[] = VEHICLES.filter((c) => !cat || c.category === cat), shown = useRef(id);
+  const view = useCallback(async (to: VehicleId) => {
+    if (!g) return; setId(to); setBusy(true); setFail(''); const r = await g.preview(to, lookOf(useStore.getState().looks, vehicleOf(to))); if (r === 'late') return; setBusy(false);
+    if (r === 'ok') shown.current = to; else { setAble((a) => ({ ...a, [to]: false })); setFail(vehicleOf(to).name); setId(shown.current); }   // stay on the car that is on the turntable
+  }, [g]);
+  useEffect(() => { void view(own); }, [view]); // eslint-disable-line
+  // a car is only offered once its file is known to be there
+  useEffect(() => { let on = true; for (const c of VEHICLES) void canLoad(import.meta.env.BASE_URL, c.model).then((ok) => on && setAble((a) => ({ ...a, [c.id]: ok }))); return () => { on = false; }; }, []);
+  const look = (c: VehicleId) => { if (c !== id && able[c]) void view(c); };
+  const step = (d: number) => { const ok = list.filter((c) => able[c.id]); if (!ok.length) return; const i = ok.findIndex((c) => c.id === id); look(ok[i < 0 ? 0 : (i + d + ok.length) % ok.length].id); };
+  const filter = (c: Category | null) => { setCat(c); if (c && v.category !== c) { const f = VEHICLES.find((q) => q.category === c && able[q.id]); if (f) look(f.id); } };
+  const take = async (go: boolean) => { if (busy) return; if (chosen || (await select(id))) { if (go) drive(); } else setFail(v.name); };
+  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.target as HTMLElement).tagName === 'INPUT' && e.key !== 'Escape') return; if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') close(); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
+  const cards = useRef<HTMLDivElement>(null); useEffect(() => { cards.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [id, cat]);
+  return <main className="garage" data-tab={tab} aria-label={t('garage')}>
+    <header className="g-top"><button className="ghost" id="garage-menu" onClick={close}>{t('menu')}</button><h1>{t('garage')}</h1><span className="g-hint">{t('turn')}</span></header>
+    <Stage g={g} />
+    <div className="g-wait" data-on={busy} role="status">{busy && <><i />{t('carLoad')}</>}</div>
+    {fail && <p className="g-fail" role="alert">{fail}: {t('carFail')}</p>}
+    <section className="g-spec" aria-label={t('specs')}>
+      <div className="g-name" aria-live="polite"><p>{t(CAT[v.category])}</p><h2 id="car-name">{v.name}</h2>{chosen && <span id="is-selected">✓ {t('selected')}</span>}</div>
+      <div className="g-tabs" role="group" aria-label={t('garage')}>{(['specs', 'look'] as const).map((k) => <button key={k} data-tab={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}</div>
+      {tab === 'look' ? <Customize v={v} look={lookOf(looks, v)} busy={busy} change={(l) => restyle(id, l)} /> : <><dl className="g-nums" key={id}>
+        <div data-spec="speed"><dt>{t('top')}</dt><dd>{v.maxSpeed} <small>{t('kmh')}</small></dd></div>
+        <div data-spec="accel"><dt>0–100 {t('kmh')}</dt><dd>{num(v.zeroTo100, lang, 1)} <small>{t('sec')}</small></dd></div>
+        <div data-spec="mass"><dt>{t('mass')}</dt><dd>{v.mass} <small>{t('kg')}</small></dd></div>
+        <div data-spec="fuel"><dt>{t(v.fuel.unit === 'L' ? 'tank' : 'battery')}</dt><dd>{num(v.fuel.capacity, lang, v.fuel.capacity % 1 ? 1 : 0)} <small>{t(v.fuel.unit === 'L' ? 'litre' : 'kwh')}</small></dd></div>
+      </dl>
+      <dl className="g-bars">{BARS.map(([k, n]) => <div key={k}><dt>{t(n)}</dt><dd role="img" aria-label={Math.round(rating(v, k) * 100) + '%'}><i style={{ transform: `scaleX(${rating(v, k)})` }} /></dd></div>)}</dl>
+      <p className="g-note">{t('specNote')}</p></>}
+      <div className="g-go"><button className="go" id="drive-car" disabled={busy} onClick={() => void take(true)}>{t(chosen ? 'driveOwn' : 'driveCar')}</button>{!chosen && <button className="ghost" id="select-car" disabled={busy} onClick={() => void take(false)}>{t('select')}</button>}</div>
+    </section>
+    <nav className="g-list" aria-label={t('carPick')}>
+      <div className="g-cats" role="group" aria-label={t('category')}><button data-cat="all" aria-pressed={!cat} onClick={() => filter(null)}>{t('all')}</button>{CATEGORIES.map((c) => <button key={c} data-cat={c} aria-pressed={cat === c} onClick={() => filter(c)}>{t(CAT[c])}</button>)}</div>
+      <div className="g-cards" ref={cards}>{list.map((c) => <button key={c.id} data-car={c.id} aria-pressed={c.id === id} disabled={!able[c.id]} onClick={() => look(c.id)}><b>{c.name}</b><span>{able[c.id] === false ? t('noCar') : c.id === own ? `✓ ${t('selected')}` : t(CAT[c.category])}</span></button>)}</div>
+    </nav>
+  </main>;
+}
+/** Shown from the moment a drive is chosen until the streets around the car are ready. */
+export function VehicleLoading({ g, cancel }: { g: Game | null; cancel: () => void }) {
+  const t = useT(), v = vehicleOf(useStore((s) => s.car)), p = Math.round(useStore((s) => s.progress) * 100);
+  return <main className="v-load" aria-label={t('loading')}>
+    <header className="g-top"><button className="ghost" onClick={cancel}>{t('menu')}</button></header><Stage g={g} />
+    <div className="v-info" role="status"><p>{t(CAT[v.category])}</p><h1>{v.name}</h1><div className="v-bar"><i style={{ transform: `scaleX(${p / 100})` }} /></div><p>{t('loading')} <b>{p}%</b></p></div>
   </main>;
 }
