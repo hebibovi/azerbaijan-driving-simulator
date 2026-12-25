@@ -11,7 +11,7 @@ export interface Challenge {
 export const CHALLENGES: Challenge[] = [
   { id: 'airport', type: 'time', start: [16662.5, -4878.5, -2.175], via: [[7909, -4474]], metres: 9397.9, limit: 100, sec: 600, par: 385, seed: 1, traffic: 6, hour: 10 },
   { id: 'shamakhi', type: 'time', start: [-26110.2, -9814.4, 1.864], via: [[-17375, -7038]], metres: 9228, limit: 90, sec: 640, par: 410, seed: 1, traffic: 6, hour: 11 },
-  { id: 'zigh', type: 'speed', start: [19119.5, 813.5, -2.101], via: [[11101, 4550]], metres: 9353.2, limit: 120, sec: 600, hold: 90, seed: 1, traffic: 3, hour: 9.5 },
+  { id: 'zigh', type: 'speed', start: [19119.5, 813.5, -2.101], via: [[11101, 4550]], metres: 9353.2, limit: 120, sec: 600, hold: 80, seed: 1, traffic: 3, hour: 9.5 },
   { id: 'pirshagi', type: 'speed', start: [4705.7, -7792.2, -0.106], via: [[3415, -16217]], metres: 9620, limit: 90, sec: 700, hold: 70, seed: 1, traffic: 3, hour: 14 },
   { id: 'ring', type: 'safe', start: [-5432.5, 1304.1, 3.102], via: [[-7013, 10359]], metres: 10012.7, limit: 90, sec: 800, seed: 1, traffic: 6, hour: 12 },
   { id: 'bilgah', type: 'safe', start: [6344.6, -18085.4, 1.221], via: [[16536, -20967]], metres: 11337.9, limit: 90, sec: 900, seed: 1, traffic: 6, hour: 15 },

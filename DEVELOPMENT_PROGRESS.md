@@ -2,6 +2,14 @@
 
 Updated 2026-12-24.
 
+## City missions (v1.7.0)
+
+- Eight missions in Baku, all six types: reach a destination (2), package delivery, parking, collision-free, speed limit, timed arrival (2). Rules, rewards and history are in `src/game/missions.ts` and use no drawing or game objects.
+- Places: every coordinate agrees with at least one outside source (Wikipedia, GeoNames, Structurae, Sygic or an open airport list). Wikipedia puts Koroglu station about 4 km from Structurae and from the game's OpenStreetMap data; the last two agree and were used. Each target lies on a mapped road within 200 m of the place. The airport mission ends at the entrance, about 1.4 km from the middle of the airport, because the gate building narrows the road behind it. The parking bay is a mapped car park at the Olympic Stadium.
+- A mission sets a route with the normal navigation. The player may drive elsewhere, for fuel for example; the mission route comes back afterwards. The autopilot and "go there now" are off during a mission. Driving physics were not changed.
+- Pays 60, 80 or 100 percent by stars, half on a repeat. History keeps the last 40 runs. Results and the run in progress are in IndexedDB (`missions`), so a mission goes on after the page was closed or the picture quality was changed.
+- Checked with a scripted driver on the real roads and physics, without other traffic: all eight can be finished, seven with three stars. The parking bay was entered by the same script with one star. Breaking the limit by 30 km/h ends the speed mission after 19 s. No person has driven all of them yet.
+
 ## Main menu (since v1.5.0)
 
 `src/ui/Home.tsx`, styles at the end of `style.css`, pictures in `src/ui/img` (cut from the owner's design, 170 KB in all). The page is sized in em, 1em = 16px at 1672 x 941.
@@ -9,7 +17,8 @@ Updated 2026-12-24.
 - `src/game/journal.ts` holds what the player has done (IndexedDB `journal`): metres, time, arrivals, places found, last drive. Level, achievements, statistics and the next goal are all worked out from it. Autopilot and the performance test do not count.
 - Road Trip (6 cities) and Tourism (10 sights) start at Baku Boulevard with the route set. The km and minutes come from the game's own road network; `tests/journal.test.ts` checks them.
 - A place counts as found when driven to by hand; the place a drive starts at does not count.
-- Driving School opens the lessons, Highway Challenge the challenges (see below). The disabled Missions card has become Highway Challenge.
+- Driving School and Missions open their own pages (see the sections about them).
+- Highway Challenge opens the challenges (see below).
 - The temperature is a monthly average for Baku moved by hour and sky; it changes nothing in the driving.
 - While the menu is open the world behind it is drawn twice a second, enough to keep the streets ready.
 
@@ -41,7 +50,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 308 of 308 pass. Browser: 50 of 50 pass, with the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 370 of 370 pass. Browser: 60 of 60 pass, with highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)
@@ -106,7 +115,7 @@ Main menu: Highway Challenge. Ten challenges of five types on real motorway stre
 | Distance | M2 around Gəncə | 30.7 km | 27 km in 20 min |
 | Time | Heydər Əliyev prospekti (airport road) | 9.4 km | 6:25 |
 | Time | M4 Bakı - Şamaxı | 9.2 km | 6:50 |
-| Speed consistency | Zığ - Aeroport road | 9.35 km | holding 90 km/h |
+| Speed consistency | Zığ - Aeroport road | 9.35 km | holding 80 km/h |
 | Speed consistency | Böyükşor - Pirşağı road | 9.6 km | holding 70 km/h |
 | Safe driving | Baku ring road | 10.0 km | no mistakes |
 | Safe driving | Pirşağı - Bilgəh road | 11.3 km | no mistakes |
@@ -121,6 +130,7 @@ Main menu: Highway Challenge. Ten challenges of five types on real motorway stre
 - **Reproducible**: car, measurements and score advance in equal steps of 1/60 s at any frame rate, and the score is a function of those measurements only. Start point, hour, dry road, traffic seed and lights are fixed, and the car runs with standard tuning, no damage or fuel use. The same inputs give the same result to the last digit offline (`tests/highwayDrive.test.ts`). In the browser the traffic can still differ a little, because map pieces arrive at different times.
 - Stretches were found with `tools/find_highways.ts` and tried with `tools/try_challenge.ts`. The tests drive all ten with the real map, physics and traffic.
 - Found on the way: traffic changed lanes into the player on motorways, and cars from slip roads cut across the middle lane, because ramps in the data start on the main road's centre line. Both are fixed.
+- Two whole challenges (Shamakhi road, 9.2 km; Quba road, 13.5 km) were also driven by the test driver in the real browser build: 1000 points each, no mistakes. All ten are driven offline: gold in eight, at least silver in the two steady-speed ones.
 
 Limits: speed limits are the OpenStreetMap ones where given, otherwise by road class. Records are on this device only, and someone who edits browser storage by hand can still invent a consistent one.
 

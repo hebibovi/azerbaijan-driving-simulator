@@ -43,7 +43,7 @@ describe('points', () => {
   it('steady speed: 4 km/h off is still full, 11 is half, 18 is nothing', () => {
     for (const [off, x] of [[0, 1], [4, 1], [-4, 1], [11, 0.5], [-11, 0.5], [18, 0], [-40, 0]]) expect(play(hold, () => (hold.hold! + off) / 3.6, { limit: 130 }).totals.held ? task(hold, play(hold, () => (hold.hold! + off) / 3.6, { limit: 130 }).totals) : -1, String(off)).toBeCloseTo(x, 2);
   });
-  it('steady speed: standing still counts against the player', () => { const o = play(hold, (t) => (t > 60 && t < 160 ? 0 : 25)); expect(task(hold, o.totals)).toBeCloseTo(374 / 474, 1); });
+  it('steady speed: standing still counts against the player', () => { const v = hold.hold! / 3.6, way = hold.metres / v, o = play(hold, (t) => (t > 60 && t < 160 ? 0 : v)); expect(task(hold, o.totals)).toBeCloseTo(way / (way + 100), 1); });
   it('endurance: a checkpoint counts only in time', () => {
     const good = play(long, () => 27), slow = play(long, (t) => (t < 700 ? 10 : 30)); expect(good.totals.gates).toBe(8); expect(good.points.total).toBe(1000); expect(slow.totals.gates).toBeLessThan(5); expect(slow.points.task).toBe(Math.round((700 * slow.totals.gates) / 8));
   });

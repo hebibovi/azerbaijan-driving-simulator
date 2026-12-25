@@ -8,6 +8,7 @@ import { type Career, newCareer } from '../vehicle/upgrades';
 import { type Binds, DEFAULTS } from '../game/bindings';
 import type { Step } from '../nav/graph';
 import { type Journal, newJournal } from '../game/journal';
+import { type Missions, newMissions, type Result as JobResult, type Run } from '../game/missions';
 import type { LessonId } from '../school/lessons';
 import type { ParkState } from '../school/parking';
 import type { Progress } from '../school/progress';
@@ -20,7 +21,9 @@ import type { Records } from '../highway/records';
 /** The challenge being driven. count: seconds to the start; score: the most that can still be reached; gate: the next checkpoint, gateIn seconds are left for it. */
 export interface RaceState { id: ChallengeId; count: number; seconds: number; metres: number; credit: number; score: number; kept: number; gate: number; gates: number; gateIn: number; mistakes: number; lost: boolean; note: Remark | null }
 export type RaceResult = Outcome & { place: number; best: boolean; coins: number };
-export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral' | 'noLesson' | 'found';
+export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral' | 'noLesson' | 'found' | 'mWarn' | 'mLoaded' | 'mLeft' | 'byHand';
+/** How the running mission stands; `left` in metres, `bay` only close to a parking bay. */
+export interface RunView extends Run { left: number; bay: { off: number; skew: number; ok: boolean } | null }
 export type Phase = 'boot' | 'unsupported' | 'menu' | 'loading' | 'driving' | 'paused';
 export interface Hud { speed: number; /** time of day, 0..24 */ hour: number; gear: string; /** 0..1 */ rpm: number; lamps: { lights: boolean; high: boolean; left: boolean; right: boolean; hazard: boolean; wipers: number; brake: boolean }; street: string; limit: number; offroad: boolean; /** the next manoeuvre, metres to it, and the one after if it follows at once */ step: Step | null; turnIn: number; then: Step | null; /** a new route is being worked out */ routing: boolean; left: number; eta: number; hasRoute: boolean; drift: boolean; /** what is left in the tank, 0..1 and in litres or kWh */ fuel: number; fuelAmt: number; /** 0..1 */ cond: number; /** the station the car is stopped at, or -1 */ station: number; pumping: boolean; /** what the weather is here */ sky: Sky }
 /** The lesson being driven; step is the only goal that counts now, or -1. */
@@ -28,13 +31,13 @@ export interface LessonState { id: LessonId; score: number; goals: Goal[]; step:
 export interface Perf { fps: number; ms: number; p95: number; calls: number; tris: number; scale: number; w: number; h: number; chunks: number; pending: number; heap: number; tex: number; geo: number; hits: number; misses: number; traffic: number }
 export interface Bench { when: string; profile: ProfileId; renderer: string; seconds: number; km: number; fps: number; p95: number; jsAvg: number; js95: number; texMB: number; geoMB: number; p99: number; worst: number; low1: number; calls: number; tris: number; heapStart: number; heapEnd: number; chunksBuilt: number; res: string }
 interface S {
-  phase: Phase; caps: Caps | null; profile: ProfileId; auto: boolean; lang: Lang; progress: number; error: string; map: boolean; settings: boolean; perfOpen: boolean; mute: boolean; online: boolean; ctxLost: boolean; hud: Hud; perf: Perf | null; bench: Bench | null; benching: number; navStage: number; hasSave: boolean; autopilot: boolean; toast: '' | Toast; /** fuel and wear of every car driven so far */ svc: Fleet; binds: Binds; /** manual gearbox */ manual: boolean; clock: ClockSet; weather: WeatherMode; car: VehicleId; looks: Looks; career: Career; /** coins of the last arrival bonus */ bonus: number; garage: boolean; log: Journal; /** the place found last */ found: string;
+  phase: Phase; caps: Caps | null; profile: ProfileId; auto: boolean; lang: Lang; progress: number; error: string; map: boolean; settings: boolean; perfOpen: boolean; mute: boolean; online: boolean; ctxLost: boolean; hud: Hud; perf: Perf | null; bench: Bench | null; benching: number; navStage: number; hasSave: boolean; autopilot: boolean; toast: '' | Toast; /** fuel and wear of every car driven so far */ svc: Fleet; binds: Binds; /** manual gearbox */ manual: boolean; clock: ClockSet; weather: WeatherMode; car: VehicleId; looks: Looks; career: Career; /** coins of the last arrival bonus */ bonus: number; garage: boolean; log: Journal; /** the place found last */ found: string; missions: Missions; run: RunView | null; /** what the results screen shows */ jobDone: JobResult | null;
   /** the list of lessons is open */ school: boolean; lesson: LessonState | null; result: Result | null; /** best results per lesson */ learned: Progress;
   /** the list of highway challenges is open */ highway: boolean; race: RaceState | null; raceResult: RaceResult | null; records: Records;
   set: (p: Partial<S>) => void;
 }
 export const useStore = create<S>((set) => ({
   phase: 'boot', caps: null, profile: 'low', auto: true, lang: 'en', progress: 0, error: '', map: false, settings: false, perfOpen: false, mute: false, online: true, ctxLost: false,
-  hud: { speed: 0, gear: 'D1', rpm: 0, lamps: { lights: false, high: false, left: false, right: false, hazard: false, wipers: 0, brake: false }, street: '', limit: 0, offroad: false, step: null, turnIn: 0, then: null, routing: false, left: 0, eta: 0, hasRoute: false, drift: false, fuel: 1, fuelAmt: 0, cond: 1, station: -1, pumping: false, hour: 9, sky: 'sunny' }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', binds: DEFAULTS, manual: false, clock: { at: 9, len: 24 }, weather: 'auto', car: 'e60', looks: {}, career: newCareer(), bonus: 0, garage: false, svc: {}, school: false, lesson: null, result: null, learned: {}, highway: false, race: null, raceResult: null, records: {}, log: newJournal(), found: '',
+  hud: { speed: 0, gear: 'D1', rpm: 0, lamps: { lights: false, high: false, left: false, right: false, hazard: false, wipers: 0, brake: false }, street: '', limit: 0, offroad: false, step: null, turnIn: 0, then: null, routing: false, left: 0, eta: 0, hasRoute: false, drift: false, fuel: 1, fuelAmt: 0, cond: 1, station: -1, pumping: false, hour: 9, sky: 'sunny' }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', binds: DEFAULTS, manual: false, clock: { at: 9, len: 24 }, weather: 'auto', car: 'e60', looks: {}, career: newCareer(), bonus: 0, garage: false, svc: {}, school: false, lesson: null, result: null, learned: {}, highway: false, race: null, raceResult: null, records: {}, log: newJournal(), found: '', missions: newMissions(), run: null, jobDone: null,
   set: (p) => set(p),
 }));
