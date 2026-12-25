@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { build } from 'esbuild';
 import type { Game } from '../src/game/Game';
 import { fromSite, STATIONS } from '../src/world/stations';
 import { PLACES as ALL } from '../src/game/places';
@@ -287,6 +288,40 @@ test('traffic: a car stops at a red light and go on at green', async ({ page }) 
   await page.waitForFunction(() => { const a = (__ads.traffic as any).agents[0]; return a.held && a.v < 0.1; }, null, { timeout: 40000 }); const gap = await page.evaluate(() => { const a = (__ads.traffic as any as T).agents[0]; return a.path.marks.find((m) => m.stop)!.s - a.s - 2.35; }); expect(gap).toBeGreaterThan(-0.7); expect(gap).toBeLessThan(3); await page.waitForFunction(() => { const a = (__ads.traffic as any).agents[0]; return !a.on || a.v > 2; }, null, { timeout: 60000 }); expect(errs).toEqual([]);
 });
 
+// ---------------------------------------------------------------- driving school
+/** The learner of the unit tests at the wheel of the real game: it presses the pedals and turns the wheel in place of the keyboard. */
+const learner = async (page: Page, lanes: boolean) => {
+  const js = (await build({ entryPoints: ['tests/fixtures/pilot.ts'], bundle: true, format: 'iife', globalName: 'pupil', write: false })).outputFiles[0].text; await page.addScriptTag({ content: js });
+  await page.evaluate((lanes) => { const g = __ads, l = g.lesson!; let head: ((dt: number) => ReturnType<Game['input']['controls']>) | null = null, t = performance.now(); g.input.controls = () => { const n = performance.now(), dt = Math.min(0.05, (n - t) / 1000) || 0.01; t = n; head ??= (window as unknown as { pupil: { pilot: (e: object, h: object) => typeof head } }).pupil.pilot({ pts: g.route!.pts, start: l.lesson.course.start, car: g.car, traffic: g.traffic, signs: () => (l as unknown as { signs: object[] }).signs, signals: g.signals, session: l.session }, { lanes }); return head!(dt); }; }, lanes);
+};
+const lesson = async (page: Page, id: string) => { if (await page.locator('#open-school').isVisible()) await page.click('#open-school'); if (!(await page.locator(`[data-lesson=${id}] #start-lesson`).isVisible())) await page.click(`[data-lesson=${id}] > button`); await page.click('#start-lesson'); await page.waitForSelector('#lesson', { timeout: 60000 }); };
+const school = (page: Page) => page.evaluate(() => new Promise<Record<string, { passed: boolean; best: number; tries: number }>>((ok) => { const r = indexedDB.open('ads'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('school'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }));
+
+test('driving school: a lesson is really driven, scored, and kept in IndexedDB', async ({ page }) => {
+  test.setTimeout(240000); const errs = await boot(page); await page.click('#open-school'); await expect(page.locator('[data-lesson]')).toHaveCount(9); await lesson(page, 'lanes'); await expect(page.locator('#lesson-score')).toHaveText('100'); const a = await st(page); await learner(page, true);
+  await expect(page.locator('[data-goal=laneL][data-done=true]').first()).toBeAttached({ timeout: 90000 }); await page.waitForSelector('#results', { timeout: 200000 }); const b = await st(page); expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeGreaterThan(400);
+  await expect(page.locator('#results')).toHaveAttribute('data-passed', 'true'); await expect(page.locator('#next-lesson')).toBeVisible(); expect(Number(await page.locator('#result-score').textContent())).toBeGreaterThanOrEqual(70); await expect.poll(async () => (await school(page))?.lanes?.passed).toBe(true);
+  await page.reload(); await page.waitForSelector('#open-school', { timeout: 60000 }); await page.click('#open-school'); await expect(page.locator('[data-lesson=lanes]')).toHaveAttribute('data-passed', 'true'); await expect(page.locator('[data-lesson=signs]')).toHaveAttribute('data-passed', 'false'); expect(errs).toEqual([]);
+});
+test('driving school: a mistake costs points, a red light ends the lesson, and the free drive is left alone', async ({ page }) => {
+  test.setTimeout(180000); const errs = await boot(page); await start(page); await page.waitForTimeout(500); await page.evaluate(() => __ads.save()); const kept = await page.evaluate(() => { const s = __ads.car.s; return [s.x, s.z]; }); await page.keyboard.press('Escape'); await page.click('.pause .row .alt'); await lesson(page, 'lights');
+  expect(await page.evaluate(() => ({ route: __ads.route!.length > 1000, traffic: __ads.traffic.max >= 6 }))).toEqual({ route: true, traffic: true }); await page.keyboard.press('KeyM'); await expect(page.locator('.map')).toHaveCount(0); await page.keyboard.press('KeyT'); expect(await page.evaluate(() => __ads.lesson !== null)).toBe(true);
+  await page.keyboard.press('KeyR'); await expect(page.locator('#lesson-score')).toHaveText('85'); await expect(page.locator('.remark')).toContainText('15');
+  // full throttle at the first light, which always turns red
+  await page.evaluate(() => { __ads.traffic.max = 0; __ads.traffic.clear(); __ads.input.controls = () => ({ throttle: __ads.car.speed < 14 ? 1 : 0, brake: 0, steer: 0, hand: false, auto: true }); }); await page.waitForSelector('#results', { timeout: 60000 }); await expect(page.locator('#results')).toHaveAttribute('data-passed', 'false'); await expect(page.locator('[data-fault=red]')).toBeVisible(); await expect(page.locator('[data-fault=reset]')).toBeVisible(); await expect(page.locator('#advice li').first()).toBeVisible();
+  await expect.poll(async () => (await school(page))?.lights?.tries).toBe(1); expect((await school(page)).lights.passed).toBe(false); await page.keyboard.press('Escape'); await expect(page.locator('#results')).toBeVisible();
+  await page.click('#again'); await page.waitForSelector('#lesson', { timeout: 60000 }); await expect(page.locator('#lesson-score')).toHaveText('100'); await page.keyboard.press('Escape'); await expect(page.locator('.pause legend', { hasText: /quality/i })).toHaveCount(0); await page.click('#leave-lesson'); await expect(page.locator('#school')).toBeVisible(); expect(await page.evaluate(() => [__ads.lesson, __ads.route])).toEqual([null, null]);
+  await page.click('#school-back'); await page.click('#continue'); await page.waitForSelector('.gauge', { timeout: 60000 }); await expect(page.locator('#lesson')).toHaveCount(0); const q = await st(page); expect(Math.hypot(q.x - kept[0], q.z - kept[1])).toBeLessThan(30); expect(errs).toEqual([]);
+});
+test('driving school: parking is judged in the painted bay, between solid cars', async ({ page }) => {
+  test.setTimeout(150000); const errs = await boot(page); await lesson(page, 'parking'); await expect(page.locator('#park-state')).toBeVisible();
+  for (let i = 0; i < 3; i++) { await page.evaluate((i) => { const g = __ads, b = g.lesson!.tasks[i].bay; g.car.place(b.x - Math.sin(b.yaw) * 2.2, b.z + Math.cos(b.yaw) * 2.2, b.yaw); g.input.controls = () => { const s = g.car.s, left = (b.x - s.x) * Math.sin(b.yaw) - (b.z - s.z) * Math.cos(b.yaw), v = g.car.speed; return left > 0.15 ? { throttle: v < 0.8 ? 0.25 : 0, brake: 0, steer: 0, hand: false, auto: true } : { throttle: 0, brake: v > 0.05 ? 0.4 : 0, steer: 0, hand: v < 0.3, auto: true }; }; }, i); await page.waitForFunction((i) => __ads.lesson!.tasks[i].state === 'done', i, { timeout: 25000 }); }
+  await page.waitForSelector('#results', { timeout: 20000 }); await expect(page.locator('#results')).toHaveAttribute('data-passed', 'true'); await page.click('#again'); await page.waitForSelector('#lesson', { timeout: 60000 }); await page.waitForTimeout(500);
+  // straight into the first parked car
+  await page.evaluate(() => { const g = __ads, [x, z, yaw] = g.lesson!.lesson.course.parked![0]; g.car.place(x - Math.sin(yaw) * 9, z + Math.cos(yaw) * 9, yaw); g.input.controls = () => ({ throttle: 1, brake: 0, steer: 0, hand: false, auto: true }); }); await page.waitForSelector('#results', { timeout: 25000 }); await expect(page.locator('[data-fault=crash], [data-fault=bump]').first()).toBeVisible(); expect(errs).toEqual([]);
+});
+
+
 const sky = (p: Page, k: string) => p.waitForFunction((q) => document.querySelector('#sky')?.getAttribute('data-sky') === q, k, { timeout: 40000 });
 test('weather: rain comes on step by step, wets the road, starts the wipers, and clears again', async ({ page }) => {
   const errs = await boot(page); await opt(page, '[data-weather=sunny]'); await opt(page, '[data-len="0"]'); await start(page); await page.evaluate(() => { __ads.traffic.max = 0; __ads.traffic.clear(); }); const now = () => page.evaluate(() => { const g = __ads as any, w = g.weather; return { cloud: w.cloud, fall: w.fall, wet: w.wet, mu: g.car.mu, sun: g.sun.intensity, fog: g.scene.fog.density, wip: g.signals.wipers, lit: g.signals.lit, lines: g.drops.rain.visible, n: g.drops.rain.geometry.drawRange.count / 2, far: g.cam.far }; });
@@ -304,7 +339,7 @@ test('weather: snow in Sheki, rain in Baku, fog hides the distance; the choice i
 });
 
 test('main menu: every button leads somewhere real, and what is not built yet cannot be pressed', async ({ page }) => {
-  const errs = await boot(page), back = async () => { await page.click('#go-home'); await expect(page.locator('#free-drive')).toBeVisible(); }; await expect(page.locator('#school')).toBeDisabled(); await expect(page.locator('#missions')).toBeEnabled();
+  const errs = await boot(page), back = async () => { await page.click('#go-home'); await expect(page.locator('#free-drive')).toBeVisible(); }; await expect(page.locator('#missions')).toBeEnabled(); await page.click('#open-school'); await expect(page.locator('[data-lesson]')).toHaveCount(9); await page.click('#school-back');
   await page.click('#road-trip'); await expect(page.locator('[data-goal]')).toHaveCount(6); await back(); await page.click('#tourism'); await expect(page.locator('[data-goal]')).toHaveCount(10); await page.keyboard.press('Escape'); await expect(page.locator('#free-drive')).toBeVisible(); await expect(page.locator('#tourism')).toBeFocused();
   await page.click('#nav-awards'); await expect(page.locator('[data-award]')).toHaveCount(10); await expect(page.locator('[data-done=true]')).toHaveCount(0); await page.click('#nav-stats'); await expect(page.locator('[data-stat=stKm] dd')).toHaveText('0.0 km'); await page.click('#open-help'); await expect(page.locator('.keys')).toBeVisible(); await page.click('#nav-home');
   await page.click('#open-keys'); await expect(page.locator('.keyset')).toBeVisible(); await page.click('#keys-done'); await page.click('#player'); await page.fill('#player-name', 'Aysel'); await expect(page.locator('#player b')).toHaveText('Aysel'); await back();
@@ -343,6 +378,11 @@ test('missions: parking counts only inside the lines, the autopilot is refused, 
   const errs = await boot(page); await job(page, 'park'); await quiet(page); await page.evaluate(() => __ads.action('autopilot')); await expect(page.locator('.note.ok')).toContainText('you drive yourself');
   await page.evaluate(async () => { const g = __ads, s = g.mission!.m.stops[0]; g.spawn(s.x - Math.sin(s.yaw!) * 1.6, s.z + Math.cos(s.yaw!) * 1.6, s.yaw! + 0.3); while (g.pendingSpawn) await new Promise((r) => setTimeout(r, 100)); g.mission!.r.t = 30; }); await expect(page.locator('#m-todo')).toContainText('between the lines'); await page.waitForTimeout(2500); await expect(page.locator('#result')).toHaveCount(0); await stopAt(page); await expect(page.locator('#result')).toHaveAttribute('data-ok', 'true', { timeout: 20000 });
   await page.click('#m-again'); await page.waitForSelector('#mission', { timeout: 60000 }); await page.evaluate(() => (__ads.mission!.r.t = 5)); await page.keyboard.press('Escape'); await page.click('#m-quit'); await expect(page.locator('#mission')).toHaveCount(0); await expect(page.locator('.gauge')).toBeVisible(); expect((await stored(page)).log.map((l: any) => l.why)).toEqual(['gaveUp', '']); expect(errs).toEqual([]);
+});
+test('missions: a lesson in between leaves the unfinished mission alone', async ({ page }) => {
+  const errs = await boot(page); await job(page, 'parcel'); await quiet(page); await stopAt(page); await expect(page.locator('#m-todo')).toContainText('Deliver the parcel', { timeout: 20000 }); await page.keyboard.press('Escape'); await page.locator('.pause .row .alt', { hasText: 'Main menu' }).click(); await lesson(page, 'parking');
+  await expect(page.locator('#mission')).toHaveCount(0); await page.evaluate(() => __ads.car.onHit!(9, -1, 0)); await page.waitForSelector('#results', { timeout: 30000 }); await expect(page.locator('#result')).toHaveCount(0); await page.click('#to-lessons'); await page.click('#school-back'); await page.click('#missions'); await expect(page.locator('#m-open')).toContainText('Parcel from the station'); await page.click('#m-resume');
+  await expect(page.locator('#m-parcel')).toHaveText('Parcel 100%', { timeout: 60000 }); await expect(page.locator('#lesson')).toHaveCount(0); await page.waitForFunction(() => __ads.dest?.name === 'Heydar Aliyev Center', null, { timeout: 20000 }); expect(errs).toEqual([]);
 });
 test('missions: a collision, a late arrival and speeding all end their mission', async ({ page }) => {
   const errs = await boot(page); await job(page, 'clean'); await quiet(page); await page.evaluate(() => { __ads.mission!.r.t = 5; __ads.car.onHit!(4, 1, 0); }); await expect(page.locator('#m-why')).toHaveText('You hit something'); await expect(page.locator('#m-coins')).toContainText('0'); await page.click('#m-more');

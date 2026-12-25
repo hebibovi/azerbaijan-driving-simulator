@@ -29,7 +29,7 @@ function Pad({ g, codes, names, name, children }: { g: Game; codes: Action[]; na
 }
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 export function Touch({ g }: { g: Game }) {
-  const t = useT(), route = useStore((s) => s.hud.hasRoute), auto = useStore((s) => s.autopilot);
+  const t = useT(), route = useStore((s) => s.hud.hasRoute && !s.lesson), auto = useStore((s) => s.autopilot);
   return <div className="touch">
     <div className="touch-top">
       {route && <button aria-label={t('kAuto')} aria-pressed={auto} onClick={() => g.action('autopilot')}>A</button>}

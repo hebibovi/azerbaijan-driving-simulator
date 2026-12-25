@@ -71,7 +71,7 @@ export function Home({ g, place, pick, enter, garage, touch, options, first, job
     </header>
     {view === 'home' ? <>
       <div className="h-tiles">
-        <Tile go={go} id="free-drive" k="play" img={free} title="Free Drive" sub="tFree" to="free" /><Tile go={go} id="road-trip" k="pin" img={trip} title="Road Trip" sub="tTrip" to="trip" /><Tile go={go} id="school" k="cap" img={school} title="Driving School" sub="tSchool" /><Tile go={go} id="missions" k="target" img={mission} title="Missions" sub="tMission" to="missions" /><Tile go={go} id="tourism" k="eyes" img={tour} title="Tourism & Discovery" sub="tTour" to="tour" />
+        <Tile go={go} id="free-drive" k="play" img={free} title="Free Drive" sub="tFree" to="free" /><Tile go={go} id="road-trip" k="pin" img={trip} title="Road Trip" sub="tTrip" to="trip" /><Tile go={() => set({ school: true })} id="open-school" k="cap" img={school} title="Driving School" sub="tSchool" to="home" /><Tile go={go} id="missions" k="target" img={mission} title="Missions" sub="tMission" to="missions" /><Tile go={go} id="tourism" k="eyes" img={tour} title="Tourism & Discovery" sub="tTour" to="tour" />
       </div>
       <div className="h-say"><p>Discover<b>Azerbaijan</b></p><span>{t('slogan')}</span></div>
       <Widgets g={g} place={place} />

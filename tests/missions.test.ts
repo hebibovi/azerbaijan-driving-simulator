@@ -1,3 +1,4 @@
+import { bays } from './fixtures/pupil';
 import { describe, expect, it } from 'vitest';
 import { roadWidth, toWorld } from '../src/core/geo';
 import { cleanMissions, finish, inBay, knock, type Mission, missionOf, MISSIONS, newMissions, newRun, parked, reward, type Run, RULES, type Sample, stars, step } from '../src/game/missions';
@@ -32,6 +33,7 @@ describe('rules', () => {
     const m = M('parcel'), r = newRun('parcel'); go(r, m, away, 1); expect(go(r, m, at(m, 1), 3)).toBe('go'); expect(go(r, m, at(m, 0, { speed: 5 }), 3)).toBe('go'); knock(r, m, 9, 9); expect(r.parcel).toBe(1); expect(go(r, m, at(m, 0), 3)).toBe('stop'); expect(r.stop).toBe(1);
     knock(r, m, 5, 9); expect(r.parcel).toBeCloseTo(0.85); expect(stars(r, m)).toBe(2); expect(go({ ...r }, m, at(m, 1), 3)).toBe('done'); knock(r, m, 20, 9); expect(knock(r, m, 20, 9)).toBe('broken');
   });
+  it('parking: the bay is one that is painted on the ground', () => { const b = M('park').stops[0]; expect(bays(b.x, b.z).some((q) => Math.hypot(q.x - b.x, q.z - b.z) < 0.1 && Math.abs(q.yaw - b.yaw!) < 0.01)).toBe(true); });
   it('parking: only straight, inside the lines and standing; both ways round are fine', () => {
     const m = M('park'), s = m.stops[0], f = [Math.sin(s.yaw!), -Math.cos(s.yaw!)], q = (along: number, across: number, turn = 0) => ({ x: s.x + f[0] * along - f[1] * across, z: s.z + f[1] * along + f[0] * across, yaw: s.yaw! + turn });
     const p = parked(s, q(0.5, -0.3, 0.1)); expect(p.along).toBeCloseTo(0.5); expect(p.across).toBeCloseTo(0.3); expect(p.skew).toBeCloseTo(5.73, 1); expect(inBay(parked(s, q(0, 0, Math.PI)))).toBe(true); expect(inBay(parked(s, q(0, 0, Math.PI / 2)))).toBe(false); expect(inBay(parked(s, q(1.2, 0)))).toBe(false); expect(inBay(parked(s, q(0, 0.9)))).toBe(false);

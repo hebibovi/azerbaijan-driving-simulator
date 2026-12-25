@@ -2,7 +2,7 @@
 
 Updated 2026-12-24.
 
-## City missions (v1.6.0)
+## City missions (v1.7.0)
 
 - Eight missions in Baku, all six types: reach a destination (2), package delivery, parking, collision-free, speed limit, timed arrival (2). Rules, rewards and history are in `src/game/missions.ts` and use no drawing or game objects.
 - Places: every coordinate agrees with at least one outside source (Wikipedia, GeoNames, Structurae, Sygic or an open airport list). Wikipedia puts Koroglu station about 4 km from Structurae and from the game's OpenStreetMap data; the last two agree and were used. Each target lies on a mapped road within 200 m of the place. The airport mission ends at the entrance, about 1.4 km from the middle of the airport, because the gate building narrows the road behind it. The parking bay is a mapped car park at the Olympic Stadium.
@@ -10,14 +10,14 @@ Updated 2026-12-24.
 - Pays 60, 80 or 100 percent by stars, half on a repeat. History keeps the last 40 runs. Results and the run in progress are in IndexedDB (`missions`), so a mission goes on after the page was closed or the picture quality was changed.
 - Checked with a scripted driver on the real roads and physics, without other traffic: all eight can be finished, seven with three stars. The parking bay was entered by the same script with one star. Breaking the limit by 30 km/h ends the speed mission after 19 s. No person has driven all of them yet.
 
-## Main menu (v1.5.0)
+## Main menu (since v1.5.0)
 
 `src/ui/Home.tsx`, styles at the end of `style.css`, pictures in `src/ui/img` (cut from the owner's design, 170 KB in all). The page is sized in em, 1em = 16px at 1672 x 941.
 
 - `src/game/journal.ts` holds what the player has done (IndexedDB `journal`): metres, time, arrivals, places found, last drive. Level, achievements, statistics and the next goal are all worked out from it. Autopilot and the performance test do not count.
 - Road Trip (6 cities) and Tourism (10 sights) start at Baku Boulevard with the route set. The km and minutes come from the game's own road network; `tests/journal.test.ts` checks them.
 - A place counts as found when driven to by hand; the place a drive starts at does not count.
-- Driving School is not built, so its card is disabled and says so.
+- Driving School and Missions open their own pages (see the sections about them).
 - The temperature is a monthly average for Baku moved by hour and sky; it changes nothing in the driving.
 - While the menu is open the world behind it is drawn twice a second, enough to keep the streets ready.
 
@@ -49,7 +49,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 308 of 308 pass. Browser: 51 of 51 pass, with missions, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 336 of 336 pass. Browser: 55 of 55 pass, with missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)
@@ -103,6 +103,32 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Driving school (2026-12-25)
+
+Main menu: Driving School. Nine lessons, each driven by the player on the real streets with the ordinary traffic, lights and signs.
+
+| Lesson | Where | Goals |
+|---|---|---|
+| Traffic signs | old quarter, 1.0 km | 2 STOP, 1 give way, finish |
+| Traffic lights | Rəşid Behbudov St, 1.2 km | wait at one red, 5 lights, finish |
+| Turning | residential streets, 1.0 km | 4 right, 2 left, finish |
+| Parking, reverse parking | two real car parks | 3 painted bays each, the last between two cars |
+| Lane discipline | Atatürk Avenue | keep the lane, change left and right, in a fixed order |
+| Speed limits | 2.0 km | 4 stretches within a changing limit, finish |
+| Intersections | centre, 1.3 km | 2 lights, 1 give way, 1 left, 2 right, finish |
+| Safe driving | centre, 2.4 km | 1500 m without a mistake, 4 lights, finish; 80 points; harsh braking counts |
+
+- Modules in `src/school/`: `lessons.ts` (goals), `courses.ts` (places), `examiner.ts` (rules on the road), `parking.ts` (rules in a bay), `marks.ts` (cost of a mistake), `session.ts` (one attempt), `progress.ts` (saved results), `text.ts`, `view.ts` (bay frame and finish banner, one draw call each). They know nothing about the game; `src/game/lessonRun.ts` connects them. A new lesson is an entry in `lessons.ts`, `courses.ts` and `text.ts`.
+- Score: starts at 100. Minor mistake -5, major -15, critical -40 and the lesson ends (crash, red light, water). 70 points pass; stars at 70, 85 and 95.
+- The lesson ends when all goals are reached, at the finish with goals missing, at a critical mistake, or at 0 points. The results screen shows score, stars, goals, every mistake with its cost, and advice for the three most expensive ones.
+- Saved in IndexedDB (`kv`, key `school`): best score, stars, attempts, time and first pass per lesson. Damaged data is cleaned on loading.
+- In a lesson there is no autopilot, map, fuel, wear, damage or coins, and the saved place of the free drive is not touched. Returning the car to the road (R) costs 15 points. After leaving the course the route is worked out again.
+- The first light of the lights lesson always turns red: the common clock of all lights is moved on while the car is 30 to 80 m away.
+- Found on the way: painted bays in car parks opened away from the lane; they now open towards it.
+- Courses were found by driving random real routes offline (`tools/find_courses.ts`, `tools/find_bays.ts`). `tests/school.test.ts` drives all nine with the real map, physics, lights and traffic, and also drives badly to check that the mistakes are noticed.
+
+Limits: STOP and give-way signs stand where OpenStreetMap has them, or where the game puts them at minor roads. Give way is judged from the paths of nearby cars; since traffic is cautious, that mistake is rare. The rules follow common driving-test practice and are not an official exam.
 
 ## Day and night cycle (2026-12-25)
 
