@@ -38,5 +38,13 @@ export class Showroom {
     c.aspect = W / H; c.setViewOffset(W, H, W / 2 - (s.x + s.w / 2), H / 2 - (s.y + s.h / 2), W, H); c.position.set(Math.sin(a) * Math.cos(el) * this.dist, 0.7 + Math.sin(el) * this.dist, -Math.cos(a) * Math.cos(el) * this.dist); c.lookAt(0, 0.7, 0);
     const e = R.toneMappingExposure; R.toneMappingExposure = e * (0.04 + 0.96 * k); R.render(this.scene, c); R.toneMappingExposure = e;
   }
+  /** The car alone on a clear background. Drawn once on black and once on white: the difference tells how see-through each pixel is. */
+  portrait(R: THREE.WebGLRenderer, to: HTMLCanvasElement) {
+    const src = R.domElement, w = Math.min(to.width, src.width), h = Math.round((w * to.height) / to.width), c = this.cam, bg = this.scene.background, k = R.getPixelRatio(), old = R.getViewport(new THREE.Vector4()); if (!this.model || h > src.height) return;
+    this.mirror?.removeFromParent(); this.floor.visible = this.ring.visible = false; this.table.rotation.y = 0; c.clearViewOffset(); c.aspect = w / h; c.updateProjectionMatrix(); const d = 6.6, a = 0.72; c.position.set(Math.sin(a) * d, 1.75, -Math.cos(a) * d); c.lookAt(0, 0.62, 0); R.setViewport(0, 0, w / k, h / k);
+    const g = to.getContext('2d', { willReadFrequently: true })!, shot = (v: number) => { this.scene.background = new THREE.Color(v); R.render(this.scene, c); g.clearRect(0, 0, to.width, to.height); g.drawImage(src, 0, src.height - h, w, h, 0, 0, to.width, to.height); return g.getImageData(0, 0, to.width, to.height); }, black = shot(0), white = shot(0xffffff), p = black.data, q = white.data;
+    for (let i = 0; i < p.length; i += 4) { const al = 255 - Math.min(255, Math.max(0, q[i + 1] - p[i + 1])); p[i + 3] = al; if (al) for (let e = 0; e < 3; e++) p[i + e] = Math.min(255, (p[i + e] * 255) / al); }
+    g.putImageData(black, 0, 0); this.scene.background = bg; R.setViewport(old);
+  }
   dispose() { this.clear(); for (const m of [this.floor, this.ring]) { m.geometry.dispose(); const q = m.material as THREE.MeshBasicMaterial; q.map?.dispose(); q.dispose(); } }
 }
