@@ -14,6 +14,8 @@ export const PRICE: Record<FuelType, number> = { ai92: 11.5, ai95: 16, electric:
 export const LOW = 0.15;
 /** A tank lasts hundreds of kilometres, a drive in the game a few. Burning this many times faster makes fuel matter. */
 export const PACE = 5;
+/** A road trip is hundreds of kilometres long, so there fuel burns at its natural pace: every car gets from one filling station to the next. */
+export const TRIP_PACE = 1;
 /** Fuel brought to a stranded car: share of the tank and its price. A player with fewer coins gets it for what is left. */
 export const RESCUE = { share: 0.1, price: 100 };
 export const fresh = (v: Vehicle): CarState => ({ fuel: v.fuel.capacity, front: 1, rear: 1, left: 1, right: 1, wheels: 1 });
@@ -34,7 +36,7 @@ export function burnRate(v: Vehicle, speed: number, throttle: number) {
   const T = v.handling, s = Math.abs(speed), kw = (v.mass * T.engine * throttle * Math.max(0, 1 - (s / T.top) ** 1.6) * s) / 1000, peak = peakPower(v);
   return v.fuel.type === 'electric' ? 0.5 + kw * 0.55 : 0.5 + peak * (0.003 + 0.015 * throttle) + kw / 2.7;   // 8.9 kWh in a litre, 30% of it reaches the wheels; an electric car wins part of the work back when it slows
 }
-export const burn = (c: CarState, v: Vehicle, speed: number, throttle: number, dt: number) => { c.fuel = Math.max(0, c.fuel - (burnRate(v, speed, throttle) * PACE * dt) / 3600); };
+export const burn = (c: CarState, v: Vehicle, speed: number, throttle: number, dt: number, pace = PACE) => { c.fuel = Math.max(0, c.fuel - (burnRate(v, speed, throttle) * pace * dt) / 3600); };
 
 /** A knock below 3 m/s (11 km/h) leaves no mark; above that damage grows with the square of the speed. `along` and `side` say which way the car was pushed, so a hit on a corner is shared by two zones. */
 export function hurt(c: Zones, speed: number, along: number, side: number) {

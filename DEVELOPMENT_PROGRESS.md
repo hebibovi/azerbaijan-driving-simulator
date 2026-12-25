@@ -1,6 +1,21 @@
 # Development progress
 
-Updated 2026-12-24.
+Updated 2026-12-25.
+
+## Road Trip (v1.9.0, 2026-12-25)
+
+Main menu: Road Trip. Ten cities (Baku, Sumqayit, Ganja, Gabala, Shamakhi, Guba, Shaki, Lankaran, Gusar, Ismayilli), any of them as start and as destination: 90 trips.
+
+- Route, distance and time come from the packed OpenStreetMap road graph (`NavGraph`), worked out on the player's device. No distance is written down for the planner. `src/trip/cities.ts` only holds a point on a main street of each centre. The menu card needs km and minutes before the graph is loaded; `tests/journal.test.ts` checks those nine against the graph.
+- Rules in `src/trip/trip.ts` (no drawing or game objects), connection to the game in `src/game/tripRun.ts`, screens in `src/ui/Trips.tsx`, route map `RouteMap` in `src/ui/MapView.tsx`.
+- Planner: origin, destination, swap, map of the whole route, distance, time, fuel estimate with the number of stops, all directions, reward. On the road: normal navigation sign and map, plus a panel with progress, distance and time left and whether the fuel is enough.
+- Fuel: `fuelFor` drives the route on paper with the car's own consumption, upgrades, bends, hills and engine braking. On a trip fuel burns at its natural pace (`TRIP_PACE` 1, elsewhere 5): with the old pace some cars could not reach the next filling station, which can be 116 km away.
+- The car is only moved by the player. Autopilot and "Jump here" are off. The player may drive elsewhere, for fuel for example; the route comes back afterwards. Chunks are streamed by the existing system, which was not changed.
+- Arrival: within 40 m of the point in the centre, and only after at least the straight-line distance has been driven, so jumping there does not count.
+- Reward: 100 coins per km of the planned route the first time, half on a repeat, on top of the coins per km driven. City, arrival, achievements and level count as before. "Reach every city" now asks for nine cities instead of six.
+- The trip under way is in IndexedDB (`trips`) and can be carried on after a reload, a free drive or another graphics level. The last 30 finished trips are kept.
+- Tests: all 90 routes go edge by edge along the graph, never against a one-way street, and their length is the sum of the edges. Sumqayit-Baku, Guba-Gusar and Gusar-Guba are driven from start to arrival with the real map and physics by a script, without other traffic: time within 5% and fuel within 12% of the plan.
+- Not done: the long trips (100 to 420 km) have only been checked as routes, not driven from end to end, and nobody has driven any trip by hand. The route follows the time model of the game, not live traffic.
 
 ## City missions (v1.7.0)
 
@@ -15,7 +30,7 @@ Updated 2026-12-24.
 `src/ui/Home.tsx`, styles at the end of `style.css`, pictures in `src/ui/img` (cut from the owner's design, 170 KB in all). The page is sized in em, 1em = 16px at 1672 x 941.
 
 - `src/game/journal.ts` holds what the player has done (IndexedDB `journal`): metres, time, arrivals, places found, last drive. Level, achievements, statistics and the next goal are all worked out from it. Autopilot and the performance test do not count.
-- Road Trip (6 cities) and Tourism (10 sights) start at Baku Boulevard with the route set. The km and minutes come from the game's own road network; `tests/journal.test.ts` checks them.
+- Road Trip has its own planner (see above). Tourism (10 sights) starts at Baku Boulevard with the route set. The km and minutes come from the game's own road network; `tests/journal.test.ts` checks them.
 - A place counts as found when driven to by hand; the place a drive starts at does not count.
 - Driving School and Missions open their own pages (see the sections about them).
 - Highway Challenge opens the challenges (see below).
@@ -50,7 +65,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 370 of 370 pass. Browser: 60 of 60 pass, with highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 382 of 382 pass. Browser: 65 of 65 pass, with road trips, highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)

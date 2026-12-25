@@ -15,5 +15,5 @@ export const PLACES: { id: string; az: string; en: string; lon: number; lat: num
   { id: 'airport', az: 'Hava limanı', en: 'Baku Airport', lon: 50.0532, lat: 40.4537, min: 2 },
   { id: 'sumqayit', az: 'Sumqayıt', en: 'Sumqayit', lon: 49.6686, lat: 40.5897, min: 4 },
   { id: 'ganja', az: 'Gəncə', en: 'Ganja', lon: 46.3606, lat: 40.6828, min: 4 },
-  { id: 'sheki', az: 'Şəki', en: 'Sheki', lon: 47.1706, lat: 41.1975, min: 5 },
+  { id: 'sheki', az: 'Şəki', en: 'Shaki', lon: 47.1706, lat: 41.1975, min: 5 },
 ];

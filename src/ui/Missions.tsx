@@ -28,7 +28,7 @@ export function MissionList({ start, resume }: { start: (m: Mission) => void; re
     </div> : all.log.length ? <ul className="m-log" id="m-history">{all.log.map((r) => <li key={r.when} data-ok={r.ok}><span><b>{missionOf(r.id)![lang]}</b><small>{when(r.when, lang)}</small></span><span>{r.ok ? <Stars n={r.stars} /> : t(`f_${r.why || 'gaveUp'}`)}</span><span>{clock(r.t)}</span><span>{dist(r.m)}</span><span>{r.coins > 0 ? <Coins n={r.coins} /> : null}</span></li>)}</ul> : <p>{t('mNoLog')}</p>}
   </>;
 }
-const when = (ms: number, lang: string) => { const d = new Date(ms), p = (n: number) => String(n).padStart(2, '0'); return `${lang === 'az' ? `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+export const when = (ms: number, lang: string) => { const d = new Date(ms), p = (n: number) => String(n).padStart(2, '0'); return `${lang === 'az' ? `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
 /** What to do now, on the road. */
 export function MissionHud() {

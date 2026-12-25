@@ -3,7 +3,7 @@ import type { Ground, Hit } from '../world/ground';
 
 export interface Controls { throttle: number; brake: number; steer: number; hand: boolean; /** the brake was pressed anew since the last frame, even if the release fell between two frames */ again?: boolean; /** the driver leaves the gears to the car, whatever the player chose (autopilot) */ auto?: boolean }
 export interface CarState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; yawRate: number; steer: number; /** slope of the road under the wheels: nose up, right side up */ pitch: number; roll: number; /** the body alone, on its springs: nose up, right side up */ dive: number; lean: number; bounce: number; grounded: boolean; onRoad: boolean; wheel: number; slip: number; impact: number; /** 0 gripping .. 1 fully sliding */ drift: number }
-export const DT = 1 / 60, G = 9.81;
+export const DT = 1 / 60, G = 9.81, /** m/s² that the engine takes when the driver lifts off */ COAST = 0.55;
 export const SPEC = { wheelbase: 2.7, track: 1.56, halfLen: 2.25, halfWid: 0.92, engine: 7.2, top: 55, reverseTop: 9, brake: 12, roll: 0.16, drag: 0.0011, grip: 9.6, maxSteer: 0.6, offroad: 0 };
 /** What differs from car to car; SPEC is the reference car. engine is m/s² from standstill, top is m/s before drag, offroad 0..1 is how little the car loses off the road. */
 export interface Tune { engine: number; top: number; brake: number; grip: number; maxSteer: number; offroad: number; /** how quickly the steering answers, 1 = stock */ response?: number; /** the car drifts to one side by itself: share of full lock, right is positive */ pull?: number; /** 0 stock .. 1 best suspension: less body movement, more hold over crests, slides end sooner */ stability?: number }
@@ -65,7 +65,7 @@ export class Car {
     if (s.grounded) {
       let a = 0; const thr = this.thr, br = this.brk;
       if (thr > 0 && !free0) a += this.gear < 0 && manual ? (vf > 0.4 ? -T.brake : -4.2 * Math.max(0, 1 - av / S.reverseTop)) * thr : vf < -0.4 ? T.brake * thr : (this.cut > 0 ? 0 : pull(rev, this.gear)) * T.engine * thr * Math.max(0, 1 - (av / T.top) ** 1.6) * (s.onRoad ? 1 : 0.7 + 0.25 * T.offroad) * pullK;   // low gears spin the wheels on a slippery road
-      let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : (0.5 + av * 0.05) * (1 - 0.6 * T.offroad)) + (thr === 0 && br === 0 && !free0 ? 0.55 + (manual ? 1.1 * Math.min(1.2, rev) : 0) : 0);
+      let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : (0.5 + av * 0.05) * (1 - 0.6 * T.offroad)) + (thr === 0 && br === 0 && !free0 ? COAST + (manual ? 1.1 * Math.min(1.2, rev) : 0) : 0);
       if (br > 0) { if (vf > 0.4) resist += T.brake * br * (s.onRoad ? 1 : 0.7 + 0.2 * T.offroad) * mu; else if (!backing) resist += T.brake * br; else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
       if (c.hand) resist += av < 4 ? 9 : (thr > 0.3 ? 1.6 : 4.5) * mu;
       a -= (G * sp) / Math.hypot(1, sp);

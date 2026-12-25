@@ -11,6 +11,9 @@ import { celsius } from '../world/weather';
 import { hhmm } from '../world/daytime';
 import { dist, dur, Keys, SKY, useT } from './App';
 import type { Mission } from '../game/missions';
+import type { Trip } from '../trip/trip';
+import type { CityId } from '../trip/cities';
+import { type Pair, TripPlanner } from './Trips';
 import { MissionList } from './Missions';
 import { Coins, num } from './Upgrades';
 import free from './img/free.webp';
@@ -53,12 +56,13 @@ function useSpot(g: Game | null) {
 }
 function Tile({ id, k, img, title, sub, to, go }: { go: (v: View) => void; id: string; k: keyof typeof D; img: string; title: string; sub: Key; to?: View }) { const t = useT(); return <button className="h-tile" id={id} disabled={!to} onClick={() => to && go(to)}><i style={{ backgroundImage: `url(${img})` }} /><I k={k} /><span><b>{title}</b><small>{t(sub)}</small></span>{!to && <em>{t('soon')}</em>}</button>; }
 function Goals({ list, done, enter }: { list: Goal[]; done: Key; enter: (save?: boolean, to?: Goal) => void }) { const t = useT(), lang = useStore((s) => s.lang), log = useStore((s) => s.log); return <ul className="h-goals">{list.map((q) => <li key={q.id}><button data-goal={q.id} onClick={() => enter(false, q)}><span><b>{q[lang]}</b><small>{num(q.km, lang, q.km % 1 ? 1 : 0)} km, {dur(q.min * 60, t)}</small></span>{log.seen.includes(q.id) ? <em>✓ {t(done)}</em> : <I k="play" />}</button></li>)}</ul>; }
-export function Home({ g, place, pick, enter, garage, touch, options, first, job }: { first: View; job: (m: Mission) => void; g: Game | null; place: string; pick: (id: string) => void; enter: (save?: boolean, to?: Goal) => void; garage: () => void; touch: boolean; options: ReactNode }) {
+export function Home({ g, place, pick, enter, garage, touch, options, first, job, journey }: { journey: (t: Trip) => void; first: View; job: (m: Mission) => void; g: Game | null; place: string; pick: (id: string) => void; enter: (save?: boolean, to?: Goal) => void; garage: () => void; touch: boolean; options: ReactNode }) {
   const t = useT(), lang = useStore((s) => s.lang), log = useStore((s) => s.log), coins = useStore((s) => s.career.coins), car = useStore((s) => s.car), hasSave = useStore((s) => s.hasSave), caps = useStore((s) => s.caps), online = useStore((s) => s.online), set = useStore((s) => s.set), open = useStore((s) => s.settings), [view, setView] = useState<View>(first), r = rank(log), spot = useSpot(g), body = useRef<HTMLDivElement>(null), from = useRef('');
   const go = (v: View) => { if (v !== 'home' && view === 'home') from.current = document.activeElement?.id ?? ''; setView(v); };
   useEffect(() => { if (view !== 'home') body.current?.focus(); else if (from.current) document.getElementById(from.current)?.focus(); }, [view]);
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && !open) setView('home'); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [open]);
   const next = TRIPS.find((q) => !log.seen.includes(q.id)), found = GOALS.find((q) => q.id === log.seen[log.seen.length - 1]), show = found ?? GOALS.find((q) => q.id === 'sheki')!, name = log.name.trim() || t('driver');
+  const [pair, setPair] = useState<Pair>(() => { const n = useStore.getState().trips.log[0], to = (next?.id ?? 'ganja') as CityId; return n && n.to !== to ? { from: n.to, to } : { from: 'baku', to }; });   // the next trip starts where the last one ended
   const rename = (s: string) => { const j = { ...useStore.getState().log, name: cleanName(s) }; set({ log: j }); void kvSet('journal', j); };
   const titles: Record<View, string> = { home: '', missions: 'Missions', free: 'Free Drive', trip: 'Road Trip', tour: 'Tourism & Discovery', career: 'Career', awards: 'Achievements', stats: 'Statistics', settings: t('settings'), help: t('keys') };
   const nav: [View | 'garage', keyof typeof D, string][] = [['home', 'home', 'Home'], ['garage', 'garage', 'Garage'], ['career', 'career', 'Career'], ['awards', 'awards', 'Achievements'], ['stats', 'stats', 'Statistics']];
@@ -78,15 +82,15 @@ export function Home({ g, place, pick, enter, garage, touch, options, first, job
       <div className="h-row">
         <section className="h-card"><h2>{t('lastDrive')}</h2><img src={map} alt="" />{hasSave && log.last ? <><div><b id="last-spot">{spot || t('lastDrive')}</b><small><I k="dist" />{dist(log.last.m)}<I k="clock" />{dur(log.last.s, t)}</small></div><button id="continue" aria-label={t('cont')} title={t('cont')} onClick={() => enter(true)}><I k="play" /></button></> : <><div><b>{t(hasSave ? 'cont' : 'noDrive')}</b><small>{!hasSave && t('noDriveB')}</small></div><button id={hasSave ? 'continue' : undefined} aria-label={t(hasSave ? 'cont' : 'startDrive')} onClick={() => (hasSave ? enter(true) : go('free'))}><I k="play" /></button></>}</section>
         <section className="h-card car"><h2>{t('myCar')}</h2><Portrait g={g} id={car} /><div><b id="car-now">{vehicleOf(car).name}</b><button className="line" id="change-car" onClick={garage}>{t('change')}</button></div></section>
-        <section className="h-card"><h2>{t('nextGoal')}</h2><img src={road} alt="" />{next ? <><div><b>{next[lang]} Road Trip</b><small>{t('baku')} → {next[lang]} ({next.km} km)</small></div><button id="next-goal" aria-label={`${t('startDrive')}: ${next[lang]}`} onClick={() => enter(false, next)}><I k="next" /></button></> : <div><b>{t('allDone')}</b></div>}</section>
+        <section className="h-card"><h2>{t('nextGoal')}</h2><img src={road} alt="" />{next ? <><div><b>{next[lang]} Road Trip</b><small>{t('baku')} → {next[lang]} ({next.km} km)</small></div><button id="next-goal" aria-label={`${t('startDrive')}: ${next[lang]}`} onClick={() => { setPair({ from: 'baku', to: next.id as CityId }); go('trip'); }}><I k="next" /></button></> : <div><b>{t('allDone')}</b></div>}</section>
         <button className="h-card new" id="new-place" onClick={() => go(TRIPS.includes(show) ? 'trip' : 'tour')}><i style={{ backgroundImage: `url(${sheki})` }} /><span>{t(found ? 'newPlace' : 'findPlace')}</span><b>{show[lang]}</b></button>
       </div>
     </> : <section className="h-panel" ref={body} tabIndex={-1} aria-label={titles[view]}>
       <header><button className="line" id="go-home" onClick={() => go('home')}>‹ {t('home')}</button><h2>{titles[view]}</h2></header>
       {view === 'free' && <><h3>{t('from')}</h3><div className="places">{PLACES.map((p) => <button key={p.id} aria-pressed={place === p.id} onClick={() => pick(p.id)}>{p[lang]}</button>)}</div><div className="row"><button className="big" id="start-drive" onClick={() => enter()}><I k="play" />{t('startDrive')}</button>{hasSave && <button className="line" id="resume-last" onClick={() => enter(true)}>{t('cont')}: {t('lastDrive').toLowerCase()}</button>}</div></>}
-      {view === 'trip' && <><p>{t('tripIntro')} {t('realTime')}</p><Goals enter={enter} list={TRIPS} done="visited" /></>}
+      {view === 'trip' && <TripPlanner g={g} pair={pair} set={setPair} start={journey} />}
       {view === 'missions' && <MissionList start={job} resume={() => enter(true)} />}
-      {view === 'tour' && <><p>{t('tourIntro')} {t('tripIntro')}</p><Goals enter={enter} list={SIGHTS} done="discovered" /></>}
+      {view === 'tour' && <><p>{t('tourIntro')} {t('tripIntro')} {t('realTime')}</p><Goals enter={enter} list={SIGHTS} done="discovered" /></>}
       {view === 'career' && <><label className="h-name">{t('yourName')}<input id="player-name" value={log.name} maxLength={16} placeholder={t('driver')} autoComplete="off" onChange={(e) => rename(e.target.value)} /></label>
         <div className="h-level"><b>{t('lvl')} {r.level}</b><span>{t('xpLeft').replace('#', String(r.left))}</span><i><i style={{ transform: `scaleX(${r.share})` }} /></i><small>{t('xpAll')}: {r.p}. {t('xpHow')}</small></div>
         <div className="h-level"><b><Coins n={coins} /></b><small>{t('earn').replace('#', String(PER_KM))}</small></div></>}

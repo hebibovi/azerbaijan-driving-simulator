@@ -31,7 +31,7 @@ export const RULES = { r: 14, knock: 1, over: 5, grace: 4, warnings: 3, hold: 1,
 /** Parking bay in world metres. */
 export const BAY = { w: 2.5, l: 5 };
 /** How far the car is from the middle of the bay, along and across, and how many degrees askew; forwards and backwards are both fine. */
-export function parked(s: Stop, q: Pick<Sample, 'x' | 'z' | 'yaw'>) {
+export function parked(s: Pick<Stop, 'x' | 'z' | 'yaw'>, q: Pick<Sample, 'x' | 'z' | 'yaw'>) {
   const y = s.yaw ?? 0, dx = q.x - s.x, dz = q.z - s.z, e = Math.atan2(Math.sin(2 * (q.yaw - y)), Math.cos(2 * (q.yaw - y))) / 2;
   return { along: Math.abs(dx * Math.sin(y) - dz * Math.cos(y)), across: Math.abs(dx * Math.cos(y) + dz * Math.sin(y)), skew: (Math.abs(e) * 180) / Math.PI };
 }

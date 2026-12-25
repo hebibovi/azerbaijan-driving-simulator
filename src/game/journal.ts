@@ -1,14 +1,10 @@
 // What the player has done so far. Everything the menu shows about progress is worked out from this; only driving by hand counts.
+import { type CityId, cityOf } from '../trip/cities';
+
 export interface Goal { id: string; az: string; en: string; lon: number; lat: number; /** metres around it that count as being there */ r: number; /** by road from Baku Boulevard, measured on the game's own road network */ km: number; min: number }
 /** City to city, all from Baku. */
-export const TRIPS: Goal[] = [
-  { id: 'qabala', az: 'Qəbələ', en: 'Gabala', lon: 47.8402, lat: 40.9753, r: 1500, km: 213, min: 179 },
-  { id: 'shamakhi', az: 'Şamaxı', en: 'Shamakhi', lon: 48.6383, lat: 40.6341, r: 1500, km: 124, min: 101 },
-  { id: 'quba', az: 'Quba', en: 'Guba', lon: 48.5142, lat: 41.3615, r: 1500, km: 175, min: 140 },
-  { id: 'lankaran', az: 'Lənkəran', en: 'Lankaran', lon: 48.8539, lat: 38.7537, r: 1500, km: 241, min: 150 },
-  { id: 'sheki', az: 'Şəki', en: 'Sheki', lon: 47.1803, lat: 41.2032, r: 1500, km: 295, min: 241 },
-  { id: 'ganja', az: 'Gəncə', en: 'Ganja', lon: 46.3597, lat: 40.6798, r: 2000, km: 355, min: 276 },
-];
+const way = (id: CityId, km: number, min: number): Goal => ({ ...cityOf(id)!, km, min });
+export const TRIPS: Goal[] = [way('sumqayit', 35, 34), way('shamakhi', 124, 101), way('ismayilli', 173, 143), way('quba', 175, 140), way('qusar', 188, 156), way('qabala', 213, 178), way('lankaran', 241, 151), way('sheki', 295, 242), way('ganja', 355, 276)];
 export const SIGHTS: Goal[] = [
   { id: 'maiden', az: 'Qız qalası', en: 'Maiden Tower', lon: 49.8372, lat: 40.3661, r: 250, km: 0.8, min: 1 },
   { id: 'flame', az: 'Alov qüllələri', en: 'Flame Towers', lon: 49.8285, lat: 40.3578, r: 350, km: 2.5, min: 4 },
@@ -19,7 +15,7 @@ export const SIGHTS: Goal[] = [
   { id: 'ateshgah', az: 'Atəşgah', en: 'Ateshgah', lon: 50.0085, lat: 40.4154, r: 350, km: 20.1, min: 20 },
   { id: 'mardakan', az: 'Mərdəkan qalası', en: 'Mardakan Castle', lon: 50.1405, lat: 40.4925, r: 350, km: 32.3, min: 26 },
   { id: 'gobustan', az: 'Qobustan qoruğu', en: 'Gobustan Reserve', lon: 49.3753, lat: 40.1114, r: 500, km: 61.5, min: 49 },
-  { id: 'khan', az: 'Şəki Xan sarayı', en: 'Palace of Sheki Khans', lon: 47.1975, lat: 41.2045, r: 350, km: 297, min: 245 },
+  { id: 'khan', az: 'Şəki Xan sarayı', en: 'Palace of Shaki Khans', lon: 47.1975, lat: 41.2045, r: 350, km: 297, min: 245 },
 ];
 export const GOALS = [...TRIPS, ...SIGHTS];
 

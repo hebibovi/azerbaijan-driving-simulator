@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { BAY, RULES, type Stop } from '../game/missions';
+import { BAY, RULES, type Stop as MissionStop } from '../game/missions';
 import type { Ground } from './ground';
 
+type Stop = Pick<MissionStop, 'x' | 'z' | 'yaw'>;
 const LIME = 0xa6f23a, AMBER = 0xffc53a;
 /** The spot a mission sends the driver to: a ring or a parking bay on the ground, and a column of light that shows it from afar. */
 export class TargetView {
