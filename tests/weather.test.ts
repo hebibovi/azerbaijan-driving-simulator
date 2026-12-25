@@ -16,7 +16,8 @@ describe('weather changes', () => {
     run(w, 90, 'sunny', BAKU, () => { if (w.fall > 0.2) expect(w.cloud).toBeGreaterThan(0.85); }); expect([w.cloud, w.fall, w.fog, w.now]).toEqual([0, 0, 0, 'sunny']);
   });
   it('no pair of kinds ever jumps', () => {
-    for (const a of KINDS) for (const b of KINDS) for (const y of [BAKU, SHEKI]) { const w = at(a, y), v = () => [w.cloud, w.fall, w.fog, w.wet, w.cover, w.grip(20), w.haze * 60]; let p = v(); run(w, 60, b, y, () => { const n = v(); n.forEach((q, i) => expect(Math.abs(q - p[i]), `${a}-${b} ${i}`).toBeLessThan(0.02)); p = n; }); }
+    const bad = new Set<string>();   // one check at the end: half a million expects took over 5 s on a slow machine
+    for (const a of KINDS) for (const b of KINDS) for (const y of [BAKU, SHEKI]) { const w = at(a, y), v = () => [w.cloud, w.fall, w.fog, w.wet, w.cover, w.grip(20), w.haze * 60]; let p = v(); run(w, 60, b, y, () => { const n = v(); for (let i = 0; i < n.length; i++) if (!(Math.abs(n[i] - p[i]) < 0.02)) bad.add(`${a}-${b} ${i} ${Math.abs(n[i] - p[i])}`); p = n; }); } expect([...bad]).toEqual([]);
   });
   it('rain turns into snow and back without stopping', () => { const w = at('rain', SHEKI); run(w, 12, 'snow', SHEKI); expect([w.now, w.share]).toEqual(['snow', 1]); run(w, 12, 'rain', SHEKI); expect([w.now, w.share]).toEqual(['rain', 0]); });
   it('the road gets wet while it rains and dries slowly afterwards', () => { const w = at('sunny'); run(w, 20, 'rain'); expect(w.wet).toBeGreaterThan(0.2); expect(w.wet).toBeLessThan(1); run(w, 40, 'rain'); expect(w.wet).toBe(1); run(w, 30, 'sunny'); expect(w.fall).toBe(0); expect(w.wet).toBeGreaterThan(0.5); run(w, 100, 'sunny'); expect(w.wet).toBe(0); });
