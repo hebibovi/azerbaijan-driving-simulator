@@ -114,4 +114,6 @@ dl{margin:0}dd{margin:0}.keys{display:grid;gap:4px}.keys div{display:flex;gap:12
 @media(max-width:760px),(max-height:560px){.lesson{width:210px;font-size:14px;padding:7px 11px 6px}.lesson li[data-now=false]{display:none}.lesson header strong{font-size:22px}.lesson small{display:none}.remark{font-size:14px;padding:7px 14px 5px}.remark b{font-size:16px}}
 .app:has(.results) .hud{display:none}
 .remark{top:max(27%,150px)}.app[data-touch=true] .lesson{left:calc(12px + env(safe-area-inset-left));top:calc(162px + env(safe-area-inset-top));width:206px}.app[data-touch=true] .remark{top:42%}
-@media(max-width:700px) and (orientation:portrait){.app[data-touch=true] .lesson{width:auto;right:calc(12px + env(safe-area-inset-right))}.app[data-touch=true] .remark{top:calc(384px + env(safe-area-inset-top))}}
+@media(max-width:700px) and (orientation:portrait){.app[data-touch=true] .lesson{top:calc(178px + env(safe-area-inset-top));width:auto;right:calc(12px + env(safe-area-inset-right))}.app[data-touch=true] .remark{top:calc(384px + env(safe-area-inset-top))}}
+
+.sky{width:20px;height:20px;flex:none;fill:none;stroke:#eef1f4;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin:-3px -4px 0 0}.hint{margin:0;font-size:14px;font-weight:600}.seg.six button{flex:1 1 30%}

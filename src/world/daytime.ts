@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SUN } from './mesher';
+import { SNOW_LINE } from './weather';
 
 // ---------------------------------------------------------------- the clock (pure)
 export const PHASES = ['sunrise', 'morning', 'afternoon', 'sunset', 'night'] as const;
@@ -48,13 +49,14 @@ const KEYS: Key[] = [
   { h: 19.8, fog: 0x484062, top: [0.018, 0.03, 0.088], sun: 0x9a7fa0, power: 0.4, sky: 0x585c88, ground: 0x302b36, fill: 1.68, night: 0.9, warm: 0.5, exposure: 1.13 },
   { h: 20.8, ...NIGHT }, { h: 24, ...NIGHT },
 ];
-const c0 = new THREE.Color(), c1 = new THREE.Color(), mix = (out: THREE.Color, a: number, b: number, t: number) => out.copy(c0.setHex(a)).lerp(c1.setHex(b), t), step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const c1v = new THREE.Vector3(), c0 = new THREE.Color(), c1 = new THREE.Color(), mix = (out: THREE.Color, a: number, b: number, t: number) => out.copy(c0.setHex(a)).lerp(c1.setHex(b), t), step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Colour of haze and horizon; shared by reference with the scene fog and every shader. */
 export const FOG = new THREE.Color(DAY.fog);
 /** Uniform objects shared by all world shaders, so a change of time costs nothing per material. */
 export const ENV = {
   uTop: { value: new THREE.Vector3(...DAY.top) }, /** where the light comes from: the sun, or the moon after dusk */ uSunD: { value: new THREE.Vector3(...SUN).normalize() }, uSunC: { value: new THREE.Color(DAY.sun) }, uNight: { value: 0 }, uWarm: { value: 0 }, uTime: { value: 0 },
+  /** weather: water and snow on the ground, clouds, and how far the haze climbs up the sky */ uWet: { value: 0 }, uCover: { value: 0 }, uCloud: { value: 0 }, uHaze: { value: 0 },
   /** the sun and the moon in the sky */ uSunR: { value: new THREE.Vector3(...SUN).normalize() }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, /** share of uSunC that reaches the ground, 0 while neither is up */ uGlint: { value: 1 },
   /** street lamps, signs and windows: 0 off, 1 full. They come on at dusk, well before it is dark */ uLamp: { value: 0 },
   /** strength of the two baked sets of building shadows: afternoon (falling east), morning (falling west) */ uShade: { value: new THREE.Vector2(1, 0) },
@@ -64,7 +66,9 @@ export const light = { sun: new THREE.Color(DAY.sun), power: DAY.power, sky: new
 /** Dark enough for headlights and street lamps. */
 export const lampsOn = () => ENV.uNight.value > 0.12;
 
-export function setHour(hour: number) {
+const LUM = (c: THREE.Color) => c.r * 0.3 + c.g * 0.5 + c.b * 0.2;
+/** Light and colours for an hour under `cloud` and `fog`, 0..1 each. */
+export function setHour(hour: number, cloud = 0, fog = 0) {
   const h = wrap(hour); let i = 1; while (KEYS[i].h < h) i++; const a = KEYS[i - 1], b = KEYS[i], k = (h - a.h) / (b.h - a.h), t = k * k * (3 - 2 * k), m = (x: number, y: number) => x + (y - x) * t;
   mix(FOG, a.fog, b.fog, t); ENV.uTop.value.set(m(a.top[0], b.top[0]), m(a.top[1], b.top[1]), m(a.top[2], b.top[2])); mix(ENV.uSunC.value, a.sun, b.sun, t); const night = (ENV.uNight.value = m(a.night, b.night)); ENV.uWarm.value = m(a.warm, b.warm); ENV.uLamp.value = step(0.1, 0.42, night);
   // one lamp plays both: it changes from sun to moon at the moment in twilight when neither gives light
@@ -72,8 +76,14 @@ export function setHour(hour: number) {
   light.sun.copy(ENV.uSunC.value); light.power = m(a.power, b.power) * lit; mix(light.sky, a.sky, b.sky, t); mix(light.ground, a.ground, b.ground, t); light.fill = m(a.fill, b.fill); light.exposure = m(a.exposure, b.exposure);
   light.dir.set(D[0], Math.max(0.2, D[1]), D[2]).normalize(); ENV.uSunD.value.copy(light.dir);   // never quite level: shadows stay of a sane length
   const pm = 0.5 + (step(-0.4, 0.4, -D[0]) - 0.5) * lit, s = up ? 0.4 + 0.6 * step(0.3, 3, light.power) : 0.4 + 0.2 * moon; ENV.uShade.value.set(Math.max(0.3, pm * s), (1 - pm) * s);   // the first also holds the soft shade under trees
+  ENV.uCloud.value = cloud; if (!cloud && !fog) return;
+  // clouds take the colour out of the light and leave it soft, with hardly a shadow
+  const g = Math.max(cloud * 0.8, fog * 0.9), dl = 1 - night, l = LUM(FOG) * (1 - 0.2 * cloud * dl), T = ENV.uTop.value; c0.setRGB(l * 0.97, l, l * 1.04); FOG.lerp(c0, g); T.lerp(c1v.set(FOG.r, FOG.g, FOG.b).multiplyScalar(0.72), g); ENV.uWarm.value *= 1 - g;
+  const n = LUM(light.sun); light.sun.lerp(c0.setRGB(n, n, n), g); light.power *= (1 - 0.82 * cloud) * (1 - 0.6 * fog); ENV.uSunC.value.multiplyScalar(1 - Math.min(1, cloud * 1.15)); const q = LUM(light.sky); light.sky.lerp(c0.setRGB(q, q, q * 1.03), g); light.fill *= 1 + 0.22 * cloud * dl; ENV.uShade.value.multiplyScalar(1 - 0.6 * Math.max(cloud, fog));
 }
 
+/** Snow lying at height `y`: the same line as snowShare() in weather.ts. */
+export const SNOW_GLSL = `uniform float uWet,uCover;const vec3 SNOW=vec3(.74,.78,.84);float snowAt(float y){return uCover*smoothstep(${SNOW_LINE[0]}.,${SNOW_LINE[1]}.,y);}\n`;
 /** Lamp light added on top of the normal lighting. `w` is the position in scene space, `n` how much the surface faces a car. */
 export const NIGHT_GLSL = `uniform float uNight,uLamp;uniform vec4 uHL;uniform vec2 uHD;
 vec3 beam(vec3 w){vec2 d=w.xz-uHL.xy;float f=dot(d,uHD),s=dot(d,vec2(-uHD.y,uHD.x)),k=1.2+f*.2,hi=step(1.5,uHL.w);

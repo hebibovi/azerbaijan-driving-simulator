@@ -18,7 +18,7 @@ const O: Spot = { x: 0, z: 0, tx: 0, tz: 0 }, Q: Spot = { x: 0, z: 0, tx: 0, tz:
 
 export class Traffic {
   /** The pool: slots, their paths and buffers are made once and reused. */
-  agents: Agent[] = []; fleet: Fleet | null = null; group = new THREE.Group(); graph = new LaneGraph(); max = 4; /** seconds, the clock of every traffic light */ time = 0; /** work done in the last update, for tests */ stats = { near: 0, far: 0, thoughts: 0 };
+  agents: Agent[] = []; fleet: Fleet | null = null; group = new THREE.Group(); graph = new LaneGraph(); max = 4; /** share of the dry grip: drivers slow down and leave more room */ mu = 1; /** seconds, the clock of every traffic light */ time = 0; /** work done in the last update, for tests */ stats = { near: 0, far: 0, thoughts: 0 };
   private parked: { x: number; y: number; z: number; yaw: number; kind: number; color: THREE.Color; ob: Car['obstacles'][number][] }[] = [];
   private spawnT = 0; private fill = 0; private tick = 0; private poses: Pose[] = []; private bodies: Body[] = []; private me: Body = { x: 0, z: 0, y: 0, vx: 0, vz: 0, hx: 0, hz: 0, agent: null };
   constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'get'>, view: { cast: boolean; glow: THREE.ShaderMaterial } | null, private rnd: () => number = Math.random) {
@@ -74,17 +74,17 @@ export class Traffic {
   private decide(a: Agent) {
     const P = a.path; P.extend(a.s); const v = a.v; let free = 40; const i0 = P.from(a.s), reach = Math.max(20, (v * v) / (2 * BRAKE) + v * 2 + 12);
     for (let i = Math.max(0, i0 - 1); i < P.n && P.s[i] - a.s < reach; i++) { const d = Math.max(0, P.s[i] - a.s - 1), m = P.v[i]; free = Math.min(free, Math.sqrt(m * m * a.zeal * a.zeal + 2 * 1.9 * d)); }
-    let acc = v > free ? Math.max(-4, (free - v) * 1.6) : ACC * (1 - (v / Math.max(0.5, free)) ** 4);
+    free *= 0.55 + 0.45 * this.mu; let acc = v > free ? Math.max(-4, (free - v) * 1.6) : ACC * (1 - (v / Math.max(0.5, free)) ** 4);
     const keep = (gap: number, ov: number, stand: number, time: number) => { const want = stand + Math.max(0, v * time + (v * (v - ov)) / (2 * Math.sqrt(ACC * BRAKE))); acc = Math.min(acc, gap < 0.1 ? -8 : ACC * (1 - (v / Math.max(0.5, free)) ** 4 - (want / gap) ** 2)); if (gap < stand && ov < 0.3) acc = Math.min(acc, -2); };
     // the nearest thing on the line this car is going to drive
     if (a.past && (!a.past.on || Math.hypot(a.past.x - a.x, a.past.z - a.z) > 9)) a.past = null; a.by = null; let gap = Infinity, ov = 0; const look = 10 + v * 3.2; for (const b of this.bodies) {
       if (b.agent === a || (a.past && b.agent === a.past) || Math.abs(b.y - a.y) > 3.5 || Math.hypot(b.x - a.x, b.z - a.z) > look + 6) continue; let g = this.ahead(a, b, look, b.agent || a.far ? 0 : 0.7); if (g === Infinity && b.agent) g = this.merging(a, b, b.agent); if (g < gap) { gap = g; P.at(a.s + g + NOSE, O); ov = Math.max(0, b.vx * O.tx + b.vz * O.tz); a.by = b.agent; }
     }
-    if (gap < Infinity) keep(gap, ov, STAND, HEADWAY);
+    if (gap < Infinity) keep(gap, ov, STAND, HEADWAY / Math.max(0.55, this.mu));
     if (a.by && a.by.by === a && a.wait > 2 && a.by.wait > 2 && !a.by.past) a.past = a.by;
     // lights and junctions
     a.held = false; const nose = a.s + NOSE; for (const m of P.marks) { const d = m.s - nose; if (d < -0.6) continue; if (d > (v * v) / (2 * 1.8) + 14) break; if (this.stopAt(a, m, d)) { keep(Math.max(0.05, d + 0.4), 0, 0.4, 0.5); break; } }
-    a.acc = Math.max(-8, Math.min(ACC, acc));
+    a.acc = Math.max(-8 * Math.max(0.5, this.mu), Math.min(ACC, acc));
     // a standing car in the lane: go round it where there is a second lane
     a.blocked = v < 1 && gap < 9 && ov < 0.5 && !a.held ? a.blocked + (a.far ? 0.12 : 0.03) : 0; if (a.blocked > 2 && !a.far) { a.blocked = 0; this.pass(a); }
   }

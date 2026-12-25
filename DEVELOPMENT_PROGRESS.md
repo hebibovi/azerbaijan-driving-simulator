@@ -30,8 +30,19 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 260 of 260 pass. Browser: 42 of 42 pass, with the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 302 of 302 pass. Browser: 47 of 47 pass, with the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
+
+## Weather (2026-12-25)
+
+- **Kinds** (`src/world/weather.ts`, pure): sunny, cloudy, rain, fog, snow, or automatic (a new kind every 2.5 to 6 minutes). Chosen in the menu, the pause menu or with U, and remembered. Automatic is the default and starts sunny.
+- **Changes**: clouds gather first (10 s), then rain or snow (9 s). The road is wet after 22 s of rain and dry about 1 to 2 minutes later. A new drive starts in finished weather.
+- **Snow by height**: none below 400 m, only snow above 560 m. In Baku snow is rain; Sheki (581 m) turns white. The height comes from the terrain, not from the calendar.
+- **Grip** (`Car.mu`): 1 dry, 0.74 wet, down to 0.60 when fast in heavy rain, 0.42 on snow. It scales cornering, braking and low-gear pull. Stopping from 90 km/h in the reference car: 26, 34 and 57 m. Other drivers and the autopilot slow down and leave more room.
+- **Picture**: wet roads darken and reflect the sky and the street lamps in the road shader; the scene is not rendered twice, so cars and buildings are not mirrored. Fog leaves about 200 m of sight, and nothing beyond the haze is drawn. Wipers and headlights switch on by themselves; from the driver's seat the wipers clear drops from the glass.
+- **Profiles**: Low draws at most 140 drops or flakes and a plain reflection. Medium 1,000 and High 2,400, with puddles and ripples. Drops are moved by the graphics card, one draw call.
+- **Measured** (software renderer, 960x540, draw time against sunny): Low +2 to 7% within noise, Medium +12% in rain and snow. Processor work about 0.002 ms per frame. No extra textures.
+- **Limits**: rain also falls under bridges, traffic cars have no wipers, no thunder or wind. The performance test always runs in the sun. Not tested on a real 8 GB laptop or phone.
 
 ## Traffic AI (2026-12-25)
 

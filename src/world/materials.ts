@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import type { Profile } from '../core/config';
 
-import { ENV, FOG, NIGHT_GLSL } from './daytime';
+import { ENV, FOG, NIGHT_GLSL, SNOW_GLSL } from './daytime';
 export { FOG };
-const NU = { uNight: ENV.uNight, uLamp: ENV.uLamp, uShade: ENV.uShade, uHL: ENV.uHL, uHD: ENV.uHD };
+const NU = { uNight: ENV.uNight, uLamp: ENV.uLamp, uShade: ENV.uShade, uHL: ENV.uHL, uHD: ENV.uHD }, WX = { uWet: ENV.uWet, uCover: ENV.uCover };
 /** Shared 1 x 1 black light map for chunks without street lamps. */
 const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01)outgoingLight+=diffuseColor.rgb*(beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7*uLamp+.05*uNight));\n#include <opaque_fragment>';
 /** building shadows: afternoon ones in the alpha of the ground picture, morning ones in the light map */
 const SHADE = 'uniform vec2 uShade;float shade(float a,vec2 g,sampler2D l){return max(.5,1.-(1.-a)*uShade.x-texture2D(l,g).g*.46*uShade.y);}\n';
+/** A wet road shows the sky at a flat angle, and the lamps at night. No second picture of the scene is drawn. `fine` adds puddles, ripples and the sun. */
+const wetRoad = (fine: boolean) => `if(uWet>.01){vec3 vd=normalize(vWp-cameraPosition);float fr=.03+.8*pow(1.-clamp(-vd.y,0.,1.),5.),k=.6;vec3 rf=vec3(vd.x,-vd.y,vd.z);
+  ${fine ? 'float pu=smoothstep(.36,.8,texture2D(uNoise,vP*.032).g*.75+texture2D(uNoise,vP*.12).g*.25);k=.5+.5*pu;rf.xz+=(texture2D(uNoise,vP*.4).rg-.5)*.05*(1.-pu*.7);' : ''}
+  vec3 sk=mix(uSky*.86,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk+=vec3(1.,.66,.34)*texture2D(uLit,vG).r*uLamp*1.6;
+  ${fine ? 'sk+=uSunC*uGlint*pow(max(dot(normalize(rf),uSunD),0.),60.)*.8;' : ''}
+  outgoingLight=mix(outgoingLight,sk,fr*k*uWet*(1.-snowAt(vWp.y)));}\n` + GROUND_LIT;
 const LIN = 'vec3 lin(vec3 c){return pow(c,vec3(2.2));}';
 function canvas(n: number) { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d', { willReadFrequently: true })!] as const; }
 function rng(s: number) { return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
@@ -87,21 +93,23 @@ function leafTexture() {
 const DITHER = `float bayer(vec2 p){ivec2 i=ivec2(p)&3;int v[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(v[i.y*4+i.x])+.5)/16.;}`;
 
 export class Materials {
+  private fine: boolean;
   noise = noiseTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
   constructor(p: Profile) {
-    this.facade = facadeTexture(p.facade, p.aniso);
+    this.fine = p.id !== 'low'; this.facade = facadeTexture(p.facade, p.aniso);
     this.bld = this.building(null);
     this.conc = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.conc.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor=vec4(pow(color.rgb,vec3(1.75)),1.);'); };
     this.tree = new THREE.MeshLambertMaterial({ vertexColors: true, map: this.leaves, alphaTest: 0.45, side: THREE.DoubleSide });
     this.tree.onBeforeCompile = (s) => { // crowns are lit as volumes (no back-face flip) and sway a little
-      s.uniforms.uT = this.time; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      s.uniforms.uT = this.time; Object.assign(s.uniforms, WX); s.vertexShader = 'uniform float uT;varying float vSn;' + SNOW_GLSL + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 sp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nsp=instanceMatrix*sp;\n#endif\nvSn=snowAt((modelMatrix*sp).y)*smoothstep(1.5,3.,position.y);').replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
         float sw=max(position.y-1.5,0.)*.012;transformed.x+=sin(uT*1.3+instanceMatrix[3].x*.7+position.y*.6)*sw;transformed.z+=cos(uT*1.1+instanceMatrix[3].z*.7+position.x)*sw;
         #endif`);
-      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
+      s.fragmentShader = 'varying float vSn;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.78,.84),vSn*.62);').replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
     };
     this.terrainFar = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.terrainFar.onBeforeCompile = (s) => { Object.assign(s.uniforms, WX); s.vertexShader = SNOW_GLSL + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,SNOW,snowAt(position.y)*.85);'); };
   }
   /** Soft light dots for lamps and cars: one draw call per set, additive, only shown at night. Size in metres comes per point. */
   glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: ENV.uLamp, uH: { value: 720 }, uFog: { value: 0.0005 } },
@@ -111,14 +119,15 @@ export class Materials {
     const m = new THREE.MeshLambertMaterial(), fac = this.facade;
     m.customProgramCacheKey = () => (fade ? 'bf' : 'b');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uFac = { value: fac }; s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; Object.assign(s.uniforms, NU, { uTop: ENV.uTop, uT: this.time }); if (fade) s.uniforms.uFade = fade;
+      s.uniforms.uFac = { value: fac }; s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; Object.assign(s.uniforms, NU, WX, { uTop: ENV.uTop, uT: this.time }); if (fade) s.uniforms.uFade = fade;
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + 'uniform vec3 uTop;uniform float uT;uniform mediump sampler2DArray uFac;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
+      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + SNOW_GLSL + 'uniform vec3 uTop;uniform float uT;uniform mediump sampler2DArray uFac;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
         float glass=0.;vec3 bc=vB.rgb;float ly=floor(vB.a+.5),flame=0.;if(ly>11.5&&ly<12.5){flame=1.;ly=2.;}
         if(ly<12.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
+        if(vWN.y>.45)bc=mix(bc,SNOW,snowAt(vW.y)*.92);
         diffuseColor.rgb=bc;`).replace('#include <opaque_fragment>', `
         if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(1.-abs(dot(vd,wn)),3.);vec3 rf=reflect(vd,wn);vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
         if(uNight>.01){
@@ -137,14 +146,14 @@ export class Materials {
     const m = new THREE.MeshLambertMaterial({ map: tex }), noise = this.noise;
     m.customProgramCacheKey = () => 't';
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, { uLit: { value: lit } });
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, { uLit: { value: lit } });
       s.vertexShader = 'uniform float uN;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <uv_vertex>', 'vP=position.xz;vG=(.5+position.xz/500.*(uN-1.))/uN;');
-      s.fragmentShader = NIGHT_GLSL + SHADE + 'uniform sampler2D uNoise,uLit;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
+      s.fragmentShader = NIGHT_GLSL + SHADE + SNOW_GLSL + 'uniform sampler2D uNoise,uLit;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
         float fw=fwidth(vP.x)+fwidth(vP.y),near=1.-smoothstep(.04,.5,fw),gr=smoothstep(.0,.05,gt.g-gt.r*1.02);vec3 fn=texture2D(uNoise,vP*1.3).rgb,md=texture2D(uNoise,vP.yx*.057).rgb;
         vec3 base=gt.rgb*(.72+.18*nz.r+.22*nz.g)*(.8+.4*n2);
         vec3 lawn=base*mix(vec3(1.),mix(vec3(.62,.72,.5),vec3(1.3,1.22,1.05),fn.r*.65+md.g*.35),.35+.65*near);
         vec3 dirt=base*(1.-near*.34*step(fn.b,.5))*(1.+near*.3*(fn.r-.5))*mix(vec3(.9,.92,.88),vec3(1.1,1.06,1.),md.g);
-        diffuseColor.rgb=mix(dirt,lawn,gr)*shade(gt.a,vG,uLit);`);
+        diffuseColor.rgb=mix(mix(dirt,lawn,gr)*(1.-.24*uWet),SNOW*(.88+.14*nz.g),snowAt(vWp.y)*(.8+.2*n2))*shade(gt.a,vG,uLit);`);
     };
     return m;
   }
@@ -152,15 +161,15 @@ export class Materials {
     const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: walk ? -1 : -2, polygonOffsetUnits: walk ? -2 : -6, depthWrite: !walk }), noise = this.noise;
     m.customProgramCacheKey = () => (walk ? 'w' : 'r');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, { uLit: { value: lit } });
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, { uLit: { value: lit }, uSky: { value: FOG }, uTop: ENV.uTop, uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint });
       s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec4 re;varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;varying vec3 vWp;` + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
-      s.fragmentShader = `${NIGHT_GLSL}${SHADE}uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', walk ? `
+      s.fragmentShader = `${NIGHT_GLSL}${SHADE}${SNOW_GLSL}uniform vec3 uSky,uTop,uSunD,uSunC;uniform float uGlint;uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', wetRoad(this.fine)).replace('#include <map_fragment>', walk ? `
         float sh=shade(texture2D(map,vG).a,vG,uLit);vec3 nz=texture2D(uNoise,vP*.4).rgb;float fw=fwidth(vP.x)+fwidth(vP.y);
         vec2 t=abs(fract(vec2(vA.x,vA.y)/.8)-.5);float j=smoothstep(.46,.5,max(t.x,t.y))*(1.-smoothstep(.05,.3,fw));
         float kerb=smoothstep(vA.z-.12,vA.z,abs(vA.x));vec2 id=floor(vec2(vA.x,vA.y)/.8);float tone=fract(sin(dot(id,vec2(12.9,78.2)))*437.5);vec3 pv=mix(vec3(.40,.375,.34),vec3(.375,.335,.295),step(.5,fract((id.x+id.y)*.25)));
-        diffuseColor.rgb=(pv*(.8+.2*nz.g+.1*nz.r+.1*(tone-.5)*(1.-smoothstep(.1,.6,fw)))-j*.09-kerb*.08)*sh;` : `
+        diffuseColor.rgb=(pv*(.8+.2*nz.g+.1*nz.r+.1*(tone-.5)*(1.-smoothstep(.1,.6,fw)))-j*.09-kerb*.08)*sh*(1.-.3*uWet);diffuseColor.rgb=mix(diffuseColor.rgb,SNOW*(.88+.14*nz.g)*sh,snowAt(vWp.y)*.9);` : `
         float sh=shade(texture2D(map,vG).a,vG,uLit);vec3 nz=texture2D(uNoise,vP*.37).rgb;vec3 big=texture2D(uNoise,vP*.021).rgb;
-        float u=vA.x,v=vA.y,hw=vA.z,ln=vA.w,d=min(vE.x,vE.y),fu=max(fwidth(u),1e-4);
+        float u=vA.x,v=vA.y,hw=vA.z,ln=vA.w,d=min(vE.x,vE.y),fu=max(fwidth(u),1e-4),trk=0.;
         vec3 c;
         if(ln<0.){c=vec3(.36,.29,.2)*(.8+.3*nz.g+.12*nz.r)*(1.-.18*smoothstep(.5,.0,abs(abs(u)-hw*.45)));}
         else if(ln>19.5){ // painted patches: 20 crossing, 21 stop line, 22 give way, 23 lane arrow, 24 parking bays
@@ -178,7 +187,7 @@ export class Materials {
           c=vec3(.082,.083,.087)*(.78+.26*nz.r+.3*big.g);
           c*=1.+.06*smoothstep(hw-.8,hw,abs(u));
           float flg=floor(vE.z+.5),one=mod(flg,2.),mj=mod(floor(flg/4.),2.),nom=mod(floor(flg/8.),2.),urb=mod(floor(flg/16.),2.);
-          float lwt=2.*hw/ln,xl=abs(fract((u+hw)/lwt)*lwt-lwt*.5);c*=1.-.16*exp(-pow((xl-.82)*3.2,2.))*smoothstep(4.,14.,d);
+          float lwt=2.*hw/ln,xl=abs(fract((u+hw)/lwt)*lwt-lwt*.5);trk=exp(-pow((xl-.82)*2.6,2.));c*=1.-.16*exp(-pow((xl-.82)*3.2,2.))*smoothstep(4.,14.,d);
           float cr=abs(texture2D(uNoise,vP*.043).g-.5),cl=smoothstep(.62,.75,texture2D(uNoise,vP*.0071).g);c*=1.-.16*cl*(1.-smoothstep(.004,.016,cr))*(1.-smoothstep(.02,.12,fu));
           float mk=0.;float cov=clamp(.13/fu,0.,1.);
           if(nom<.5){
@@ -194,7 +203,7 @@ export class Materials {
           c=mix(c,vec3(.68,.68,.64),mk*(.66+.3*nz.r)*mix(.6,1.,cov)*(.8+.2*big.g));
           if(urb>.5&&vE.w>.02){float kb=smoothstep(.5,.6,vE.w)*smoothstep(hw-.24-fu,hw-.24,abs(u))*smoothstep(hw+.5,hw+3.,d);float jt=smoothstep(.93,.98,abs(fract(v)-.5)*2.)*(1.-smoothstep(.05,.3,fwidth(v)));c=mix(c*(1.-.35*smoothstep(hw-.6,hw-.24,abs(u))*kb),vec3(.44,.43,.4)*(.85+.25*nz.r)*(1.-.4*jt),kb);c*=1.-.3*smoothstep(hw-.55,hw-.26,abs(u))*(1.-kb)*smoothstep(hw+.5,hw+3.,d);}
         }
-        diffuseColor.rgb=c*sh;`);
+        diffuseColor.rgb=mix(c*(1.-.4*uWet),SNOW*(.86+.16*nz.g),snowAt(vWp.y)*(.88-.42*trk-.1*big.g))*sh;`);
     };
     return m;
   }
