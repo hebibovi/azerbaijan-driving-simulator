@@ -22,7 +22,9 @@ import { decodePack, Far, type Manifest, type Pack, packFor } from '../../src/wo
 const D = 'public/data/', man: Manifest = JSON.parse(readFileSync(D + 'manifest.json', 'utf8')), far = new Far(gunzipSync(readFileSync(D + 'far.bin')), man.far), packs = new Map<string, Pack>(), infra = new Map<string, Map<string, ChunkInfra>>(), meshes = new Map<string, ChunkMesh>();
 const packAt = (x: number, z: number) => { const f = packFor(man, x, z); if (!f) return null; let p = packs.get(f.name); if (!p) packs.set(f.name, (p = decodePack(gunzipSync(readFileSync(`${D}packs/${f.name}.bin`)), f.region, f.pi, f.pj))); return p; };
 const infraAt = (x: number, z: number) => { const t = tileOf(x, z); if (!INFRA_TILES.has(t) || !existsSync(`${D}infra/${t}.bin`)) return null; let m = infra.get(t); if (!m) infra.set(t, (m = decodeInfra(gunzipSync(readFileSync(`${D}infra/${t}.bin`)), t))); return m.get(x + ',' + z) ?? null; };
-export const meshAt = (cx: number, cz: number) => { const k = cx + ',' + cz; let m = meshes.get(k); if (!m) meshes.set(k, (m = buildChunk({ pack: packAt(cx, cz), far, infra: infraAt(cx, cz), cx, cz, neighbour: (x, z) => packAt(x, z)?.chunks.get(x + ',' + z) }, { lod: 0, trees: 0.6, lamps: true, texN: 256 } as Parameters<typeof buildChunk>[1]))); return m; };
+export const buildAt = (cx: number, cz: number) => buildChunk({ pack: packAt(cx, cz), far, infra: infraAt(cx, cz), cx, cz, neighbour: (x, z) => packAt(x, z)?.chunks.get(x + ',' + z) }, { lod: 0, trees: 0.6, lamps: true, texN: 256 } as Parameters<typeof buildChunk>[1]);
+export const meshAt = (cx: number, cz: number) => { const k = cx + ',' + cz; let m = meshes.get(k); if (!m) meshes.set(k, (m = buildAt(cx, cz))); return m; };
+export { far };
 let g: NavGraph | null = null; export const nav = () => { if (!g) { g = new NavGraph(); g.add(gunzipSync(readFileSync(D + 'nav-a.bin'))); } return g; };
 export { rng };
 

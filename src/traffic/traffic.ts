@@ -21,10 +21,13 @@ export class Traffic {
   agents: Agent[] = []; fleet: Fleet | null = null; group = new THREE.Group(); graph = new LaneGraph(); max = 4; /** share of the dry grip: drivers slow down and leave more room */ mu = 1; /** seconds, the clock of every traffic light */ time = 0; /** work done in the last update, for tests */ stats = { near: 0, far: 0, thoughts: 0 };
   private parked: { x: number; y: number; z: number; yaw: number; kind: number; color: THREE.Color; ob: Car['obstacles'][number][] }[] = [];
   private spawnT = 0; private fill = 0; private tick = 0; private poses: Pose[] = []; private bodies: Body[] = []; private me: Body = { x: 0, z: 0, y: 0, vx: 0, vz: 0, hx: 0, hz: 0, agent: null };
-  constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'get'>, view: { cast: boolean; glow: THREE.ShaderMaterial } | null, private rnd: () => number = Math.random) {
+  constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'get'>, view: { cast: boolean; glow: THREE.ShaderMaterial } | null, private source: () => number = Math.random) {
     if (view) { this.fleet = new Fleet(view.cast, view.glow); this.group.add(this.fleet.group); }
     for (let i = 0; i < SLOTS; i++) this.agents.push(this.slot());
   }
+  private rnd = () => this.source();
+  /** Start again from nothing with this source of chance: the same source gives the same traffic. */
+  restart(source: () => number = Math.random) { this.source = source; this.clear(); this.time = this.spawnT = this.tick = 0; for (const a of this.agents) a.path = null as unknown as Path; }
   private slot(): Agent {
     const hit = () => { a.stun = 3; a.v *= 0.3; }, ob = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit });
     const a: Agent = { on: false, kind: 0, color: new THREE.Color(), taxi: false, path: null as unknown as Path, s: 0, v: 0, acc: 0, zeal: 1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, spin: 0, wait: 0, held: false, go: null, blocked: 0, by: null, past: null, stun: 0, brake: false, blink: 0, think: 0, far: false, ob: [ob(), ob()] }; return a;
@@ -82,6 +85,8 @@ export class Traffic {
     }
     if (gap < Infinity) keep(gap, ov, STAND, HEADWAY / Math.max(0.55, this.mu));
     if (a.by && a.by.by === a && a.wait > 2 && a.by.wait > 2 && !a.by.past) a.past = a.by;
+    // about to move over: not into the player's way
+    const q = P.shifts[0]; if (q && !a.far && a.s > q.a - 4 - v * 0.4 && a.s < q.a + (q.b - q.a) * 0.3) { const m = this.me, dx = m.x - a.x, dz = m.z - a.z, hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw), f = dx * hx + dz * hz, r = (dx * -hz + dz * hx) * q.dir, pv = m.vx * hx + m.vz * hz; if (Math.abs(m.y - a.y) < 3 && r > 1.2 && r < 5.4 && f < 10 + Math.max(0, v - pv) * 2 && f > -9 - Math.max(0, pv - v) * 3.5) P.stay(a.s, q.from); }
     // lights and junctions
     a.held = false; const nose = a.s + NOSE; for (const m of P.marks) { const d = m.s - nose; if (d < -0.6) continue; if (d > (v * v) / (2 * 1.8) + 14) break; if (this.stopAt(a, m, d)) { keep(Math.max(0.05, d + 0.4), 0, 0.4, 0.5); break; } }
     a.acc = Math.max(-8 * Math.max(0.5, this.mu), Math.min(ACC, acc));
@@ -132,7 +137,7 @@ export class Traffic {
     const P = a.path, f = P.at(a.s + 1.35, O), fx = f.x, fz = f.z, r = P.at(Math.max(P.s[0], a.s - 1.35), Q), L = Math.hypot(fx - r.x, fz - r.z); a.x = (fx + r.x) / 2; a.z = (fz + r.z) / 2; if (L > 0.5) a.yaw = Math.atan2(fx - r.x, -(fz - r.z)); a.spin += moved / 0.33;
     const g = this.ground; if (a.far) { if ((this.tick + i) % 4 === 0) { const y = g.height(a.x, a.z, a.y, 1.5); a.y += (y - a.y) * Math.min(1, dt * 40); a.pitch = 0; } a.steer = 0; a.blink = 0; return; }
     const hf = g.height(fx, fz, a.y, 1.5), hr = g.height(r.x, r.z, a.y, 1.5), mid = g.height(a.x, a.z, a.y, 1.5); a.y += (Math.max((hf + hr) / 2, mid - 0.08) - a.y) * Math.min(1, dt * 14); a.pitch = Math.atan((hf - hr) / 2.7);
-    const n = P.at(a.s + 3, O), y = Math.atan2(n.tx, -n.tz) - a.yaw; a.steer = Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(y), Math.cos(y)) * 1.1)); const t = P.turns[0]; a.blink = t && a.s > t.a && a.s < t.b ? t.dir : 0;
+    const n = P.at(a.s + 3, O), y = Math.atan2(n.tx, -n.tz) - a.yaw; a.steer = Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(y), Math.cos(y)) * 1.1)); const t = P.turns[0]; const c = P.shifts[0]; a.blink = t && a.s > t.a && a.s < t.b ? t.dir : c && a.s > c.a - 25 ? c.dir : 0;
   }
   /** Metres to a red or yellow light on this road ahead of a car that is not part of the traffic (the autopilot); Infinity if there is none. */
   red(x: number, z: number, yaw: number): number {

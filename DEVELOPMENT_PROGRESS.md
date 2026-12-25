@@ -9,7 +9,7 @@ Updated 2026-12-24.
 - `src/game/journal.ts` holds what the player has done (IndexedDB `journal`): metres, time, arrivals, places found, last drive. Level, achievements, statistics and the next goal are all worked out from it. Autopilot and the performance test do not count.
 - Road Trip (6 cities) and Tourism (10 sights) start at Baku Boulevard with the route set. The km and minutes come from the game's own road network; `tests/journal.test.ts` checks them.
 - A place counts as found when driven to by hand; the place a drive starts at does not count.
-- Driving School opens the lessons (see below). Missions are not built, so that card is disabled and says so.
+- Driving School opens the lessons, Highway Challenge the challenges (see below). The disabled Missions card has become Highway Challenge.
 - The temperature is a monthly average for Baku moved by hour and sky; it changes nothing in the driving.
 - While the menu is open the world behind it is drawn twice a second, enough to keep the streets ready.
 
@@ -95,6 +95,34 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Highway challenge (2026-12-25)
+
+Main menu: Highway Challenge. Ten challenges of five types on real motorway stretches from the packed OpenStreetMap roads.
+
+| Type | Road | Length | Full points for |
+|---|---|---|---|
+| Distance | M1 Sumqayıt - Yaşma | 16.2 km | 13.5 km in 10 min |
+| Distance | M2 around Gəncə | 30.7 km | 27 km in 20 min |
+| Time | Heydər Əliyev prospekti (airport road) | 9.4 km | 6:25 |
+| Time | M4 Bakı - Şamaxı | 9.2 km | 6:50 |
+| Speed consistency | Zığ - Aeroport road | 9.35 km | holding 90 km/h |
+| Speed consistency | Böyükşor - Pirşağı road | 9.6 km | holding 70 km/h |
+| Safe driving | Baku ring road | 10.0 km | no mistakes |
+| Safe driving | Pirşağı - Bilgəh road | 11.3 km | no mistakes |
+| Endurance | M3 Masallı - Qırmızıkənd | 37.9 km | 8 checkpoints in time |
+| Endurance | M1 Siyəzən - Xaçmaz | 52.7 km | 10 checkpoints in time |
+
+- Modules in `src/highway/`: `challenges.ts` (data), `score.ts` (points, medals, coins), `attempt.ts` (one attempt), `records.ts` (saved results), `text.ts`. They know nothing about the game; `src/game/highwayRun.ts` connects them, `src/ui/Highway.tsx` shows them.
+- Score, 0 to 1000: task up to 700 (safe driving 400) plus mistake-free driving up to 300 (600). Minor mistakes cost 20, major 80, three times that in the safe-driving challenge. Medals at 600, 800 and 950. While driving, the panel shows the highest score still possible.
+- **Danger is never rewarded**: a collision, hitting a post, a red light, water, the wrong way, or more than 20 km/h over the limit ends the attempt with 0 points, no medal, no coins and no record. The times for full points follow from the speed limits and being faster adds nothing. Metres gained above the limit do not count towards distance.
+- Coins: 60, 110 or 180 per km for bronze, silver, gold. Each medal is paid once; a better one pays the difference.
+- Records: five best attempts per challenge in IndexedDB (`kv`, key `highway`), equal points ordered by time. On loading each score is worked out again from the saved measurements and dropped if it does not match.
+- **Reproducible**: car, measurements and score advance in equal steps of 1/60 s at any frame rate, and the score is a function of those measurements only. Start point, hour, dry road, traffic seed and lights are fixed, and the car runs with standard tuning, no damage or fuel use. The same inputs give the same result to the last digit offline (`tests/highwayDrive.test.ts`). In the browser the traffic can still differ a little, because map pieces arrive at different times.
+- Stretches were found with `tools/find_highways.ts` and tried with `tools/try_challenge.ts`. The tests drive all ten with the real map, physics and traffic.
+- Found on the way: traffic changed lanes into the player on motorways, and cars from slip roads cut across the middle lane, because ramps in the data start on the main road's centre line. Both are fixed.
+
+Limits: speed limits are the OpenStreetMap ones where given, otherwise by road class. Records are on this device only, and someone who edits browser storage by hand can still invent a consistent one.
 
 ## Driving school (2026-12-25)
 

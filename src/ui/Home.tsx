@@ -14,7 +14,6 @@ import { Coins, num } from './Upgrades';
 import free from './img/free.webp';
 import hero from './img/hero.webp';
 import map from './img/map.webp';
-import mission from './img/mission.webp';
 import road from './img/road.webp';
 import school from './img/school.webp';
 import sheki from './img/sheki.webp';
@@ -69,7 +68,7 @@ export function Home({ g, place, pick, enter, garage, touch, options }: { g: Gam
     </header>
     {view === 'home' ? <>
       <div className="h-tiles">
-        <Tile go={go} id="free-drive" k="play" img={free} title="Free Drive" sub="tFree" to="free" /><Tile go={go} id="road-trip" k="pin" img={trip} title="Road Trip" sub="tTrip" to="trip" /><Tile go={() => set({ school: true })} id="open-school" k="cap" img={school} title="Driving School" sub="tSchool" to="home" /><Tile go={go} id="missions" k="target" img={mission} title="Missions" sub="tMission" /><Tile go={go} id="tourism" k="eyes" img={tour} title="Tourism & Discovery" sub="tTour" to="tour" />
+        <Tile go={go} id="free-drive" k="play" img={free} title="Free Drive" sub="tFree" to="free" /><Tile go={go} id="road-trip" k="pin" img={trip} title="Road Trip" sub="tTrip" to="trip" /><Tile go={() => set({ school: true })} id="open-school" k="cap" img={school} title="Driving School" sub="tSchool" to="home" /><Tile go={() => set({ highway: true })} id="open-highway" k="target" img={road} title="Highway Challenge" sub="tMission" to="home" /><Tile go={go} id="tourism" k="eyes" img={tour} title="Tourism & Discovery" sub="tTour" to="tour" />
       </div>
       <div className="h-say"><p>Discover<b>Azerbaijan</b></p><span>{t('slogan')}</span></div>
       <Widgets g={g} place={place} />

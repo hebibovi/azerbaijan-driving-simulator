@@ -1,26 +1,23 @@
 /** A lesson in the running game: connects the examiner and the session to the car, the route, the traffic and the screen. */
-import { CHUNK, roadWidth } from '../core/geo';
 import { useStore } from '../core/store';
-import { lampsOn } from '../world/daytime';
-import { K, PROP } from '../world/infra';
 import { CYCLE, junctionsNear, light } from '../traffic/signals';
-import { type Driver, Examiner, type Sign } from '../school/examiner';
+import { Examiner } from '../school/examiner';
 import type { Lesson } from '../school/lessons';
 import { ParkTask } from '../school/parking';
-import type { Body } from '../school/place';
 import { loadProgress, record, saveProgress } from '../school/progress';
 import { type Note, Session } from '../school/session';
 import { type Tour, tour } from '../school/tour';
 import { SchoolView } from '../school/view';
 import { Follower } from './autopilot';
 import type { Game } from './Game';
+import { Sight } from './sight';
 
 /** Cars that move around the player in a lesson on the road, also on the lowest graphics setting. */
 const TRAFFIC = 6;
 export class LessonRun {
-  session: Session; tasks: ParkTask[]; ready = false; private ex: Examiner; private view: SchoolView; private signs: Sign[] = []; private signsAt = { x: NaN, z: 0, n: 0 }; private acc = 0; private noteT = 0; private overT = 0; private held: boolean; private dirty = true; private stops: number[] = []; private asking = false; private dead = false; private shown = -1; private cars: Body[] = []; private marked = '';
+  session: Session; tasks: ParkTask[]; ready = false; private ex: Examiner; private view: SchoolView; private sight: Sight; private acc = 0; private noteT = 0; private overT = 0; private held: boolean; private dirty = true; private stops: number[] = []; private asking = false; private dead = false; private shown = -1; private marked = '';
   constructor(private g: Game, readonly lesson: Lesson) {
-    this.session = new Session(lesson); this.session.onNote = (n) => this.note(n); this.ex = new Examiner(this.session, lesson.strict); this.tasks = (lesson.course.bays ?? []).map((b) => new ParkTask(b, this.session)); this.held = !lesson.holdFirst;
+    this.session = new Session(lesson); this.session.onNote = (n) => this.note(n); this.ex = new Examiner(this.session, lesson.strict); this.sight = new Sight(g); this.tasks = (lesson.course.bays ?? []).map((b) => new ParkTask(b, this.session)); this.held = !lesson.holdFirst;
     this.view = new SchoolView((x, z) => g.stream.ground.height(x, z)); g.scene.add(this.view.group); g.traffic.max = Math.max(g.P.traffic, this.tasks.length ? 0 : TRAFFIC); g.traffic.park(lesson.course.parked ?? []); useStore.getState().set({ result: null }); this.show(null);
     if (this.tasks.length) this.ready = true; else void this.plan(lesson.course.start, lesson.course.via, true);
   }
@@ -48,15 +45,8 @@ export class LessonRun {
     S.drive(dt, g.car.speed); const t = this.tasks.find((q) => q.state !== 'done'), i = t ? this.tasks.indexOf(t) : -1; if (i !== this.shown) { this.shown = i; this.view.show(t?.bay ?? null); this.dirty = true; }
     if (t) { const was = t.state; t.tick(dt, { x: s.x, z: s.z, yaw: s.yaw, speed: g.car.speed }); if (t.state !== was) { this.view.colour(t.state === 'inside'); this.dirty = true; } }
     else if (g.follow) { this.banner(); if (g.follow.length - g.follow.s < 12) S.arrive(); else if (g.follow.off > 35) this.replan(); }
-    if ((this.acc += dt) > 0.045) { const d = this.acc; this.acc = 0; if (!this.held) this.holdFirst(); if (!this.tasks.length) { this.look(); this.ex.tick(d, this.driver(), { graph: g.traffic.graph, time: g.traffic.time, signs: this.signs, cars: this.cars }); } }
+    if ((this.acc += dt) > 0.045) { const d = this.acc; this.acc = 0; if (!this.held) this.holdFirst(); if (!this.tasks.length) this.ex.tick(d, this.sight.driver(), this.sight.world()); }
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.show(null); else if (this.dirty) this.show();
-  }
-  private driver(): Driver { const c = this.g.car, s = c.s, q = this.g.signals; return { x: s.x, z: s.z, yaw: s.yaw, speed: c.speed, yawRate: s.yawRate, onRoad: s.onRoad, drift: s.drift, turn: q.turn, lit: q.lit, dark: lampsOn() }; }
-  /** The signs and cars around the player, from the objects that are really drawn there. */
-  private look() {
-    const { stream, car: { s }, traffic } = this.g, n = stream.stats.built; if (!(Math.hypot(s.x - this.signsAt.x, s.z - this.signsAt.z) < 40) || n !== this.signsAt.n) {
-      this.signsAt = { x: s.x, z: s.z, n }; const old = new Map(this.signs.map((q) => [q.x + ',' + q.z, q])); this.signs = []; for (const c of stream.slots.values()) { const X = c.cx * CHUNK, Z = c.cz * CHUNK, P = c.props; if (Math.abs(X + 250 - s.x) > 400 || Math.abs(Z + 250 - s.z) > 400) continue; for (let i = 0; i < P.length; i += PROP) if (P[i] === K.sign) { const x = P[i + 1] + X, z = P[i + 3] + Z; this.signs.push(old.get(x + ',' + z) ?? { x, z, yaw: P[i + 4], p: P[i + 5] }); } } }
-    this.cars.length = 0; for (const a of traffic.agents) if (a.on) this.cars.push(a);
   }
   /** The first light of the lesson turns red in front of the player: the clock of all lights is moved on while the car is still well away. */
   private holdFirst() {
@@ -66,7 +56,7 @@ export class LessonRun {
       for (let t = 0; t < CYCLE; t += 0.1) if (c(T.time + t) === (now === 'green' ? 'yellow' : 'red') && c(T.time + t - 0.1) === (now === 'green' ? 'green' : 'yellow')) { T.time += t; return; } return;
     }
   }
-  private banner() { const f = this.g.follow!, k = f.length + ',' + (this.g.stream.stats.pending === 0); if (k === this.marked || f.length - f.s > 260) return; this.marked = k; const P = f.pts, n = P.length, x = P[n - 2], z = P[n - 1], r = this.g.stream.ground.nearestRoad(x, z, 12); this.view.finish({ x, z, yaw: Math.atan2(x - P[n - 4], -(z - P[n - 3])), hw: r ? roadWidth(r.road.cls, r.road.oneway, r.road.link) / 2 : 5 }); }
+  private banner() { const f = this.g.follow!, k = f.length + ',' + (this.g.stream.stats.pending === 0); if (k === this.marked || f.length - f.s > 260) return; this.marked = k; this.view.finish(this.sight.gate(f.length)); }
   private note(n: Note) { this.noteT = n.good ? 2.6 : 4.5; this.show(n); if (!useStore.getState().mute) this.g.sound.tick(n.good); }
   private show(note?: Note | null) {
     this.dirty = false; const S = this.session, c = useStore.getState(), t = this.tasks.find((q) => q.state !== 'done'); if (note === null) this.noteT = 0;

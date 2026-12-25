@@ -13,7 +13,7 @@ import type { Hit } from '../world/ground';
 import { CarModel, hasCar, keepCars, loadCars } from '../vehicle/carModel';
 import { type Look, lookOf } from '../vehicle/customization';
 import { type Vehicle, VEHICLES, vehicleOf } from '../vehicle/registry';
-import { ARRIVAL, levelsOf, PER_KM, tuned } from '../vehicle/upgrades';
+import { ARRIVAL, levelsOf, PER_KM, STOCK, tuned } from '../vehicle/upgrades';
 import { PlayerLamps, Wipers } from '../vehicle/lamps';
 import { Car } from '../vehicle/physics';
 import { Signals } from '../vehicle/signals';
@@ -34,6 +34,8 @@ import { Follower } from './autopilot';
 import { type Action, DRIVING } from './bindings';
 import { Input } from './input';
 import { LessonRun } from './lessonRun';
+import { HighwayRun } from './highwayRun';
+import { type ChallengeId, challengeOf } from '../highway/challenges';
 import { type LessonId, lessonOf } from '../school/lessons';
 import { GOALS, type Journal } from './journal';
 import { PLACES } from './places';
@@ -100,7 +102,7 @@ export class Game {
     const old = this.model; this.model = new CarModel(c.model, { cast: this.P.shadows > 0, look }); this.model.root.position.copy(old.root.position); this.scene.add(this.model.root); old.dispose(); this.carRef = c.model; this.retune(); this.trimCars(); return true;
   }
   /** Give the physics the player's car as it is upgraded and worn now. */
-  retune() { const v = VEHICLES.find((q) => q.model === this.carRef)!; const st = useStore.getState(), handling = tuned(v, levelsOf(st.career, v.id)), c = stateOf(st.svc, v); this.tunedCar = { ...v, handling }; this.car.power = this.benchS ? handling : worn(handling, c); if (this.lesson) this.car.power = handling; this.model?.damage(c); }   // a lesson is driven with a sound car
+  retune() { const v = VEHICLES.find((q) => q.model === this.carRef)!; const st = useStore.getState(), handling = tuned(v, levelsOf(st.career, v.id)), c = stateOf(st.svc, v); this.tunedCar = { ...v, handling }; this.car.power = this.benchS ? handling : worn(handling, c); if (this.lesson) this.car.power = this.race ? tuned(v, STOCK) : handling; this.model?.damage(c); }   // a lesson is driven with a sound car, a challenge also without upgrades
   /** metres driven by hand, not yet paid */ private unpaid = 0; /** the same since the destination was set */ private trip = 0; private owed = false;
   /** where this drive began: a place you start at is not a discovery */ private home = { x: 0, z: 0 }; private run = { m: 0, s: 0 };
   /** A new drive, or the last one carried on. */
@@ -129,10 +131,13 @@ export class Game {
   };
   /** Ask for a start point; the car is placed once that chunk is loaded. */
   spawn(x: number, z: number, yaw: number | null = null, min = 6) { this.pendingSpawn = { x, z, yaw, min }; this.car.s = { ...this.car.s, x, z, y: this.stream.ground.terrain(x, z), vx: 0, vz: 0, vy: 0 }; this.car.prev = { ...this.car.s }; this.traffic.clear(); this.signals.reset(); this.settle = true; this.saveOn = false; this.home = { x, z }; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }
-  /** The driving-school lesson being driven. */ lesson: LessonRun | null = null;
+  /** The driving-school lesson or highway challenge being driven. */ lesson: LessonRun | HighwayRun | null = null; private get race() { return this.lesson instanceof HighwayRun ? this.lesson : null; } private ownHour = 0;
   /** Begin a lesson: the car goes to its start, and nothing of the free drive (fuel, wear, coins, saved place) is touched until it ends. */
   startLesson(id: LessonId) { this.endLesson(); this.clearRoute(); const l = lessonOf(id), [x, z, yaw] = l.course.start; this.spawn(x, z, yaw, 6); this.lesson = new LessonRun(this, l); this.lesson.onFail = () => { this.endLesson(); set({ phase: 'menu', school: true, toast: 'noLesson' }); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => set({ toast: '' }), 6000); }; }
-  endLesson() { if (!this.lesson) return; this.lesson.dispose(); this.lesson = null; this.clearRoute(); this.retune(); set({ result: null }); }
+  startHighway(id: ChallengeId) { this.endLesson(); this.clearRoute(); this.saveHour(); this.ownHour = this.hour; const c = challengeOf(id), [x, z, yaw] = c.start; this.lesson = new HighwayRun(this, c); this.retune(); this.spawn(x, z, yaw, 6); this.lesson.onFail = () => { this.endLesson(); set({ phase: 'menu', highway: true, toast: 'noLesson' }); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => set({ toast: '' }), 6000); }; }
+  /** Coins from outside the free drive; saved at once. */
+  reward(coins: number) { this.pay(coins); this.save(); }
+  endLesson() { if (!this.lesson) return; if (this.race) this.hour = this.ownHour; this.lesson.dispose(); this.lesson = null; this.clearRoute(); this.retune(); set({ result: null, raceResult: null }); }
   spawnPlace(id: string) { const p = PLACES.find((q) => q.id === id) ?? PLACES[0], [x, z] = toWorld(p.lon, p.lat); this.spawn(x, z, null, p.min); }
   private trySpawn() {
     const p = this.pendingSpawn!; if (!this.stream.has(p.x, p.z) || this.stream.loadedFraction(p.x, p.z, 200) < 1) return; const g = this.stream.ground;
@@ -146,7 +151,7 @@ export class Game {
   private toast(k: Toast) { set({ toast: k }); clearTimeout(this.toastT); this.toastT = window.setTimeout(() => set({ toast: '' }), 3500); }
   /** a new drive starts in finished weather, not in a change */ private settle = true;
   /** The performance test always runs in the sun, so results can be compared. */
-  private get skyMode() { return this.benchS || useStore.getState().benching ? 'sunny' as const : useStore.getState().weather; }
+  private get skyMode() { return this.race || this.benchS || useStore.getState().benching ? 'sunny' as const : useStore.getState().weather; }
   /** Move the weather on and hand it to the picture, the tyres and the other drivers. */
   private climate(dt: number, still: boolean) {
     const w = this.weather, s = this.car.s; w.update(dt, this.skyMode, s.y, still); this.car.mu = w.grip(this.car.speed); this.traffic.mu = this.car.mu; ENV.uWet.value = w.wet; ENV.uCover.value = w.cover; ENV.uHaze.value = Math.min(1, w.fog + w.snow * 0.45 + w.rain * 0.25);
@@ -156,14 +161,14 @@ export class Game {
   /** Move the clock towards the chosen time of day and recolour the world when it changed. */
   private clock(sec: number, still: boolean) {
     const c = useStore.getState().clock; if (this.shownHour < 0) this.hour = this.seenAt = c.at; if (c.at !== this.seenAt) this.goal = this.seenAt = c.at;
-    if (this.goal !== null) { this.hour = glide(this.hour, this.goal, sec); if (this.hour === this.goal) this.goal = null; } else if (!still) this.hour = advance(this.hour, sec, c.len);
+    if (this.race) this.hour = this.race.hour; else if (this.goal !== null) { this.hour = glide(this.hour, this.goal, sec); if (this.hour === this.goal) this.goal = null; } else if (!still) this.hour = advance(this.hour, sec, c.len);
     const { cloud, fog } = this.weather, S = this.shownSky, sky = Math.abs(cloud - S[0]) + Math.abs(fog - S[1]) > 0.004 || (cloud === 0) !== (S[0] === 0) || (fog === 0) !== (S[1] === 0);
     if (!sky && (this.hour === this.shownHour || (c.len && this.goal === null && Math.abs(this.hour - this.shownHour) < 0.004))) return; S[0] = cloud; S[1] = fog; this.shownHour = this.hour; setHour(this.hour, cloud, fog); this.hemi.color.copy(light.sky); this.hemi.groundColor.copy(light.ground); this.hemi.intensity = light.fill; this.sun.color.copy(light.sun); this.sun.intensity = light.power; this.renderer.toneMappingExposure = light.exposure; (this.tower.material as THREE.MeshLambertMaterial).emissive.setRGB(0.5, 0.1, 0.42).multiplyScalar(ENV.uLamp.value); this.stream.relight(); if (!this.P.shadows) this.sun.position.copy(light.dir);
   }
   action(a: Action | 'pause') {
     const st = useStore.getState(), car = this.car, sig = this.signals; if (st.settings) { if (a === 'pause') set({ settings: false }); return; } if (a === 'perf') { set({ perfOpen: !st.perfOpen }); return; }
-    if (a === 'pause') { if (st.map) set({ map: false }); else if (this.benchS) this.stopBench(); else if (st.phase === 'driving') this.pause(true); else if (st.phase === 'paused' && !st.result) this.pause(false); return; }
-    if (st.phase !== 'driving' || this.benchS) return; if (this.lesson) { if (a === 'map' || a === 'autopilot' || a === 'station' || a === 'use') return; if (a === 'reset') { this.lesson.reset(); return; } } if (st.autopilot && !st.map && DRIVING.has(a)) set({ autopilot: false }); if (a === 'map') { set({ map: !st.map }); return; } if (st.map) return;
+    if (a === 'pause') { if (st.map) set({ map: false }); else if (this.benchS) this.stopBench(); else if (st.phase === 'driving') this.pause(true); else if (st.phase === 'paused' && !st.result && !st.raceResult) this.pause(false); return; }
+    if (st.phase !== 'driving' || this.benchS) return; if (this.lesson) { if (a === 'map' || a === 'autopilot' || a === 'station' || a === 'use' || (this.race && (a === 'time' || a === 'weather'))) return; if (a === 'reset') { this.lesson.reset(); return; } } if (st.autopilot && !st.map && DRIVING.has(a)) set({ autopilot: false }); if (a === 'map') { set({ map: !st.map }); return; } if (st.map) return;
     switch (a) {
       case 'camera': this.camMode = (this.camMode + 1) % 3; this.camP.set(NaN, 0, 0); break;
       case 'reset': this.resetCar(); break; case 'time': this.nextTime(); break; case 'weather': this.onWeather(WEATHERS[(WEATHERS.indexOf(st.weather) + 1) % WEATHERS.length]); break; case 'station': this.toStation('fuel'); break; case 'use': if (this.stopped?.kind === 'fuel') this.refuel(); else if (this.stopped) this.repairCar(); else this.callFuel(); break; case 'autopilot': set({ autopilot: !!this.follow && !st.autopilot }); break;
@@ -178,7 +183,7 @@ export class Game {
   /** On to the next part of the day; a running clock keeps running from there. */
   nextTime() { this.onTime(HOUR[PHASES[(PHASES.indexOf(phaseOf(this.goal ?? this.hour)) + 1) % PHASES.length]]); }
   /** Keeps the hour of a running clock for the next visit. */
-  private saveHour() { const { clock } = useStore.getState(); if (this.shownHour < 0 || this.goal !== null || !clock.len) return; this.seenAt = this.hour; set({ clock: { ...clock, at: this.hour } }); void kvSet('hour', this.hour); }
+  private saveHour() { if (this.race) return; const { clock } = useStore.getState(); if (this.shownHour < 0 || this.goal !== null || !clock.len) return; this.seenAt = this.hour; set({ clock: { ...clock, at: this.hour } }); void kvSet('hour', this.hour); }
   /** Escape ends a running performance test and gives the car back where it was. */
   private stopBench() { this.benchS = null; this.clearRoute(); set({ benching: 0 }); if (this.before) this.spawn(this.before.x, this.before.z, this.before.yaw); this.pause(true); }
   /** Autopilot: keeps to the lights, except in the performance test, which must always take the same time. */
@@ -222,10 +227,10 @@ export class Game {
     if (driving && !st.map && ctl.throttle > 0 && this.car.gear === 0) { this.neutralT += dt; if (this.neutralT > 0.7 && st.toast !== 'neutral') this.toast('neutral'); } else { this.neutralT = 0; if (st.toast === 'neutral') set({ toast: '' }); }
     const free = !this.benchS && !this.lesson, dry = free && driving && this.own().c.fuel <= 0; if (dry) { ctl.throttle = 0; if (this.car.speed < 0.3) ctl.brake = 0; }
     // never simulate over ground that has not arrived yet
-    if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.car.update(dt, ctl); if (free) this.service(dt, ctl.throttle); if (free && !st.autopilot && this.car.s.onRoad && Math.abs(this.car.speed) > 2) { const m = Math.abs(this.car.speed) * dt; this.unpaid += m; this.trip += m; this.note(m, dt, st.log); } if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); const q = this.car.s; if (!q.onRoad && this.stream.ground.water(q.x, q.z, q.y)) this.rescue(); this.lesson?.update(dt); }
+    if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.race ? this.race.drive(dt, ctl) : this.car.update(dt, ctl); if (free) this.service(dt, ctl.throttle); if (free && !st.autopilot && this.car.s.onRoad && Math.abs(this.car.speed) > 2) { const m = Math.abs(this.car.speed) * dt; this.unpaid += m; this.trip += m; this.note(m, dt, st.log); } if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); const q = this.car.s; if (!q.onRoad && this.stream.ground.water(q.x, q.z, q.y)) this.rescue(); this.lesson?.update(dt); }
     const s = this.car.s, v = this.car.view(a);
     if (Math.hypot(s.x - this.origin.x, s.z - this.origin.z) > 800) { const nx = Math.round(s.x / CHUNK) * CHUNK, nz = Math.round(s.z / CHUNK) * CHUNK; this.camP.x += this.origin.x - nx; this.camP.z += this.origin.z - nz; this.origin = { x: nx, z: nz }; this.stream.root.position.set(-nx, 0, -nz); this.fx.origin(nx, nz); }
-    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.stations.place(O.x, O.z); this.infra.update(s.x, s.z, st.phase === 'paused' ? 0 : dt, driving ? this.car : null, false, this.traffic.time); this.infra.place(O.x, O.z); if (driving || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car); this.climate(dt, st.phase === 'paused'); this.clock(Math.min(2, Math.max(0, raw) / 1000), st.phase === 'paused' || !!this.benchS);   // real time, not the capped step of the physics: a slow computer has the same day
+    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.stations.place(O.x, O.z); this.infra.update(s.x, s.z, st.phase === 'paused' ? 0 : dt, driving ? this.car : null, false, this.traffic.time); this.infra.place(O.x, O.z); if ((driving && !this.race) || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car); this.climate(dt, st.phase === 'paused'); this.clock(Math.min(2, Math.max(0, raw) / 1000), st.phase === 'paused' || !!this.benchS);   // real time, not the capped step of the physics: a slow computer has the same day
     const stop = driving && (this.car.braking || ctl.hand), sig = this.signals, cockpit = this.camMode === 2 && driving; if (driving) { if (sig.update(dt, lampsOn() || this.weather.dim, s.yawRate, s.steer, this.weather.wipe) && !st.mute) this.sound.tick(sig.left || sig.right); this.stopLamp = stop; }
     if (this.lamps.points.parent !== this.model.body) this.model.body.add(this.lamps.points); this.lamps.update(this.model.lampSpots, sig, ENV.uNight.value, stop, driving && this.car.gear < 0); this.model.wipe(cockpit ? 0 : sig.sweep); this.inside.set(cockpit ? sig.sweep : 0); this.screen.update(driving ? dt : 0, this.weather, sig.phase, sig.period, cockpit);
     this.lift += ((s.onRoad ? 0.09 : 0.01) - this.lift) * Math.min(1, dt * 6); this.model.root.position.set(v.x - O.x, v.y + this.lift, v.z - O.z); this.model.pose(v.yaw, v.pitch, v.roll, v.bounce, v.steer, v.wheel, stop, v.dive, v.lean); this.model.root.visible = !this.pendingSpawn && !(this.camMode === 2 && driving);
@@ -273,6 +278,6 @@ export class Game {
     if (this.perfT > 0.5) { this.perfT = 0; const i = this.renderer.info, st = this.stream.stats, q = Array.from(this.frames.slice(0, n)).sort((x, y) => x - y); set({ perf: { fps: 1000 / avg, ms: avg, p95: q[Math.floor(n * 0.95)] ?? 0, calls: i.render.calls, tris: i.render.triangles, scale: this.scale, w: this.canvas.width, h: this.canvas.height, chunks: st.chunks, pending: st.pending, heap: this.heap(), tex: st.texMB + this.P.facade ** 2 * 53e-6 + 0.6 + (this.P.shadows ** 2 * 4) / 1e6, geo: st.geoMB, hits: st.hits, misses: st.misses, traffic: this.traffic.agents.filter((q) => q.on).length } }); }
     if (this.saveT > 5) { this.saveT = 0; if (driving && !this.benchS) this.save(); if (driving && this.nav.stage === 1 && (s.x < -28000 || s.x > 44000 || s.z < -28000 || s.z > 12000)) this.nav.more(); }
   }
-  ready(r = 450) { const ok = !this.pendingSpawn && (!this.lesson || this.lesson.ready) && this.stream.loadedFraction(this.car.s.x, this.car.s.z, r) >= 1; if (ok && this.lesson) this.traffic.rebuild(); return ok; }   // the examiner needs the roads from the first metre
+  ready(r = 450) { const ok = !this.pendingSpawn && (!this.lesson || this.lesson.ready) && this.stream.loadedFraction(this.car.s.x, this.car.s.z, r) >= 1; if (ok && this.lesson) { this.traffic.rebuild(); this.race?.begin(); } return ok; }   // the examiner needs the roads from the first metre
   dispose() { this.save(); this.lesson?.dispose(); this.closeRoom(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.lamps.dispose(); this.inside.dispose(); this.drops.dispose(); this.screen.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.stations.dispose(); this.infra.dispose(); this.fx.dispose(); this.traffic.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
 }

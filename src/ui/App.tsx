@@ -25,6 +25,10 @@ import { ServicePanel, Tank } from './Service';
 import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
 import { LessonHud, Results, School } from './School';
+import { Highway, RaceHud, RaceResults } from './Highway';
+import { type ChallengeId } from '../highway/challenges';
+import { loadRecords } from '../highway/records';
+import { UI as RACE } from '../highway/text';
 import { type LessonId } from '../school/lessons';
 import { loadProgress } from '../school/progress';
 import { say as told, UI } from '../school/text';
@@ -39,7 +43,7 @@ export function App() {
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ learned: await loadProgress(), svc: cleanFleet(await kvGet('service')), log: cleanJournal(await kvGet('journal')), career: cleanCareer(await kvGet('career')), car: own.id, looks, clock: await savedClock(p), weather: p.weather && WEATHERS.includes(p.weather) ? p.weather : 'auto', caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ learned: await loadProgress(), records: await loadRecords(), svc: cleanFleet(await kvGet('service')), log: cleanJournal(await kvGet('journal')), career: cleanCareer(await kvGet('career')), car: own.id, looks, clock: await savedClock(p), weather: p.weather && WEATHERS.includes(p.weather) ? p.weather : 'auto', caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
@@ -55,8 +59,9 @@ export function App() {
   const garage = (on: boolean) => { const d = game.current?.input; if (!on) flush(); if (d) { d.drag.x = d.drag.y = 0; d.zoom = 1; } s.set({ garage: on }); };
   const goal = useRef<Goal | null>(null);
   const enter = async (save?: boolean, to?: Goal) => { const q = game.current!; q.endLesson(); goal.current = to ?? null; q.begin(save); if (!save) q.clearRoute(); if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); flush(); s.set({ autopilot: false, garage: false, phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(to ? 'bulvar' : place); };
-  const learn = (id: LessonId) => { const q = game.current!; goal.current = null; flush(); if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); s.set({ autopilot: false, garage: false, school: false, map: false, phase: 'loading', progress: 0 }); q.startLesson(id); };
-  const leave = (school: boolean) => { game.current?.endLesson(); s.set({ phase: 'menu', school, bench: null }); };
+  const learn = (id: LessonId) => prepare((q) => q.startLesson(id)), compete = (id: ChallengeId) => prepare((q) => q.startHighway(id));
+  const prepare = (begin: (q: Game) => void) => { const q = game.current!; goal.current = null; flush(); if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); s.set({ autopilot: false, garage: false, school: false, highway: false, map: false, phase: 'loading', progress: 0 }); begin(q); };
+  const leave = () => { const race = !!useStore.getState().race; game.current?.endLesson(); s.set({ phase: 'menu', school: !race, highway: race, bench: null }); };
   useEffect(() => { if (s.phase !== 'loading' || s.benching) return; const t0 = performance.now(), i = setInterval(() => { if (performance.now() - t0 > 700 && game.current?.ready()) { const c = useStore.getState(), to = goal.current; goal.current = null; c.set({ phase: 'driving' }); if (to) void game.current.setDestination(...toWorld(to.lon, to.lat), c.lang === 'az' ? to.az : to.en); } }, 120); return () => clearInterval(i); }, [s.phase, s.benching]);
   useEffect(() => { if (s.phase === 'menu') game.current?.spawnPlace(place); }, [place, s.phase]);
   useEffect(() => { if (!s.garage && s.phase !== 'loading') game.current?.closeRoom(); }, [s.garage, s.phase]);
@@ -72,19 +77,21 @@ export function App() {
     {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
     {s.phase === 'menu' && s.garage && <Garage g={g} select={select} restyle={restyle} upgrade={upgrade} close={() => garage(false)} drive={() => void enter()} />}
     {s.phase === 'menu' && !s.garage && s.school && <School start={learn} close={() => s.set({ school: false })} />}
-    {s.phase === 'menu' && !s.garage && !s.school && <Home g={g} place={place} pick={setPlace} enter={(save, to) => void enter(save, to)} garage={() => garage(true)} touch={touch} options={<>{Time}{Sky}{Quality}<Gearbox set={prefs} />{Lang}{Volume}</>} />}
-    {s.phase === 'loading' && !s.benching && <VehicleLoading g={g} cancel={() => (s.lesson ? leave(true) : s.set({ phase: 'menu' }))} />}
+    {s.phase === 'menu' && !s.garage && s.highway && <Highway start={compete} close={() => s.set({ highway: false })} />}
+    {s.phase === 'menu' && !s.garage && !s.school && !s.highway && <Home g={g} place={place} pick={setPlace} enter={(save, to) => void enter(save, to)} garage={() => garage(true)} touch={touch} options={<>{Time}{Sky}{Quality}<Gearbox set={prefs} />{Lang}{Volume}</>} />}
+    {s.phase === 'loading' && !s.benching && <VehicleLoading g={g} cancel={() => (s.lesson || s.race ? leave() : s.set({ phase: 'menu' }))} />}
     {s.phase === 'loading' && s.benching > 0 && <div className="load" role="status"><b>{t('loading')}</b><div><i style={{ width: Math.round(s.progress * 100) + '%' }} /></div></div>}
     {play && g && !s.map && <Hud g={g} touch={touch} />}
     {touch && s.phase === 'driving' && g && !s.map && <Touch g={g} />}
     {s.map && g && <MapView g={g} />}
-    {s.phase === 'paused' && s.result && <Results again={() => learn(s.result!.id)} start={learn} list={() => leave(true)} />}
-    {s.phase === 'paused' && !s.map && !s.result && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
+    {s.phase === 'paused' && s.result && <Results again={() => learn(s.result!.id)} start={learn} list={leave} />}
+    {s.phase === 'paused' && s.raceResult && <RaceResults again={() => compete(s.raceResult!.id)} start={compete} list={leave} />}
+    {s.phase === 'paused' && !s.map && !s.result && !s.raceResult && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
       {s.bench && <BenchTable />}
-      <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button>{s.lesson ? <><button className="alt" id="restart-lesson" onClick={() => learn(s.lesson!.id)}>{told(s.lang, UI.again)}</button><button className="alt" id="leave-lesson" onClick={() => leave(true)}>{told(s.lang, UI.leave)}</button></> : <button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button>}</div>
-      {!s.bench && <><Gearbox set={prefs} />{Time}{Sky}{!s.lesson && Quality}{Lang}{Volume}
+      <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button>{s.lesson ? <><button className="alt" id="restart-lesson" onClick={() => learn(s.lesson!.id)}>{told(s.lang, UI.again)}</button><button className="alt" id="leave-lesson" onClick={leave}>{told(s.lang, UI.leave)}</button></> : s.race ? <><button className="alt" id="restart-challenge" onClick={() => compete(s.race!.id)}>{told(s.lang, RACE.again)}</button><button className="alt" id="leave-challenge" onClick={leave}>{told(s.lang, RACE.leave)}</button></> : <button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button>}</div>
+      {!s.bench && <><Gearbox set={prefs} />{!s.race && <>{Time}{Sky}</>}{!s.lesson && !s.race && Quality}{Lang}{Volume}
         <fieldset className="seg"><legend>{t('auto')}</legend><button aria-pressed={s.auto} onClick={() => prefs({ auto: true })}>{t('on')}</button><button aria-pressed={!s.auto} onClick={() => prefs({ auto: false })}>{t('off')}</button></fieldset>
-        <h2 className="keys-title">{t('keys')}</h2><Keys all />{!touch && <button className="alt" id="open-keys" onClick={() => s.set({ settings: true })}>{t('keySet')}</button>}{!s.lesson && <button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button>}</>}
+        <h2 className="keys-title">{t('keys')}</h2><Keys all />{!touch && <button className="alt" id="open-keys" onClick={() => s.set({ settings: true })}>{t('keySet')}</button>}{!s.lesson && !s.race && <button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button>}</>}
     </section>}
     {s.settings && (s.phase === 'menu' || s.phase === 'paused') && <ControlSettings set={prefs} close={() => s.set({ settings: false })} />}
     {s.perfOpen && <PerfPanel />}
@@ -110,7 +117,7 @@ function TimeSet({ set }: { set: (c: Partial<ClockSet>) => void }) {
     <p>{t('dayLen')}</p>{LENGTHS.map((n) => <button key={n} data-len={n} aria-pressed={len === n} onClick={() => set({ at: useStore.getState().hud.hour, len: n })}>{min(n)}</button>)}</fieldset>;
 }
 function Hud({ g, touch }: { g: Game; touch: boolean }) {
-  const lesson = useStore((s) => !!s.lesson), h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, lang = useStore((s) => s.lang), binds = useStore((s) => s.binds), [help, setHelp] = useState(true);
+  const school = useStore((s) => !!s.lesson), race = useStore((s) => !!s.race), lesson = school || race, h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, lang = useStore((s) => s.lang), binds = useStore((s) => s.binds), [help, setHelp] = useState(true);
   useEffect(() => { const i = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(i); }, []); const C = 2 * Math.PI * 54 * 0.75;
   return <div className="hud">
     {h.hasRoute && !b && <div className="sign" id="guide">{h.routing || !h.step ? <div><b>{t('rerouting')}</b></div> : <><TurnIcon s={h.step} />
@@ -119,7 +126,7 @@ function Hud({ g, touch }: { g: Game; touch: boolean }) {
     <MiniMap g={g} />{!b && <div className="purse"><SkyIcon k={h.sky} label={t(h.sky)} /><Purse /><time id="clock">{hhmm(h.hour)}</time></div>}
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /><circle className="rpm" cx="64" cy="64" r="46" strokeDasharray={`${h.rpm * 2 * Math.PI * 46 * 0.75} 999`} data-red={h.rpm > 0.93} /></svg><strong>{v}</strong><span>km/h <b id="gear" data-n={h.gear === 'N'}>{h.gear}</b></span>{h.limit > 0 && <em>{h.limit}</em>}</div>
-    {lesson && <LessonHud touch={touch} />}
+    {school && <LessonHud touch={touch} />}{race && <RaceHud touch={touch} />}
     {!b && <Dash g={g} touch={touch} />}
     {!b && !lesson && <Tank g={g} />}{!b && !lesson && <ServicePanel g={g} />}
     {help && !b && !lesson && <div className="help"><Keys /></div>}

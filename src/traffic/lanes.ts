@@ -30,11 +30,13 @@ export const bend = (a: Way, b: Way) => wrap(heading(b, false) - heading(a, true
 export const offsetOf = (l: Link, k: number) => laneOffset(l.road.cls, l.road.oneway, l.road.link, k);
 
 /** The drivable graph of the loaded map. Nodes are the ends of the road pieces, which the map cuts at every junction. */
+/** side: 1 the slip road is to the right of the main road, -1 to the left */
+export interface Beside { side: 1 | -1; push: Float32Array }
 export class LaneGraph {
   nodes = new Map<string, Node>(); links: Link[] = []; /** main roads */ main: Link[] = []; private made = new WeakMap<Road[], Link[]>();
   /** Links are kept while their chunk is loaded, so cars on them drive on through a rebuild. */
   rebuild(chunks: Iterable<[string, { roads: Road[] }]>) {
-    this.nodes.clear(); this.links = []; this.main = [];
+    this.nodes.clear(); this.links = []; this.main = []; this.besides.clear();
     for (const [k, p] of chunks) { let L = this.made.get(p.roads); if (!L) { const [cx, cz] = k.split(',').map(Number); L = p.roads.filter(usable).map((r) => this.link(r, cx * CHUNK, cz * CHUNK)).filter((l) => l.len > 0.3); this.made.set(p.roads, L); } for (const l of L) { this.links.push(l); if (l.road.cls <= 4) this.main.push(l); } }
     for (const l of this.links) for (const end of [0, 1] as const) { const n = this.node(l, end, true)!; if (end === 0 || !l.road.oneway) n.out.push({ link: l, dir: end ? -1 : 1 }); if (end === 1 || !l.road.oneway) n.in.push({ link: l, dir: end ? 1 : -1 }); }
     for (const n of this.nodes.values()) n.arms = new Set([...n.out, ...n.in].map((w) => w.link)).size;
@@ -49,6 +51,16 @@ export class LaneGraph {
   private node(l: Link, end: 0 | 1, make = false) { const P = l.road.pts, i = end ? P.length - 2 : 0, x = P[i] + l.ox, z = P[i + 1] + l.oz, k = key(x, z); let n = this.nodes.get(k); if (!n && make) this.nodes.set(k, (n = { x, z, out: [], in: [], arms: 0 })); return n; }
   /** The node a way leads to; undefined once its chunk is gone. */
   end(w: Way) { return this.node(w.link, w.dir > 0 ? 1 : 0); }
+  private besides = new Map<Link, Beside | null>();
+  /** Slip roads are drawn from the middle of the main road. Where one still lies on it, drivers keep to the outer lane: how far to move over, every 4 m. Fast roads only: in town the pieces are too short to change lanes in. */
+  beside(l: Link): Beside | null {
+    if (!l.road.link || !l.road.oneway) return null; let r = this.besides.get(l); if (r !== undefined) return r; const n = Math.ceil(l.len / 4) + 1, e = new Float32Array(n).fill(99), w = new Float32Array(n); let far = 0;
+    for (let i = 0; i < n; i++) { const p = along(l, Math.min(l.len, i * 4), 1, A), x = p.x, z = p.z, tx = p.tx, tz = p.tz; for (const m of this.main) {
+      if (m.road.link || !m.road.oneway || m.road.speed < 70) continue; const P = m.road.pts, X = x - m.ox, Z = z - m.oz; for (let k = 0; k + 3 < P.length; k += 2) { const bx = P[k + 2] - P[k], bz = P[k + 3] - P[k + 1], L = Math.hypot(bx, bz) || 1, t = ((X - P[k]) * bx + (Z - P[k + 1]) * bz) / L; if (t < -1 || t > L + 1 || (bx * tx + bz * tz) / L < 0.8) continue; const q = ((Z - P[k + 1]) * bx - (X - P[k]) * bz) / L; if (Math.abs(q) < Math.min(m.hw + 1, Math.abs(e[i]))) { e[i] = q; w[i] = offsetOf(m, 0); } } }
+      if (e[i] < 90 && Math.abs(e[i]) > Math.abs(far)) far = e[i]; }
+    const side = far < -0.7 ? -1 : 1; let any = false; const push = new Float32Array(n); for (let i = 0; i < n; i++) if (e[i] < 90 && e[i] * side < w[i]) { push[i] = side * w[i] - e[i]; any = true; }
+    r = any ? { side, push } : null; this.besides.set(l, r); return r;
+  }
   /** The roundabout a one-way link is part of: a small loop driven anticlockwise and close to a circle. */
   private loop(first: Link): Link[] | null {
     const q = [first], start = this.node(first, 0); let L = first.len, c = first;
