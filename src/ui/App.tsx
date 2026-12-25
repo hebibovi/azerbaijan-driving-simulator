@@ -8,9 +8,11 @@ import { PLACES } from '../game/places';
 import { hasCar } from '../vehicle/carModel';
 import { cleanLooks, defaultLook, type Look, lookOf } from '../vehicle/customization';
 import { type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
+import { buy, cleanCareer, type Part } from '../vehicle/upgrades';
 import { Garage, VehicleLoading } from './Garage';
+import { Coins } from './Upgrades';
 import { type TimeMode, TIMES } from '../world/daytime';
-import { cleanGarage } from '../vehicle/service';
+import { cleanFleet } from '../vehicle/service';
 import { ServicePanel, Tank } from './Service';
 import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
@@ -25,7 +27,7 @@ export function App() {
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ car: own.id, looks, svc: cleanGarage(await kvGet('service')), time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ svc: cleanFleet(await kvGet('service')), career: cleanCareer(await kvGet('career')), car: own.id, looks, time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
@@ -37,6 +39,7 @@ export function App() {
   const unsaved = useRef(0), flush = useCallback(() => { if (unsaved.current) { clearTimeout(unsaved.current); unsaved.current = 0; void kvSet('looks', useStore.getState().looks); } }, []);
   useEffect(() => { const f = () => { if (document.hidden) flush(); }; addEventListener('pagehide', flush); document.addEventListener('visibilitychange', f); return () => { removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', f); }; }, [flush]);
   const restyle = (car: VehicleId, look: Look) => { const c = useStore.getState(); c.set({ looks: { ...c.looks, [car]: look } }); game.current?.restyle(car, look); clearTimeout(unsaved.current); unsaved.current = window.setTimeout(flush, 250); };
+  const upgrade = (car: VehicleId, part: Part) => { const c = useStore.getState(), n = buy(c.career, vehicleOf(car), part); if (!n) return false; c.set({ career: n }); void kvSet('career', n); game.current?.retune(); return true; };
   const garage = (on: boolean) => { const d = game.current?.input; if (!on) flush(); if (d) { d.drag.x = d.drag.y = 0; d.zoom = 1; } s.set({ garage: on }); };
   const enter = async (save?: boolean) => { const q = game.current!; if (!save) q.clearRoute(); if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); flush(); s.set({ autopilot: false, garage: false, phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
   useEffect(() => { if (s.phase !== 'loading' || s.benching) return; const t0 = performance.now(), i = setInterval(() => { if (performance.now() - t0 > 700 && game.current?.ready()) useStore.getState().set({ phase: 'driving' }); }, 120); return () => clearInterval(i); }, [s.phase, s.benching]);
@@ -50,7 +53,7 @@ export function App() {
   return <div className="app" data-phase={s.phase} data-touch={touch} ref={host}>
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
     {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
-    {s.phase === 'menu' && s.garage && <Garage g={g} select={select} restyle={restyle} close={() => garage(false)} drive={() => void enter()} />}
+    {s.phase === 'menu' && s.garage && <Garage g={g} select={select} restyle={restyle} upgrade={upgrade} close={() => garage(false)} drive={() => void enter()} />}
     {s.phase === 'menu' && !s.garage && <main className="menu">
       <h1>{t('title')}</h1><p className="tag">{t('tagline')}</p>
       <div className="car-row"><div><span>{t('car')}</span><b>{vehicleOf(s.car).name}</b></div><button className="alt" id="open-garage" onClick={() => garage(true)}>{t('garage')}</button></div>
@@ -72,12 +75,13 @@ export function App() {
         <h2 className="keys-title">{t('keys')}</h2><Keys /><button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button></>}
     </section>}
     {s.perfOpen && <PerfPanel />}
-    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t(s.toast)}</div>}
+    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t(s.toast)}{s.toast === 'arrive' && s.bonus > 0 && <> +<Coins n={s.bonus} /></>}</div>}
   </div>;
 }
 function Keys() { const t = useT(); return <dl className="keys">{([['W A S D', 'kDrive'], ['S', 'kBack'], ['Space', 'kHand'], ['C', 'kCam'], ['R', 'kReset'], ['M', 'kMap'], ['N', 'kTime'], ['H', 'kHorn'], ['E', 'kUse'], ['G', 'kFuel'], ['T', 'kAuto'], ['P', 'kPerf'], ['Esc', 'kPause']] as [string, Key][]).map(([k, d]) => <div key={k}><dt>{k}</dt><dd>{t(d)}</dd></div>)}<div><dt>↔</dt><dd>{t('kLook')}</dd></div></dl>; }
 export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(m / 10) * 10) + ' m');
 export const dur = (s: number, t: (k: Key) => string) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} ${t('h')} ${m % 60} ${t('min')}`; };
+function Purse() { return <Coins n={useStore((s) => s.career.coins)} id="purse" />; }
 function Hud({ g }: { g: Game }) {
   const h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, [help, setHelp] = useState(true);
   useEffect(() => { const i = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(i); }, []); const C = 2 * Math.PI * 54 * 0.75;
@@ -85,7 +89,7 @@ function Hud({ g }: { g: Game }) {
     {h.hasRoute && !b && <div className="sign">{h.turnIn > 0 && <svg viewBox="0 0 48 48" aria-hidden="true" style={{ transform: h.turnDir < 0 ? 'scaleX(-1)' : undefined }}><path d="M14 43V24q0-9 9-9h9" fill="none" stroke="#fff" strokeWidth="7" /><path d="M30 4l14 11-14 11z" fill="#fff" /></svg>}
       <div>{h.turnIn > 0 ? <><b>{dist(h.turnIn)}</b><span>{h.turnName || t(h.turnDir < 0 ? 'left' : 'right')}</span></> : <b>{g.dest?.name || t('arriveIn')}</b>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · T' : ''}</small></div></div>}
     {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
-    <MiniMap g={g} />
+    <MiniMap g={g} />{!b && <div className="purse"><Purse /></div>}
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /></svg><strong>{v}</strong><span>km/h {h.gear}</span>{h.limit > 0 && <em>{h.limit}</em>}</div>
     {!b && <Tank g={g} />}{!b && <ServicePanel g={g} />}

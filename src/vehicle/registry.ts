@@ -39,6 +39,6 @@ export type VehicleId = (typeof VEHICLES)[number]['id'];
 /** An id from storage may be unknown after an update; fall back to the first vehicle. */
 export const vehicleOf = (id: string | undefined): Vehicle & { id: VehicleId } => VEHICLES.find((v) => v.id === id) ?? VEHICLES[0];
 
-/** Handling as 0..1 bars, scaled over the range the registry covers. */
-export const HANDLING = { grip: [7, 11], brake: [8, 14], maxSteer: [0.5, 0.68], offroad: [0, 1] } as const satisfies Partial<Record<keyof Tune, readonly [number, number]>>;
-export const rating = (v: Vehicle, k: keyof typeof HANDLING) => Math.min(1, Math.max(0.04, (v.handling[k] - HANDLING[k][0]) / (HANDLING[k][1] - HANDLING[k][0])));
+/** Handling as 0..1 bars, scaled over the range from the weakest stock car to the best upgraded one. */
+export const HANDLING = { grip: [7, 12.6], brake: [8, 17.6], maxSteer: [0.5, 0.72], offroad: [0, 1] } as const satisfies Partial<Record<keyof Tune, readonly [number, number]>>;
+export const rating = (h: Tune, k: keyof typeof HANDLING) => Math.min(1, Math.max(0.04, (h[k] - HANDLING[k][0]) / (HANDLING[k][1] - HANDLING[k][0])));

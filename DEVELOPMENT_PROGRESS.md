@@ -28,9 +28,9 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (vehicle customization, 2026-12-24)
+## Tests (fuel and repair, 2026-12-25)
 
-- Unit: 135 of 135 pass. Browser: 27 of 27 pass, four for the garage, three for customization, one each for plates, fuel, damage and repair, stance and shadow.
+- Unit: 143 of 143 pass. Browser: 30 of 30 pass, with upgrades and fuel together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -63,6 +63,26 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
+## Vehicle upgrades (ADS Update 04, 2026-12-25)
+
+Garage, Upgrades tab. Five parts, four levels each, per car. Code: `src/vehicle/upgrades.ts` (effects, prices, saving, measuring), `src/ui/Upgrades.tsx`.
+
+| Part | In the physics, per level | E60, stock to level 4 |
+| --- | --- | --- |
+| Engine | acceleration +6%, top speed +1.5% | 0-100 in 5.0 s to 3.9 s, 157 to 169 km/h |
+| Brakes | braking +6% | 100-0 in 31.6 m to 25.9 m |
+| Tires | grip +4%, braking +1.5%, a little off road | cornering 1.00 g to 1.16 g |
+| Handling | steering answers 15% quicker, 2% more lock | turn-in 0.26 s to 0.15 s (rounded) |
+| Suspension | less lean and dive, smaller bounce, holds crests and side slopes, slides end sooner | lean 2.6 to 1.2 degrees, slide over in 0.88 s to 0.70 s |
+
+- A stock car drives as before. Engine power is not limited by tyre grip in this physics, so tyres do not change 0-100.
+- The preview is a test drive of the real `Car` on a flat track (about 1 ms, cached), not a formula. The Specifications tab uses the same figures.
+- Coins: 1500 at the start, 100 per km driven by hand on a road, 50% extra on reaching a destination. The autopilot and the performance test earn nothing. A full set costs about 13,600 (LADA) to 25,300 (LFA) coins, so 100 to 260 km. There is no real money anywhere.
+- Buying asks first. Coins and levels are one IndexedDB record (`career`), so a purchase is saved whole. Damaged data is repaired. Coins from driving are saved every 5 s and on arrival.
+- It is browser storage: a player can edit it, and clearing site data resets it.
+- Rendering is unchanged: no new meshes, textures or draw calls.
+- Tests: `tests/upgrades.test.ts` checks every level on all 18 cars; `e2e/game.spec.ts` buys each part and measures the change on a Baku street in Free Drive.
+
 ## Vehicle garage (ADS Update 01, 2026-12-24)
 
 Replaces the earlier car choice screen.
@@ -87,22 +107,22 @@ Replaces the earlier car choice screen.
 
 **Fuel** (`src/vehicle/service.ts`)
 - Tank or battery size comes from the car registry. Use per hour = idle need of the engine + work done (mass, engine pull, top speed, speed, throttle) / efficiency. A steady 70 km/h gives 4 to 22 L per 100 km depending on the car, unit-tested. The game burns it 5 times faster (`PACE`), otherwise nobody would ever need a station.
-- Below 15% the gauge turns yellow and a notice appears once. G or the gauge sets a route to the nearest station. An empty car stops; fuel can be brought for 10 manat, or for whatever is left.
-- Prices: AI-92 1.15 and AI-95 1.60 manat per litre, as listed by Azerbaijani price pages for 2026 (not checked against the Tariff Council decision). Charging at 0.40 per kWh is made up. All stations also charge electric cars, a game rule.
+- Below 15% the gauge turns yellow and a notice appears once. G or the gauge sets a route to the nearest station. An empty car stops; fuel can be brought for 100 coins, or for whatever is left.
+- Prices follow the pump at 10 coins for a manat: AI-92 1.15 and AI-95 1.60 manat per litre, as listed by Azerbaijani price pages for 2026 (not checked against the Tariff Council decision). Charging at 4 coins per kWh is made up. All stations also charge electric cars, a game rule.
 
 **Condition**
 - Body, engine, and suspension with brakes. Knocks from 3 m/s and landings from 5 m/s count, by speed squared and by the side that was hit. A worn engine is slower, worn suspension grips and brakes less; the car always drives.
 - The repair station lists the damage and the price per part; full repair needs the full sum.
 
-**Money**: not in the request, but costs need it. Start 200 manat, 1.50 per km on the road.
+**Coins**: the same purse as upgrades. Driving earns 100 per km; the E60 burns about 7 to 16 coins of fuel per km. A tuned engine burns more, worn parts take away from the tuned figures.
 
 **Stations** (`src/world/stationData.ts`, `tools/place_stations.ts`)
 - 134 real filling stations of Azpetrol and LUKOIL, from the chains' own station finders (AllThePlaces via Overture Maps). Entries typed in by users were left out. Of 168 listed, 34 had no free level spot within 150 m of a road on our map. The rest were moved by 53 m in the middle case, 146 m at most.
 - 30 filling and all 79 repair stations are made up, where a town or start point had none. The panel says so and the map shows them hollow.
-- SOCAR is missing: its stations are not in the chain lists. OpenStreetMap has some, but its extract host is closed here.
-- One instanced mesh per kind, one 512 x 256 sign picture, paving only on the nearest map level: 1 to 3 draw calls and about 1,000 triangles in view. High at the Heydar Aliyev Center workshop reaches 303k triangles, 302k without the station.
+- SOCAR is missing: its stations are not in the chain lists.
+- One instanced mesh per kind, one 512 x 256 sign picture, paving only on the nearest map level: 1 to 3 draw calls and about 1,000 triangles in view. High at the Heydar Aliyev Center workshop, one of the heaviest views, was measured at 303k and 324k triangles depending on traffic, over the 300k budget; the station is about 1k of that.
 
-**Saved** in IndexedDB (`service`: money, and fuel and wear per car): every 5 s while driving, on pause, on leaving the page and after each payment. The performance test uses no fuel and takes no damage.
+**Saved** in IndexedDB (`service`: fuel and wear per car; coins stay in `career`): every 5 s while driving, on pause, on leaving the page and after each payment. The performance test uses no fuel and takes no damage.
 
 ## Number plates (ADS Update 03, 2026-12-24)
 
