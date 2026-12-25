@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Signals } from './signals';
 
 /** Where a car's lamps are, in its own space (front is -z): the right-hand lamp of each pair. */
-export interface LampSpots { front: THREE.Vector3; rear: THREE.Vector3; turnF: THREE.Vector3; turnR: THREE.Vector3 }
+export interface LampSpots { front: THREE.Vector3; rear: THREE.Vector3; turnF: THREE.Vector3; turnR: THREE.Vector3; /** the left headlamp is smashed */ dead?: boolean }
 /** Windscreen as a flat pane: the middle of its lower edge, the way up, and its length. */
 export interface Pane { at: THREE.Vector3; up: THREE.Vector3; len: number }
 
@@ -22,7 +22,7 @@ export class PlayerLamps {
   update(at: LampSpots, s: Signals, night: number, brake: boolean, reverse: boolean) {
     this.n = 0; const wide = 0.42 + 0.38 * night;
     for (const k of [-1, 1]) {
-      if (s.lit) { const h = s.beam ? 1.35 : 0.95; this.add(at.front, k, h, h * 0.96, h * 0.86, wide * (s.beam ? 1.35 : 1)); }
+      if (s.lit && !(at.dead && k < 0)) { const h = s.beam ? 1.35 : 0.95; this.add(at.front, k, h, h * 0.96, h * 0.86, wide * (s.beam ? 1.35 : 1)); }
       if (brake) this.add(at.rear, k, 1.1, 0.05, 0.03, 0.46); else if (s.lit) this.add(at.rear, k, 0.5, 0.025, 0.015, 0.36);
       if (k < 0 ? s.left : s.right) { this.add(at.turnF, k, 1.25, 0.42, 0.02, 0.42); this.add(at.turnR, k, 1.25, 0.42, 0.02, 0.42); }
       if (reverse) this.add(new THREE.Vector3(at.rear.x * 0.74, at.rear.y - 0.05, at.rear.z), k, 0.8, 0.8, 0.78, 0.22);

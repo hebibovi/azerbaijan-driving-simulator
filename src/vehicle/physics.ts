@@ -3,11 +3,10 @@ import type { Ground, Hit } from '../world/ground';
 
 export interface Controls { throttle: number; brake: number; steer: number; hand: boolean; /** the brake was pressed anew since the last frame, even if the release fell between two frames */ again?: boolean; /** the driver leaves the gears to the car, whatever the player chose (autopilot) */ auto?: boolean }
 export interface CarState { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; yawRate: number; steer: number; /** slope of the road under the wheels: nose up, right side up */ pitch: number; roll: number; /** the body alone, on its springs: nose up, right side up */ dive: number; lean: number; bounce: number; grounded: boolean; onRoad: boolean; wheel: number; slip: number; impact: number; /** 0 gripping .. 1 fully sliding */ drift: number }
-export type Where = 'front' | 'rear' | 'side' | 'down';
 export const DT = 1 / 60, G = 9.81;
 export const SPEC = { wheelbase: 2.7, track: 1.56, halfLen: 2.25, halfWid: 0.92, engine: 7.2, top: 55, reverseTop: 9, brake: 12, roll: 0.16, drag: 0.0011, grip: 9.6, maxSteer: 0.6, offroad: 0 };
 /** What differs from car to car; SPEC is the reference car. engine is m/s² from standstill, top is m/s before drag, offroad 0..1 is how little the car loses off the road. */
-export interface Tune { engine: number; top: number; brake: number; grip: number; maxSteer: number; offroad: number; /** how quickly the steering answers, 1 = stock */ response?: number; /** 0 stock .. 1 best suspension: less body movement, more hold over crests, slides end sooner */ stability?: number }
+export interface Tune { engine: number; top: number; brake: number; grip: number; maxSteer: number; offroad: number; /** how quickly the steering answers, 1 = stock */ response?: number; /** the car drifts to one side by itself: share of full lock, right is positive */ pull?: number; /** 0 stock .. 1 best suspension: less body movement, more hold over crests, slides end sooner */ stability?: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const newCar = (): CarState => ({ x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, steer: 0, pitch: 0, roll: 0, dive: 0, lean: 0, bounce: 0, grounded: true, onRoad: true, wheel: 0, slip: 0, impact: 0, drift: 0 });
 /** Maximum steering lock falls with speed so that lane changes stay controllable on a keyboard. */
@@ -30,7 +29,7 @@ export class Car {
   neutral() { if (this.gear) this.gear = 0; else if (this.speed < -1.5) this.gear = -1; else { this.gear = 1; while (this.gear < GEARS.length && this.rev(this.gear) > 0.85) this.gear++; } }
   s = newCar(); prev = newCar(); private hits: Hit[] = []; private acc = 0; private roadT = 0; private pv = 0; private rv = 0; private bv = 0; private thr = 0; private brk = 0; private reverse = true; /** last place on a road */ lastSafe = { x: 0, z: 0, yaw: 0 };
   /** other cars as circles */ obstacles: { x: number; z: number; y: number; vx: number; vz: number; r: number; hit?: (ix: number, iz: number) => void }[] = [];
-  /** performance of the chosen car */ power: Tune = SPEC; /** a knock: closing speed in m/s and where it landed */ onHit: ((v: number, where: Where) => void) | null = null;
+  /** performance of the chosen car */ power: Tune = SPEC; /** a knock: speed in m/s, and the direction the car was pushed in its own frame (forward, right), a unit vector */ onHit: ((v: number, along: number, side: number) => void) | null = null; /** a landing: falling speed in m/s */ onLand: ((v: number) => void) | null = null;
   constructor(public ground: Ground, private roadDist: (x: number, z: number) => number = () => 0) {}
   get speed() { const s = this.s; return s.vx * Math.sin(s.yaw) - s.vz * Math.cos(s.yaw); }
   place(x: number, z: number, yaw: number, y = Infinity) { this.s = { ...newCar(), x, z, yaw, y: this.ground.height(x, z, y) }; this.prev = { ...this.s }; this.acc = 0; this.pv = this.rv = this.bv = this.thr = this.brk = 0; this.reverse = true; this.gear = 1; this.cut = 0; this.rpm = IDLE; this.braking = false; this.lastSafe = { x, z, yaw }; }
@@ -58,7 +57,7 @@ export class Car {
     const side = Math.abs(vl); if (s.grounded && c.hand && av > 5) s.drift = Math.min(1, s.drift + DT * 4); else if (s.drift > 0 && c.throttle > 0.4 && side > 1.1 && av > 4.5 && c.brake <= 0) s.drift = Math.max(0.55, s.drift - DT * 0.25); else s.drift = Math.max(0, s.drift - DT * 1.9 * (1 + firm));
     const grip = T.grip * (s.onRoad ? 1 : 0.62 + 0.26 * T.offroad) * (1 - 0.6 * s.drift);
     // steering: quick to centre, slower to lock
-    const want = clamp(c.steer, -1, 1) * steerLimit(av, T.maxSteer), rate = (Math.abs(want) < Math.abs(s.steer) || want * s.steer < 0 ? 3.6 : 2) * DT * T.maxSteer * quick / (1 + av / 28);
+    const want = clamp(c.steer + (T.pull ?? 0) * Math.min(1, av / 8), -1, 1) * steerLimit(av, T.maxSteer), rate = (Math.abs(want) < Math.abs(s.steer) || want * s.steer < 0 ? 3.6 : 2) * DT * T.maxSteer * quick / (1 + av / 28);
     s.steer += clamp(want - s.steer, -rate * 1.6, rate * 1.6);
     // surface under the wheels
     const hb = S.wheelbase / 2, ht = S.track / 2, H = (a: number, b: number) => this.ground.height(s.x + fx * a + rx * b, s.z + fz * a + rz * b, s.y);
@@ -88,7 +87,7 @@ export class Car {
     let ny = this.ground.height(s.x + fx2 * hb, s.z + fz2 * hb, s.y) * 0.5 + this.ground.height(s.x - fx2 * hb, s.z - fz2 * hb, s.y) * 0.5, mid = this.ground.height(s.x, s.z, s.y); ny = Math.max(ny, mid - 0.09); void gy;   // the belly must clear a crest
     const free = s.y + s.vy * DT - 0.5 * G * DT * DT;
     if (s.grounded ? free <= ny + (0.06 + av * 0.0012) * (1 + firm) : free <= ny) {
-      if (!s.grounded) { const im = Math.max(0, -s.vy); this.bv -= Math.min(1.6, im * 0.22) * (1 - 0.5 * firm); s.impact = Math.max(s.impact, im * 0.5); if (im > 1) this.onHit?.(im, 'down'); }
+      if (!s.grounded) { const im = Math.max(0, -s.vy); this.bv -= Math.min(1.6, im * 0.22) * (1 - 0.5 * firm); s.impact = Math.max(s.impact, im * 0.5); if (im > 1) this.onLand?.(im); }
       const nv = (ny - s.y) / DT; const lim = 1 + av * 0.45; s.vy = clamp(nv, -lim, lim); s.y = ny; s.grounded = true;
     } else { s.vy -= G * DT; s.y = free; s.grounded = false; }
     this.collide();
@@ -106,14 +105,14 @@ export class Car {
     for (let pass = 0; pass < 2; pass++) for (const o of [1.32, 0, -1.32]) {
       const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), px = s.x + fx * o, pz = s.z + fz * o;
       this.ground.walls(px, pz, R, s.y, this.hits); let h: Hit | null = null; for (const q of this.hits) if (!h || q.depth > h.depth) h = q;
-      if (h) this.push(h.nx, h.nz, h.depth, o, 0, 0, 0.18);
-      for (const b of this.obstacles) { const dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz), r = R + b.r; if (d < r && d > 1e-4 && Math.abs(b.y - s.y) < 2.5) { const j = this.push(dx / d, dz / d, r - d, o, b.vx, b.vz, 0.1); if (j > 0) b.hit?.((-dx / d) * j, (-dz / d) * j); } }
+      if (h) this.push(h.nx, h.nz, h.depth, o, 0, 0, 0.18, 1);
+      for (const b of this.obstacles) { const dx = px - b.x, dz = pz - b.z, d = Math.hypot(dx, dz), r = R + b.r; if (d < r && d > 1e-4 && Math.abs(b.y - s.y) < 2.5) { const j = this.push(dx / d, dz / d, r - d, o, b.vx, b.vz, 0.1, 0.75); if (j > 0) b.hit?.((-dx / d) * j, (-dz / d) * j); } }
     }
   }
   /** Positional correction plus an impulse with friction and a yaw kick; returns the closing speed. */
-  private push(nx: number, nz: number, depth: number, arm: number, ox: number, oz: number, rest: number) {
+  private push(nx: number, nz: number, depth: number, arm: number, ox: number, oz: number, rest: number, /** share of the blow this car takes: another car gives way, a wall does not */ share: number) {
     const s = this.s; s.x += nx * depth; s.z += nz * depth; const rvx = s.vx - ox, rvz = s.vz - oz, vn = rvx * nx + rvz * nz; if (vn >= 0) return 0;
     s.vx -= nx * vn * (1 + rest); s.vz -= nz * vn * (1 + rest); const tx = -nz, tz = nx, vt = s.vx * tx + s.vz * tz, f = clamp(vt, vn * 0.25, -vn * 0.25); s.vx -= tx * f; s.vz -= tz * f;
-    const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw); s.yawRate += clamp((fx * nz - fz * nx) * arm * -vn * 0.16, -1.6, 1.6) * (1 - 0.35 * (this.power.stability ?? 0)); s.impact = Math.max(s.impact, -vn); const along = fx * nx + fz * nz; this.onHit?.(-vn, along < -0.6 ? 'front' : along > 0.6 ? 'rear' : 'side'); return -vn;
+    const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw); s.yawRate += clamp((fx * nz - fz * nx) * arm * -vn * 0.16, -1.6, 1.6) * (1 - 0.35 * (this.power.stability ?? 0)); s.impact = Math.max(s.impact, -vn); this.onHit?.(-vn * share, fx * nx + fz * nz, fx * nz - fz * nx); return -vn;
   }
 }

@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { CHUNK } from '../src/core/geo';
-import { SPEC } from '../src/vehicle/physics';
+import { Car, type Controls, SPEC } from '../src/vehicle/physics';
+import type { Ground, Hit } from '../src/world/ground';
 import { VEHICLES, vehicleOf } from '../src/vehicle/registry';
-import { burn, burnRate, cleanFleet, condition, fresh, type Fleet, hurt, PACE, peakPower, pour, PRICE, quote, repair, rescue, RESCUE, stateOf, worn } from '../src/vehicle/service';
+import { burn, burnRate, cleanFleet, condition, fresh, type Fleet, hurt, land, PACE, PARTS, type Zones, peakPower, pour, PRICE, quote, repair, rescue, RESCUE, stateOf, worn } from '../src/vehicle/service';
 import { STOCK, tuned } from '../src/vehicle/upgrades';
 import { buildChunk } from '../src/world/mesher';
 import { decodePack, Far, packFor, type Manifest } from '../src/world/pack';
@@ -12,6 +13,10 @@ import { fromSite, inService, nearestStation, onPad, STATIONS, stationsNear, toS
 const e60 = vehicleOf('e60'), lada = vehicleOf('lada'), eqs = vehicleOf('eqs'), garage = (): Fleet => ({});
 /** Throttle that holds a steady speed on a level road, then litres per 100 km without PACE. */
 const per100 = (v: typeof e60, kmh: number) => { const s = kmh / 3.6, T = v.handling, need = (SPEC.roll + SPEC.drag * s * s) / (T.engine * (1 - (s / T.top) ** 1.6)); return (burnRate(v, s, need) / kmh) * 100; };
+
+const KEY = (o: Partial<Controls>): Controls => ({ throttle: 0, brake: 0, steer: 0, hand: false, ...o });
+/** Level ground, with one endless wall `d` metres from the start point if asked for; n points from the wall to the car. */
+const road = (w: { nx: number; nz: number; d: number } | null = null) => ({ height: () => 0, walls: (x: number, z: number, r: number, _y: number, out: Hit[]) => { out.length = 0; if (w) { const gap = x * w.nx + z * w.nz + w.d; if (gap < r) out.push({ nx: w.nx, nz: w.nz, depth: r - gap } as Hit); } return out; } }) as unknown as Ground;
 
 describe('fuel', () => {
   it('every car has its own tank and starts full', () => { for (const v of VEHICLES) expect(fresh(v).fuel).toBe(v.fuel.capacity); expect(new Set(VEHICLES.map((v) => v.fuel.capacity)).size).toBeGreaterThan(8); for (const v of VEHICLES) expect(v.fuel.type === 'electric').toBe(v.fuel.unit === 'kWh'); });
@@ -26,18 +31,42 @@ describe('fuel', () => {
   it('a stranded car always gets going', () => { const g = garage(), c = stateOf(g, e60); expect(rescue(g, e60)).toBe(false); c.fuel = 0; expect(rescue(g, e60)).toBe(true); expect(c.fuel).toBeCloseTo(70 * RESCUE.share); });
 });
 describe('condition and repair', () => {
-  it('small knocks leave no mark, hard ones hurt the part they hit', () => {
-    const c = fresh(e60); expect(hurt(c, 2.9, 'front')).toBe(false); expect(hurt(c, 5, 'down')).toBe(false); expect(condition(c)).toBe(1); hurt(c, 14, 'front'); expect(c.body).toBeCloseTo(0.746, 2); expect(c.engine).toBeLessThan(1); expect(c.chassis).toBe(1);
-    const s = fresh(e60); hurt(s, 14, 'side'); expect(s.engine).toBe(1); expect(s.chassis).toBeLessThan(1); const r = fresh(e60); hurt(r, 14, 'rear'); expect([r.engine, r.chassis]).toEqual([1, 1]); for (let i = 0; i < 99; i++) hurt(c, 40, 'front'); expect(c.body).toBe(0);
+  it('damage grows with speed and lands on the zone that was hit', () => {
+    const c = fresh(e60); expect(hurt(c, 2.9, -1, 0)).toBe(false); expect(land(c, 5)).toBe(false); expect(condition(c)).toBe(1); hurt(c, 14, -1, 0); expect(c.front).toBeCloseTo(0.685, 2); expect([c.rear, c.left, c.right, c.wheels]).toEqual([1, 1, 1, 1]);
+    const at = (v: number) => { const q = fresh(e60); hurt(q, v, -1, 0); return 1 - q.front; }; expect(at(5)).toBeLessThan(0.02); expect(at(20)).toBeGreaterThan(at(10) * 4); expect(at(28)).toBe(1); for (let i = 0; i < 99; i++) hurt(c, 40, -1, 0); expect(c.front).toBe(0);
+    const w = fresh(e60); land(w, 10); expect(w.wheels).toBeCloseTo(0.9); expect(w.front).toBe(1);
   });
-  it('wear costs speed and grip but the car still drives; a sound car is unchanged', () => { expect(worn(e60.handling, fresh(e60))).toEqual({ ...e60.handling }); const w = worn(e60.handling, { fuel: 1, body: 0, engine: 0, chassis: 0 }); expect(w.engine).toBeCloseTo(SPEC.engine * 0.55); expect(w.top).toBeLessThan(SPEC.top); expect(w.grip).toBeLessThan(SPEC.grip); expect(w.engine).toBeGreaterThan(3); });
+  it('each zone costs its own part of the handling; a sound car is unchanged and a wreck still drives', () => {
+    const T = e60.handling, w = (o: object) => worn(T, { ...fresh(e60), ...o }); expect(w({})).toEqual({ ...T }); expect(w({ front: 0 }).engine).toBeCloseTo(T.engine * 0.6); expect(w({ front: 0 }).grip).toBe(T.grip); expect(w({ wheels: 0 }).grip).toBeCloseTo(T.grip * 0.82); expect(w({ wheels: 0 }).maxSteer).toBeLessThan(T.maxSteer); expect(w({ wheels: 0 }).engine).toBe(T.engine);
+    expect(w({ left: 0 }).pull).toBeLessThan(0); expect(w({ right: 0 }).pull).toBeGreaterThan(0); expect(w({ rear: 0 }).brake).toBeLessThan(T.brake); for (const v of VEHICLES) { const c = new Car(road()); c.power = worn(v.handling, { front: 0, rear: 0, left: 0, right: 0, wheels: 0 }); c.place(0, 0, 0); for (let k = 0; k < 600; k++) c.step(KEY({ throttle: 1 })); expect(c.speed * 3.6, v.id).toBeGreaterThan(45); }
+  });
+  it('a damaged side pulls the car that way, and a little counter-steering holds it', () => {
+    const run = (o: object, steer = 0) => { const c = new Car(road()); c.power = worn(e60.handling, { ...fresh(e60), ...o }); c.place(0, 0, 0); c.s.vz = -15; for (let k = 0; k < 180; k++) c.step(KEY({ throttle: 0.3, steer })); return c.s.x; };
+    expect(run({})).toBeCloseTo(0, 6); expect(run({ left: 0.3 })).toBeLessThan(-0.5); expect(run({ right: 0.3 })).toBeGreaterThan(0.5); expect(Math.abs(run({ left: 0.3 }, 0.07))).toBeLessThan(0.1);
+  });
   it('the bill adds up per part, and full repair needs the full sum', () => {
-    const g = garage(), c = stateOf(g, e60); expect(quote(e60, c).total).toBe(0); expect(repair(g, e60, 999)).toBe(0); c.body = 0.5; c.engine = 0.8; const q = quote(e60, c); expect(q.body).toBe(300); expect(q.engine).toBe(180); expect(q.chassis).toBe(0); expect(q.total).toBe(480); expect(quote(vehicleOf('gt63'), c).total).toBeGreaterThan(q.total); expect(quote(lada, c).total).toBeLessThan(q.total);
-    expect(repair(g, e60, 479)).toBe(0); expect(c.body).toBe(0.5); expect(repair(g, e60, 480)).toBe(480); expect(condition(c)).toBe(1);
+    const g = garage(), c = stateOf(g, e60); expect(quote(e60, c).total).toBe(0); expect(repair(g, e60, 999)).toBe(0); c.front = 0.5; c.wheels = 0.8; const q = quote(e60, c); expect(q).toEqual({ front: 350, rear: 0, left: 0, right: 0, wheels: 80, total: 430 }); expect(quote(vehicleOf('gt63'), c).total).toBeGreaterThan(q.total); expect(quote(lada, c).total).toBeLessThan(q.total);
+    expect(repair(g, e60, 429)).toBe(0); expect(c.front).toBe(0.5); expect(repair(g, e60, 430)).toBe(430); expect(condition(c)).toBe(1);
   });
   it('saved data survives a round trip and nonsense is replaced', () => {
-    const g = garage(); Object.assign(stateOf(g, e60), { fuel: 12.5, body: 0.4 }); expect(cleanFleet(structuredClone(g))).toEqual(g); expect(cleanFleet(undefined)).toEqual({}); expect(cleanFleet({ e60: { fuel: 900, body: -4, engine: NaN }, ghost: {}, lada: 3 })).toEqual({ e60: { fuel: 70, body: 0, engine: 1, chassis: 1 } });
+    const g = garage(); Object.assign(stateOf(g, e60), { fuel: 12.5, front: 0.4, wheels: 0 }); expect(cleanFleet(structuredClone(g))).toEqual(g); expect(cleanFleet(undefined)).toEqual({}); expect(cleanFleet({ e60: { fuel: 900, front: -4, rear: NaN }, ghost: {}, lada: 3 })).toEqual({ e60: { ...fresh(e60), front: 0 } });
+    expect(cleanFleet({ e60: { fuel: 30, body: 0.7, engine: 0.6, chassis: 0.5 } })).toEqual({ e60: { ...fresh(e60), fuel: 30, front: 0.6, wheels: 0.5 } });   // the format before damage had zones
   });
+});
+describe('collisions, driven through the real car physics', () => {
+  /** Runs a car for some seconds and returns what the crash did to it. */
+  const crash = (set: (c: Car) => void, wall: Parameters<typeof road>[0] = null, k = KEY({}), t = 2, mid?: (c: Car) => void) => { const c = new Car(road(wall)), z: Zones = fresh(e60); c.onHit = (v, a, s) => void hurt(z, v, a, s); c.onLand = (v) => void land(z, v); c.place(0, 0, 0); set(c); for (let i = 0; i < t * 60; i++) { mid?.(c); c.step(k); } return z; };
+  const north = (d: number) => ({ nx: 0, nz: 1, d }), only = (z: Zones, ...hit: (keyof Zones)[]) => { for (const p of PARTS) if (hit.includes(p)) expect(z[p], p).toBeLessThan(1); else expect(z[p], p).toBe(1); };
+  it('head-on into a wall: front only, and faster is worse', () => { const a = crash((c) => { c.s.vz = -8; }, north(8)), b = crash((c) => { c.s.vz = -18; }, north(8)); only(a, 'front'); only(b, 'front'); expect(b.front).toBeLessThan(a.front - 0.2); });
+  it('reversing into a wall: rear only', () => only(crash((c) => { c.s.vz = 9; }, { nx: 0, nz: -1, d: 8 }), 'rear'));
+  it('sliding sideways into a wall: that side and the wheels', () => { only(crash((c) => { c.s.vx = 12; }, { nx: -1, nz: 0, d: 1.2 }), 'right', 'wheels'); only(crash((c) => { c.s.vx = -12; }, { nx: 1, nz: 0, d: 1.2 }), 'left', 'wheels'); });
+  it('a corner at an angle is shared by the front and the side', () => { const z = crash((c) => { c.s.yaw = Math.PI / 4; c.s.vx = 13; c.s.vz = -13; }, north(6), KEY({}), 0.6); expect(z.front).toBeLessThan(1); expect(z.left).toBeLessThan(1); expect(z.right).toBe(1); expect(z.rear).toBe(1); });
+  it('parking touch and scraping along a wall leave no mark, nor does pushing against it', () => { only(crash((c) => { c.s.vz = -2; }, north(4))); only(crash((c) => { c.s.yaw = 0.05; c.s.vx = 0.05 * 22; c.s.vz = -22; }, { nx: -1, nz: 0, d: 2 })); only(crash(() => {}, north(1.5), KEY({ throttle: 1 }), 5)); });
+  it('another car takes part of the blow, and being hit from behind damages the rear', () => {
+    const car = (z: number, vz: number) => ({ x: 0, z, y: 0, vx: 0, vz, r: 1.15 }), wall = crash((c) => { c.s.vz = -14; }, north(8)), parked = crash((c) => { c.s.vz = -14; c.obstacles = [car(-9, 0)]; }); only(parked, 'front'); expect(parked.front).toBeGreaterThan(wall.front);
+    only(crash((c) => { c.obstacles = [car(9, -14)]; }, null, KEY({}), 1.5, (c) => { c.obstacles[0].z += c.obstacles[0].vz / 60; if (Math.hypot(c.s.vx, c.s.vz) > 1) c.obstacles[0].vz = 0; }), 'rear'); const same = crash((c) => { c.s.vz = -15; c.obstacles = [car(-5, -13)]; }, null, KEY({ throttle: 0.3 }), 1, (c) => { c.obstacles[0].z -= 13 / 60; }); only(same);
+  });
+  it('a high fall hurts the wheels, a hop does not', () => { only(crash((c) => { c.s.y = 6; c.s.grounded = false; }), 'wheels'); only(crash((c) => { c.s.y = 0.6; c.s.grounded = false; })); });
 });
 describe('stations', () => {
   const real = STATIONS.filter((s) => s.brand);

@@ -17,7 +17,7 @@ import { ARRIVAL, levelsOf, PER_KM, tuned } from '../vehicle/upgrades';
 import { PlayerLamps, Wipers } from '../vehicle/lamps';
 import { Car } from '../vehicle/physics';
 import { Signals } from '../vehicle/signals';
-import { burn, condition, hurt, LOW, pour, PRICE, repair, RESCUE, rescue, stateOf, worn } from '../vehicle/service';
+import { burn, condition, hurt, land, LOW, pour, PRICE, repair, RESCUE, rescue, stateOf, worn } from '../vehicle/service';
 import { Materials } from '../world/materials';
 import { CYCLE, ENV, FOG, HOUR, light, lampsOn, setHour, TIMES } from '../world/daytime';
 import { Effects } from '../world/effects';
@@ -61,7 +61,7 @@ export class Game {
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (this.stations.near.some((q) => onPad(q, x, z))) { this.lastRoad = { street: '', limit: 0 }; return 0; } if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
     const c0 = useStore.getState(), pick = vehicleOf(c0.car); this.carRef = pick.model; this.retune(); this.model = new CarModel(pick.model, { cast: P.shadows > 0, look: lookOf(c0.looks, pick) }); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0, this.mats.glow); void loadCars(import.meta.env.BASE_URL, TRAFFIC_CARS); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
     this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); this.stations.refresh(this.car.s.x, this.car.s.z, (k) => this.stream.slots.get(k)?.lod); };
-    this.car.onHit = (v, where) => { if (useStore.getState().phase === 'driving' && !this.benchS && !this.pendingSpawn) hurt(this.own().c, v, where); };
+    const live = () => useStore.getState().phase === 'driving' && !this.benchS && !this.pendingSpawn; this.car.onHit = (v, along, side) => { if (live() && hurt(this.own().c, v, along, side)) this.saveT = 9; }; this.car.onLand = (v) => { if (live() && land(this.own().c, v)) this.saveT = 9; };   // a dent is saved with the next frame
     this.stream.onNet = (ok) => set({ online: ok });
     this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
     this.input = new Input(this.canvas, (c) => this.action(c), () => { const q = useStore.getState(); return q.phase === 'driving' && !q.map; }, () => useStore.getState().binds);
@@ -94,13 +94,13 @@ export class Game {
     const old = this.model; this.model = new CarModel(c.model, { cast: this.P.shadows > 0, look }); this.model.root.position.copy(old.root.position); this.scene.add(this.model.root); old.dispose(); this.carRef = c.model; this.retune(); this.trimCars(); return true;
   }
   /** Give the physics the player's car as it is upgraded and worn now. */
-  retune() { const v = VEHICLES.find((q) => q.model === this.carRef)!; const st = useStore.getState(), handling = tuned(v, levelsOf(st.career, v.id)); this.tunedCar = { ...v, handling }; this.car.power = this.benchS ? handling : worn(handling, stateOf(st.svc, v)); }
+  retune() { const v = VEHICLES.find((q) => q.model === this.carRef)!; const st = useStore.getState(), handling = tuned(v, levelsOf(st.career, v.id)), c = stateOf(st.svc, v); this.tunedCar = { ...v, handling }; this.car.power = this.benchS ? handling : worn(handling, c); this.model?.damage(c); }
   /** metres driven by hand, not yet paid */ private unpaid = 0; /** the same since the destination was set */ private trip = 0; private owed = false;
   private pay(coins: number) { if (coins < 1) return; const c = useStore.getState().career; set({ career: { ...c, coins: c.coins + coins } }); this.owed = true; }
   /** Show a car in the garage. Only this one, the player's and the traffic meshes stay in memory. 'late' means another car was asked for meanwhile. */
   async preview(id: string, look: Look): Promise<'ok' | 'failed' | 'late'> {
     const c = vehicleOf(id), n = ++this.roomN; this.wanted = c.model; this.room ??= new Showroom(); await loadCars(import.meta.env.BASE_URL, [c.model]); if (this.dead || !this.room || n !== this.roomN) { this.trimCars(); return 'late'; } if (!hasCar(c.model)) return 'failed';
-    this.room.show(c.model, look); this.trimCars(); return 'ok';
+    this.room.show(c.model, look, stateOf(useStore.getState().svc, c)); this.trimCars(); return 'ok';
   }
   /** Show a changed look at once, on the turntable and on the player's car if it is that one. */
   restyle(id: string, look: Look) { const m = vehicleOf(id).model; if (this.room?.ref === m) this.room.apply(look); if (this.carRef === m) this.model.apply(look); }
