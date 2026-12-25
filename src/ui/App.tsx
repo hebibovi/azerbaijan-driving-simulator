@@ -10,6 +10,8 @@ import { cleanLooks, defaultLook, type Look, lookOf } from '../vehicle/customiza
 import { type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
 import { Garage, VehicleLoading } from './Garage';
 import { type TimeMode, TIMES } from '../world/daytime';
+import { cleanGarage } from '../vehicle/service';
+import { ServicePanel, Tank } from './Service';
 import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
 
@@ -23,7 +25,7 @@ export function App() {
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ car: own.id, looks, time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ car: own.id, looks, svc: cleanGarage(await kvGet('service')), time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
@@ -73,7 +75,7 @@ export function App() {
     {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t(s.toast)}</div>}
   </div>;
 }
-function Keys() { const t = useT(); return <dl className="keys">{([['W A S D', 'kDrive'], ['S', 'kBack'], ['Space', 'kHand'], ['C', 'kCam'], ['R', 'kReset'], ['M', 'kMap'], ['N', 'kTime'], ['H', 'kHorn'], ['T', 'kAuto'], ['P', 'kPerf'], ['Esc', 'kPause']] as [string, Key][]).map(([k, d]) => <div key={k}><dt>{k}</dt><dd>{t(d)}</dd></div>)}<div><dt>↔</dt><dd>{t('kLook')}</dd></div></dl>; }
+function Keys() { const t = useT(); return <dl className="keys">{([['W A S D', 'kDrive'], ['S', 'kBack'], ['Space', 'kHand'], ['C', 'kCam'], ['R', 'kReset'], ['M', 'kMap'], ['N', 'kTime'], ['H', 'kHorn'], ['E', 'kUse'], ['G', 'kFuel'], ['T', 'kAuto'], ['P', 'kPerf'], ['Esc', 'kPause']] as [string, Key][]).map(([k, d]) => <div key={k}><dt>{k}</dt><dd>{t(d)}</dd></div>)}<div><dt>↔</dt><dd>{t('kLook')}</dd></div></dl>; }
 export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(m / 10) * 10) + ' m');
 export const dur = (s: number, t: (k: Key) => string) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} ${t('h')} ${m % 60} ${t('min')}`; };
 function Hud({ g }: { g: Game }) {
@@ -86,6 +88,7 @@ function Hud({ g }: { g: Game }) {
     <MiniMap g={g} />
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /></svg><strong>{v}</strong><span>km/h {h.gear}</span>{h.limit > 0 && <em>{h.limit}</em>}</div>
+    {!b && <Tank g={g} />}{!b && <ServicePanel g={g} />}
     {help && !b && <div className="help"><Keys /></div>}
   </div>;
 }

@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle customization, 2026-12-24)
 
-- Unit: 121 of 121 pass. Browser: 25 of 25 pass, four for the garage, three for customization, one for plates, one for stance and shadow.
+- Unit: 135 of 135 pass. Browser: 27 of 27 pass, four for the garage, three for customization, one each for plates, fuel, damage and repair, stance and shadow.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -82,6 +82,27 @@ Replaces the earlier car choice screen.
 - Memory: only the player's car, the previewed car and the traffic meshes are held. Others are freed on leaving them.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
+## Fuel and repair (2026-12-25)
+
+**Fuel** (`src/vehicle/service.ts`)
+- Tank or battery size comes from the car registry. Use per hour = idle need of the engine + work done (mass, engine pull, top speed, speed, throttle) / efficiency. A steady 70 km/h gives 4 to 22 L per 100 km depending on the car, unit-tested. The game burns it 5 times faster (`PACE`), otherwise nobody would ever need a station.
+- Below 15% the gauge turns yellow and a notice appears once. G or the gauge sets a route to the nearest station. An empty car stops; fuel can be brought for 10 manat, or for whatever is left.
+- Prices: AI-92 1.15 and AI-95 1.60 manat per litre, as listed by Azerbaijani price pages for 2026 (not checked against the Tariff Council decision). Charging at 0.40 per kWh is made up. All stations also charge electric cars, a game rule.
+
+**Condition**
+- Body, engine, and suspension with brakes. Knocks from 3 m/s and landings from 5 m/s count, by speed squared and by the side that was hit. A worn engine is slower, worn suspension grips and brakes less; the car always drives.
+- The repair station lists the damage and the price per part; full repair needs the full sum.
+
+**Money**: not in the request, but costs need it. Start 200 manat, 1.50 per km on the road.
+
+**Stations** (`src/world/stationData.ts`, `tools/place_stations.ts`)
+- 134 real filling stations of Azpetrol and LUKOIL, from the chains' own station finders (AllThePlaces via Overture Maps). Entries typed in by users were left out. Of 168 listed, 34 had no free level spot within 150 m of a road on our map. The rest were moved by 53 m in the middle case, 146 m at most.
+- 30 filling and all 79 repair stations are made up, where a town or start point had none. The panel says so and the map shows them hollow.
+- SOCAR is missing: its stations are not in the chain lists. OpenStreetMap has some, but its extract host is closed here.
+- One instanced mesh per kind, one 512 x 256 sign picture, paving only on the nearest map level: 1 to 3 draw calls and about 1,000 triangles in view. High at the Heydar Aliyev Center workshop reaches 303k triangles, 302k without the station.
+
+**Saved** in IndexedDB (`service`: money, and fuel and wear per car): every 5 s while driving, on pause, on leaving the page and after each payment. The performance test uses no fuel and takes no damage.
 
 ## Number plates (ADS Update 03, 2026-12-24)
 

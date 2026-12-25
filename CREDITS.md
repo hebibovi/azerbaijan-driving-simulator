@@ -28,3 +28,5 @@ Changes (`tools/convert_car.py`, `tools/fill_car.py`, `tools/far_car.py`): badge
 Makers' names are trademarks of their owners. This project is not connected with or endorsed by any of them.
 
 Map data © OpenStreetMap contributors and Overture Maps Foundation.
+
+Filling station positions: AllThePlaces (CC0), from the station finders of Azpetrol and LUKOIL, via Overture Maps 2026-12-16.0.

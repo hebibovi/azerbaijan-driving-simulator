@@ -20,6 +20,7 @@ THEMES = {
     "water": ("base", ["id", "geometry", "bbox", "subtype", "class", "names", "is_salt"]),
     "land_cover": ("base", ["id", "geometry", "bbox", "subtype", "cartography"]),
     "infrastructure": ("base", ["id", "geometry", "bbox", "subtype", "class", "names", "height"]),
+    "place": ("places", ["id", "geometry", "bbox", "names", "taxonomy", "brand", "addresses", "sources"]),
     "division": ("divisions", ["id", "geometry", "bbox", "subtype", "names", "country", "population"]),
     "division_area": ("divisions", ["id", "geometry", "bbox", "subtype", "names", "country"]),
 }

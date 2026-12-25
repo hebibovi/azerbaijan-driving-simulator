@@ -1,4 +1,5 @@
 // Pure geometry generation; runs in the chunk worker and in unit tests. No three.js, no DOM.
+import { onPad, stationsNear } from './stations';
 import { CHUNK, SEA, roadLanes, roadWidth } from '../core/geo';
 import type { ChunkSrc, Far, Pack, Road } from './pack';
 
@@ -211,7 +212,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
         if (r.cls <= 4 && sinceLamp > 32 && x > 12 && z > 12 && x < CHUNK - 12 && z < CHUNK - 12 && e0 > 9 && e1 > 9 && d < 0.3) {
           sinceLamp = 0; const side = r.oneway ? 1 : (i & 1) ? 1 : -1;
           const lx = x + rx * side * (hw - 1.4), lz = z + rz * side * (hw - 1.4); glow.push(lx, y(side * hw) + 8.2, lz);
-          if (o.lamps) lamps.push(x + rx * side * (hw + 0.8), y(side * hw), z + rz * side * (hw + 0.8), Math.atan2(-side * rx, -side * rz));
+          if (o.lamps && !stationsNear(x + cx * CHUNK, z + cz * CHUNK, 40).some((q) => onPad(q, x + rx * side * (hw + 0.8) + cx * CHUNK, z + rz * side * (hw + 0.8) + cz * CHUNK, 0.5))) lamps.push(x + rx * side * (hw + 0.8), y(side * hw), z + rz * side * (hw + 0.8), Math.atan2(-side * rx, -side * rz));
         }
       }
       if (i && (d > 0.02 || qd[i - 1] > 0.02)) decks.push(q[i * 2 - 2], q[i * 2 - 1], py, x, z, yc + d, hw + 0.3);
@@ -397,7 +398,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
   // ---------------------------------------------------------------- vegetation
   const trees: number[] = [];
   if (o.trees > 0) {
-    const free = (x: number, z: number) => x > 3 && z > 3 && x < CHUNK - 3 && z < CHUNK - 3 && !(occ[Math.round(z * px) * TN + Math.round(x * px)] & 6);
+    const pads = stationsNear((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, 390), free = (x: number, z: number) => !pads.some((q) => onPad(q, x + cx * CHUNK, z + cz * CHUNK, 2.5)) && x > 3 && z > 3 && x < CHUNK - 3 && z < CHUNK - 3 && !(occ[Math.round(z * px) * TN + Math.round(x * px)] & 6);
     // kinds: 0 broadleaf, 1 cypress, 2 palm (seafront only), 3 bush
     const add = (x: number, z: number, bush = false) => {
       const y = at(x, z); if (y < SEA + 1.3 || !free(x, z)) return; const k = rng.n(), coast = near && pack?.region.key === 'a' && y < SEA + 9;
