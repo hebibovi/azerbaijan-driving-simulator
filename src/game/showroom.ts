@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CarModel, type ModelRef } from '../vehicle/carModel';
 import type { Look } from '../vehicle/customization';
+import type { Zones } from '../vehicle/service';
 import type { Input } from './input';
 
 export interface Stage { x: number; y: number; w: number; h: number }
@@ -17,8 +18,8 @@ export class Showroom {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(3.12, 3.15, 96).rotateX(-Math.PI / 2).translate(0, 0.004, 0), new THREE.MeshBasicMaterial({ color: 0x8794a1, transparent: true, opacity: 0.55 })); this.ring.renderOrder = -2; this.scene.add(this.floor, this.ring);
   }
   /** Puts a loaded car on the turntable; the previous one leaves memory with `keepCars`. */
-  show(ref: ModelRef, look: Look) {
-    this.clear(); const m = (this.model = new CarModel(ref, { studio: true, look })); this.ref = ref; m.pose(0, 0, 0, 0, 0.32, 0, false); this.table.add(m.root);
+  show(ref: ModelRef, look: Look, damage: Zones) {
+    this.clear(); const m = (this.model = new CarModel(ref, { studio: true, look })); this.ref = ref; m.damage(damage); m.pose(0, 0, 0, 0, 0.32, 0, false); this.table.add(m.root);
     this.reflect(); this.lit = this.still ? 1 : 0;
   }
   apply(look: Look) { if (this.model) { this.model.apply(look); this.reflect(); } }

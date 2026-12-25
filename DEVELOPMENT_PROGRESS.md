@@ -28,9 +28,9 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (fuel and repair, 2026-12-25)
+## Tests (vehicle damage, 2026-12-25)
 
-- Unit: 143 of 143 pass. Browser: 30 of 30 pass, with upgrades and fuel together. Not run on a real 8 GB laptop or phone.
+- Unit: 151 of 151 pass. Browser: 30 of 30 pass. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -103,6 +103,25 @@ Replaces the earlier car choice screen.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
 
+## Vehicle damage (2026-12-25)
+
+Replaces the three-part condition (body, engine, suspension) that came with fuel. Rules in `src/vehicle/service.ts`, drawing in `src/vehicle/dents.ts`.
+
+| Zone | Hurt by | What it costs, when wrecked | Full repair, E60 |
+| --- | --- | --- | --- |
+| Front | hits from ahead | engine -40%, top speed -25% | 700 coins |
+| Rear | hits from behind | grip -5%, braking -5% | 400 |
+| Left, right | hits from that side | the car pulls to that side, up to 10% of full lock | 350 each |
+| Wheels | side hits and hard landings | grip -18%, braking -14%, steering lock -12%, a slight pull | 400 |
+
+- Uses the collisions the physics already had (three circles against walls and cars). A knock under 11 km/h leaves no mark; above that damage grows with the square of the closing speed. A head-on hit at 50 km/h costs 31% of the front, at about 82 km/h all of it. A corner hit is split between two zones by its angle. Hitting another car counts for 75% of the speed, because it gives way.
+- A wrecked car always drives. The autopilot held its route within 3.5 m with four zones wrecked.
+- Drawn from four numbers in the car's own shaders: crushed nose and tail, pushed-in doors, crumpled metal, scratches, star cracks in the glass, dead headlamps. The plates hang loose, bent wheels lean and wobble. No soft body, extra mesh, texture or draw call. The same damage always looks the same; the exact point of impact is not modelled. The shadow keeps the undamaged shape. On the Şahdağ, whose windows are painted on the body, glass does not crack.
+- Shown in the garage too. The indicator by the speedometer is the car from above, each zone white, yellow (under 85%) or red (under 50%).
+- Saved in `service` with the next frame after a hit. Saves made before zones are converted: body and engine become the front, suspension the wheels. The performance test takes no damage.
+- Cost: draw calls, triangles, geometries and textures are the same for a whole and a damaged car; frame time in software rendering showed no difference (109 and 108 ms). Not measured on a real 8 GB laptop.
+- Tests drive the real physics into walls, corners, a parked car and one hitting from behind, touch a slower car, scrape along a wall, push against it, and drop from a height.
+
 ## Fuel and repair (2026-12-25)
 
 **Fuel** (`src/vehicle/service.ts`)
@@ -110,9 +129,7 @@ Replaces the earlier car choice screen.
 - Below 15% the gauge turns yellow and a notice appears once. G or the gauge sets a route to the nearest station. An empty car stops; fuel can be brought for 100 coins, or for whatever is left.
 - Prices follow the pump at 10 coins for a manat: AI-92 1.15 and AI-95 1.60 manat per litre, as listed by Azerbaijani price pages for 2026 (not checked against the Tariff Council decision). Charging at 4 coins per kWh is made up. All stations also charge electric cars, a game rule.
 
-**Condition**
-- Body, engine, and suspension with brakes. Knocks from 3 m/s and landings from 5 m/s count, by speed squared and by the side that was hit. A worn engine is slower, worn suspension grips and brakes less; the car always drives.
-- The repair station lists the damage and the price per part; full repair needs the full sum.
+**Condition**: see Vehicle damage.
 
 **Coins**: the same purse as upgrades. Driving earns 100 per km; the E60 burns about 7 to 16 coins of fuel per km. A tuned engine burns more, worn parts take away from the tuned figures.
 

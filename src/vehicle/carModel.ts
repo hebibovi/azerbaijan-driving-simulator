@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ENV, FOG } from '../world/daytime';
 import { gunzip } from '../world/pack';
 import { drawPlate, PLATE_H, PLATE_W } from './plate';
+import { crush, dentGloss, dentUniforms, dentVertex, type DentUniforms } from './dents';
+import type { Zones } from './service';
 import { INTERIORS, LIGHTS, type Look, RIMS, type WheelStyle } from './customization';
 
 export type CarKind = 'sport' | 'sedan' | 'hatch' | 'suv' | 'offroad';
@@ -218,9 +220,9 @@ function studioMap() {
 }
 function blob() { if (shadowTex) return shadowTex; const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d')!; g.filter = 'blur(6px)'; g.fillStyle = '#000'; g.fillRect(12, 12, 40, 104); shadowTex = new THREE.CanvasTexture(c); return shadowTex; }
 /** Phong with a Fresnel mirror term, far cheaper than a physical material. With a form, windows and shut lines are cut per pixel, so their edges are curved and crisp. */
-function gloss(color: number, f0: number, shininess: number, F: Form | null, inStudio = false, use: 'plain' | 'custom' | 'glass' = 'plain', U: Record<string, THREE.IUniform> = {}) {
+function gloss(color: number, f0: number, shininess: number, F: Form | null, inStudio = false, use: 'plain' | 'custom' | 'glass' = 'plain', U: Record<string, THREE.IUniform> = {}, D: DentUniforms | null = null) {
   const m = new THREE.MeshPhongMaterial({ color, vertexColors: true, envMap: inStudio ? studioMap() : envMap(), combine: THREE.MixOperation, reflectivity: f0, specular: 0x8a8a8a, shininess });
-  m.customProgramCacheKey = () => (F ? 'glossF' : 'gloss') + use; if (use === 'glass' || (F && use === 'custom')) m.transparent = true; const custom = use === 'custom';
+  m.customProgramCacheKey = () => (F ? 'glossF' : 'gloss') + use + (D ? 'D' : ''); if (use === 'glass' || (F && use === 'custom')) m.transparent = true; const custom = use === 'custom';
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     if (F) {
@@ -249,10 +251,11 @@ function gloss(color: number, f0: number, shininess: number, F: Form | null, inS
         }`);
     }
     s.uniforms.uNight = inStudio ? { value: 0 } : ENV.uNight; s.uniforms.uSky = { value: FOG };
-    const part = custom && !F ? 'if(vK>.5){if(vK<1.5){if(uRim.a>=0.){diffuseColor.rgb=uRim.rgb;rfl=uRim.a;}}else if(vK<2.5){if(uLamp.a>=0.){diffuseColor.rgb=uLamp.rgb;rfl=.25;}}else if(vK<3.5)diffuseColor.rgb*=uSeat*.5;}' : use === 'glass' ? 'diffuseColor=vec4(mix(vec3(.02,.028,.032),vec3(.003,.0036,.0042),uTint),mix(.08,1.,uTint));' : '';
-    if (custom && !F) { s.vertexShader = 'attribute float kind;varying float vK;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=kind;'); s.fragmentShader = 'varying float vK;uniform vec4 uRim,uLamp;uniform vec3 uSeat;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'if(vK>1.5&&vK<2.5&&uLamp.a>0.)totalEmissiveRadiance+=uLamp.rgb*uLamp.a;'); }
+    const part = custom && !F ? 'if(vK>.5){if(vK<1.5){if(uRim.a>=0.){diffuseColor.rgb=uRim.rgb;rfl=uRim.a;}}else if(vK<2.5){if(uLamp.a>=0.){diffuseColor.rgb=uLamp.rgb;rfl=.25;}if(uDmg.x>.5)diffuseColor.rgb*=.12;}else if(vK<3.5)diffuseColor.rgb*=uSeat*.5;}' : use === 'glass' ? 'diffuseColor=vec4(mix(vec3(.02,.028,.032),vec3(.003,.0036,.0042),uTint),mix(.08,1.,uTint));' : '';
+    if (custom && !F) { s.vertexShader = 'attribute float kind;varying float vK;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=kind;'); s.fragmentShader = 'varying float vK;uniform vec4 uRim,uLamp;uniform vec3 uSeat;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'if(vK>1.5&&vK<2.5&&uLamp.a>0.&&uDmg.x<=.5)totalEmissiveRadiance+=uLamp.rgb*uLamp.a;'); }
     if (use === 'glass') s.fragmentShader = 'uniform float uTint;\n' + s.fragmentShader; const see = m.transparent ? '\n{float fr=.06+.5*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);diffuseColor.a+=(1.-diffuseColor.a)*fr;}' : '';   // glass turns into a mirror at a flat angle
     s.fragmentShader = 'uniform float uNight;uniform vec3 uSky;float rfl=1.;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor*=vColor;rfl=vColor.a;' + part).replace('#include <specularmap_fragment>', 'float specularStrength=rfl;').replace('#include <envmap_fragment>', THREE.ShaderChunk.envmap_fragment.replaceAll('envColor.xyz', '(envColor.xyz*mix(vec3(1.),uSky*1.6,uNight))').replaceAll('specularStrength * reflectivity', 'rfl*(reflectivity+(.62-reflectivity)*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.))') + see);
+    if (D) dentGloss(s, D, use === 'glass');
   };
   return m;
 }
@@ -337,17 +340,19 @@ export function carParts(k: RealKind) {
   const plates1 = plateAt(k).map((q) => new THREE.Matrix4().makeRotationFromEuler(q.r).setPosition(q.p));
   return { paint: R.paint, trim: R.trim, tail: R.tail as THREE.BufferGeometry | undefined, wheel: (donor ?? R).wheel, wheelScale: donor ? R.wheels[1][3] / donor.wheels[1][3] : 1, wheels: R.wheels, len: R.z[1] - R.z[0], plate: plates(), plates: plates1 };
 }
+/** lean of each wheel when `wheels` is wrecked, radians: front left, front right, rear left, rear right */
+const BEND = [0.2, 0.09, 0.06, 0.15];
 export interface CarOptions { color?: number; cast?: boolean; /** a built-in body with fewer triangles, for traffic */ lo?: boolean; taxi?: boolean; /** reflect the showroom instead of a street */ studio?: boolean; /** the player's own car: every part can be changed with `apply` */ look?: Look }
 export class CarModel {
   root = new THREE.Group(); body = new THREE.Group(); private wheels: THREE.Mesh[] = []; private tail: THREE.MeshBasicMaterial; paint: THREE.MeshPhongMaterial; shadow: THREE.Mesh; /** front and rear end, metres from the centre */ ends: [number, number] = [-2.3, 2.3]; look: Look | null = null;
-  private own: THREE.Material[] = []; private seeIn: THREE.Object3D[] = []; private black: THREE.Mesh | null = null; private stock: { geo: THREE.BufferGeometry; scale: number }; private radius: number; private u = { uTint: { value: 1 }, uRim: { value: new THREE.Vector4(0, 0, 0, -1) }, uLamp: { value: new THREE.Vector4(0, 0, 0, -1) }, uSeat: { value: new THREE.Color(0) } };
+  private own: THREE.Material[] = []; private seeIn: THREE.Object3D[] = []; private black: THREE.Mesh | null = null; private stock: { geo: THREE.BufferGeometry; scale: number }; private radius: number; private u = { uTint: { value: 1 }, uRim: { value: new THREE.Vector4(0, 0, 0, -1) }, uLamp: { value: new THREE.Vector4(0, 0, 0, -1) }, uSeat: { value: new THREE.Color(0) } }; private dents = dentUniforms(); private tags: { m: THREE.Mesh; z: number; tilt: number }[] = []; private bent = 0;
   constructor(want: ModelRef = 'sedan', { color = 0xffffff, cast = false, lo = false, taxi = false, studio: inStudio = false, look }: CarOptions = {}) {
     const R = real.get(want as RealKind), kind = FALLBACK[want as RealKind] ?? (want as CarKind), F = FORM[kind], S = R ?? shape(kind, lo), sp = kind === 'sport', wk = `${sp}${lo}`, donor = want === 'q3' ? real.get('veloster') : undefined, wheel = R ? (donor ?? R).wheel : wheels.get(wk) ?? wheels.set(wk, wheelGeo(sp, lo)).get(wk)!, big = R ? 1 : (F.big ?? 1);
-    const keep = <T extends THREE.Material>(m: T) => { this.own.push(m); return m; }, trimMat = look ? keep(gloss(0xffffff, 0.1, 110, null, inStudio, 'custom', this.u)) : (trims[inStudio ? 'studio' : 'street'] ??= gloss(0xffffff, 0.1, 110, null, inStudio)); this.paint = keep(gloss(look?.paint ?? color, 0.09, 150, R ? null : F, inStudio, look && !R ? 'custom' : 'plain', this.u)); this.tail = keep(new THREE.MeshBasicMaterial({ color: 0x9a100e, vertexColors: true }));
+    const keep = <T extends THREE.Material>(m: T) => { this.own.push(m); return m; }, trimMat = look ? keep(gloss(0xffffff, 0.1, 110, null, inStudio, 'custom', this.u, this.dents)) : (trims[inStudio ? 'studio' : 'street'] ??= gloss(0xffffff, 0.1, 110, null, inStudio)); this.paint = keep(gloss(look?.paint ?? color, 0.09, 150, R ? null : F, inStudio, look && !R ? 'custom' : 'plain', this.u, look ? this.dents : null)); this.tail = keep(new THREE.MeshBasicMaterial({ color: 0x9a100e, vertexColors: true })); if (look) this.tail.onBeforeCompile = (q) => dentVertex(q, this.dents);
     const cut = look && R ? splitGlass(R) : null, a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(cut?.rest ?? S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); this.body.add(a, b, c); this.root.add(this.body);
     if (look) {
-      if (cut) { const g = new THREE.Mesh(cut.glass, keep(gloss(0xffffff, 0.1, 150, null, inStudio, 'glass', this.u))); g.renderOrder = 1; this.body.add(g); } else a.renderOrder = 1;   // after the cabin behind the glass
-      const cabin = cut?.cabin ?? cabins.get(kind) ?? cabins.set(kind, cabinGeo({ z0: F.c0 + 0.1, z1: F.c1 - 0.1, half: F.CAB(0) - 0.05, belt: F.DECK(0), top: F.ROOF(0.4) })).get(kind)!, lining = new THREE.Mesh(cut?.lining ?? S.paint, keep(new THREE.MeshBasicMaterial({ color: 0x08090a, side: THREE.BackSide })));
+      if (cut) { const g = new THREE.Mesh(cut.glass, keep(gloss(0xffffff, 0.1, 150, null, inStudio, 'glass', this.u, this.dents))); g.renderOrder = 1; this.body.add(g); } else a.renderOrder = 1;   // after the cabin behind the glass
+      const cabin = cut?.cabin ?? cabins.get(kind) ?? cabins.set(kind, cabinGeo({ z0: F.c0 + 0.1, z1: F.c1 - 0.1, half: F.CAB(0) - 0.05, belt: F.DECK(0), top: F.ROOF(0.4) })).get(kind)!, lining = new THREE.Mesh(cut?.lining ?? S.paint, keep(new THREE.MeshBasicMaterial({ color: 0x08090a, side: THREE.BackSide }))); lining.material.onBeforeCompile = (q) => dentVertex(q, this.dents);
       this.seeIn = [new THREE.Mesh(cabin, trimMat), lining]; this.body.add(...this.seeIn); if (cut?.dark.getIndex()!.count) { this.black = new THREE.Mesh(cut.dark, trimMat); this.body.add(this.black); }
     }
     if (look) {
@@ -356,7 +361,7 @@ export class CarModel {
       if (!inStudio) m.onBeforeCompile = (q) => { q.uniforms.uNight = ENV.uNight; q.fragmentShader = q.fragmentShader.replace('void main() {', 'uniform float uNight;\nvoid main() {').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uNight * 0.55;'); };   // the plate lamp
       this.plates(want, R, holder(), m);
     } else if (R) this.plates(want, R, plates(), trimMat);
-    this.ends = R ? [R.z[0], R.z[1]] : [F.z0, F.z1]; const top = R ? R.top : F.ROOF(0.35), z0 = R ? R.z[0] : F.z0, len = R ? R.z[1] - R.z[0] : F.z1 - F.z0;
+    this.ends = R ? [R.z[0], R.z[1]] : [F.z0, F.z1]; this.dents.uEnd.value.set(...this.ends); const top = R ? R.top : F.ROOF(0.35), z0 = R ? R.z[0] : F.z0, len = R ? R.z[1] - R.z[0] : F.z1 - F.z0;
     if (taxi) this.body.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 3, 8).rotateZ(Math.PI / 2).scale(1, 1, 1.4).translate(0, top + 0.05, 0.35), new THREE.MeshBasicMaterial({ color: 0xffc928 })));
     this.stock = { geo: wheel, scale: R && donor ? R.wheels[1][3] / donor.wheels[1][3] : big }; this.radius = R ? R.wheels[1][3] : WR * big;
     for (const [x, y, z] of (R ? R.wheels : [[0.8, WR * big, ZF], [0.8, WR * big, ZR]]).flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, y, z); w.scale.setScalar(this.stock.scale); w.scale.x *= Math.sign(x); w.rotation.order = 'YXZ'; this.wheels.push(w); this.root.add(w); }
@@ -366,7 +371,7 @@ export class CarModel {
   }
   private plates(want: ModelRef, R: RealCar | undefined, g: THREE.BufferGeometry, mat: THREE.Material) {
     const kind = R ? (want as RealKind) : (FALLBACK[want as RealKind] ?? want); if (kind !== 'offroad' && !R) return;
-    plateAt(kind as RealKind | 'offroad').forEach((q, i) => { const m = new THREE.Mesh(g, mat); m.position.copy(q.p); m.rotation.copy(q.r); m.name = i ? 'plate-rear' : 'plate-front'; this.body.add(m); });
+    plateAt(kind as RealKind | 'offroad').forEach((q, i) => { const m = new THREE.Mesh(g, mat); m.position.copy(q.p); m.rotation.copy(q.r); m.name = i ? 'plate-rear' : 'plate-front'; this.body.add(m); this.tags.push({ m, z: q.p.z, tilt: q.r.z }); });
   }
   private plateT: THREE.CanvasTexture | null = null; private plateS = '';
   /** Drawn only when the text changes, not on every step of a slider. */
@@ -378,10 +383,16 @@ export class CarModel {
     this.drawPlate(); for (const o of this.seeIn) o.visible = look.tint < 0.985; if (this.black) this.black.visible = look.tint >= 0.985;   // nothing to see behind black glass
     const w = look.wheels === 'original' ? this.stock : { geo: styled(look.wheels), scale: this.radius / 0.34 }; for (const m of this.wheels) { m.geometry = w.geo; const k = Math.sign(m.scale.x); m.scale.setScalar(w.scale); m.scale.x *= k; }
   }
+  /** Show damage: dents, scratches, cracked glass, dead headlamps, a loose plate and bent wheels. Only numbers change, so it may be called often. */
+  damage(c: Zones) {
+    const w = this.dents.uDmg.value; this.bent = 1 - c.wheels; if (w.x === 1 - c.front && w.y === 1 - c.rear && w.z === 1 - c.left && w.w === 1 - c.right) return; w.set(1 - c.front, 1 - c.rear, 1 - c.left, 1 - c.right);
+    for (const { m, z, tilt } of this.tags) { const f = z < 0, d = f ? w.x : w.y, by = crush(d, m.position.y, f ? z - this.ends[0] : this.ends[1] - z); m.position.z = f ? z + by : z - by; m.rotation.z = tilt + Math.max(0, d - 0.3) * 0.3; }
+  }
   /** Meshes are shared between cars; only this car's own materials go. */
   dispose() { this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
   /** `pitch` and `roll` are the slope of the road and carry the wheels; `dive` and `lean` move the body on its springs. Positive: nose up, right side up. */
   pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean, dive = 0, lean = 0) {
-    this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); this.wheels.forEach((w, i) => w.rotation.set(-spin, i < 2 ? -steer : 0, 0)); this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);
+    this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); const b = this.bent; this.wheels.forEach((w, i) => { const k = b * BEND[i], s = i % 2 ? -1 : 1; w.rotation.set(-spin, (i < 2 ? -steer : 0) + k * 0.5 * Math.sin(spin), s * k); });   // a bent wheel leans in and wobbles as it turns
+    this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);
   }
 }
