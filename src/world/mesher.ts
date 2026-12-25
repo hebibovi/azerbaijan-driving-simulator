@@ -441,7 +441,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       for (let i = 0; i < m; i++) { const u = P.ring[i * 2] * c + P.ring[i * 2 + 1] * s, v = -P.ring[i * 2] * s + P.ring[i * 2 + 1] * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
       const inside = (x: number, z: number) => { let q = false; for (let i = 0, j = m - 1; i < m; j = i++) { const zi = P.ring[i * 2 + 1], zj = P.ring[j * 2 + 1]; if (zi > z !== zj > z && x < ((P.ring[j * 2] - P.ring[i * 2]) * (z - zi)) / (zj - zi) + P.ring[i * 2]) q = !q; } return q && !(cell(x, z) & 6) && x > -9 && z > -9 && x < CHUNK + 9 && z < CHUNK + 9; };
       // rows of bays 5 m deep on both sides of a 6 m lane, bays 2.5 m wide
-      const depth = v1 - v0, rows = Math.max(1, Math.round(depth / 16)), start = v0 + (depth - rows * 16) / 2, yaw = P.angle + Math.PI / 2;
+      const depth = v1 - v0, rows = Math.max(1, Math.round(depth / 16)), start = v0 + (depth - rows * 16) / 2, yaw = P.angle + Math.PI;   // the bays open towards the lane
       for (let q = 0; q < rows * 3; q++) { const bay = q % 3 !== 1, a = start + Math.floor(q / 3) * 16 + [0, 5, 11][q % 3], d = bay ? 5 : 6; if (!bay) continue;
         for (let u = u0; u + 5 <= u1 + 0.01; u += 5) { const cu = u + 2.5, cv = a + d / 2, W = (e: number, f: number) => inside((cu + e) * c - (cv + f) * s, (cu + e) * s + (cv + f) * c); if (W(-2.4, -2.4) && W(2.4, -2.4) && W(2.4, 2.4) && W(-2.4, 2.4)) paint(cu * c - cv * s, cu * s + cv * c, yaw, [-2.5, 2.5], [-2.5, 2.5], 2.5, 24, q % 3 ? 1 : 0, 0.07); } }
     }

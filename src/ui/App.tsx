@@ -21,6 +21,10 @@ import { cleanFleet } from '../vehicle/service';
 import { ServicePanel, Tank } from './Service';
 import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
+import { LessonHud, Results, School } from './School';
+import { type LessonId } from '../school/lessons';
+import { loadProgress } from '../school/progress';
+import { say as told, UI } from '../school/text';
 
 export const useT = () => { const l = useStore((s) => s.lang); return (k: Key) => tr(l, k); };
 interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?: boolean; car?: VehicleId; /** before customization: colour of the chosen car */ paint?: number; /** before the running clock */ time?: string; clock?: ClockSet; binds?: Binds; manual?: boolean }
@@ -32,7 +36,7 @@ export function App() {
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ svc: cleanFleet(await kvGet('service')), career: cleanCareer(await kvGet('career')), car: own.id, looks, clock: await savedClock(p), caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ learned: await loadProgress(), svc: cleanFleet(await kvGet('service')), career: cleanCareer(await kvGet('career')), car: own.id, looks, clock: await savedClock(p), caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
@@ -46,7 +50,9 @@ export function App() {
   const restyle = (car: VehicleId, look: Look) => { const c = useStore.getState(); c.set({ looks: { ...c.looks, [car]: look } }); game.current?.restyle(car, look); clearTimeout(unsaved.current); unsaved.current = window.setTimeout(flush, 250); };
   const upgrade = (car: VehicleId, part: Part) => { const c = useStore.getState(), n = buy(c.career, vehicleOf(car), part); if (!n) return false; c.set({ career: n }); void kvSet('career', n); game.current?.retune(); return true; };
   const garage = (on: boolean) => { const d = game.current?.input; if (!on) flush(); if (d) { d.drag.x = d.drag.y = 0; d.zoom = 1; } s.set({ garage: on }); };
-  const enter = async (save?: boolean) => { const q = game.current!; if (!save) q.clearRoute(); if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); flush(); s.set({ autopilot: false, garage: false, phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
+  const enter = async (save?: boolean) => { const q = game.current!; q.endLesson(); if (!save) q.clearRoute(); if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); flush(); s.set({ autopilot: false, garage: false, phase: 'loading', progress: 0 }); const v = save ? await kvGet<Save>('save') : undefined; if (v) q.spawn(v.x, v.z, v.yaw); else q.spawnPlace(place); };
+  const learn = (id: LessonId) => { const q = game.current!; if (!s.mute) q.sound.start(); const c = useStore.getState(), m = vehicleOf(c.car); if (q.room?.ref !== m.model) void q.preview(m.id, lookOf(c.looks, m)); s.set({ autopilot: false, garage: false, school: false, map: false, phase: 'loading', progress: 0 }); q.startLesson(id); };
+  const leave = (school: boolean) => { game.current?.endLesson(); s.set({ phase: 'menu', school, bench: null }); };
   useEffect(() => { if (s.phase !== 'loading' || s.benching) return; const t0 = performance.now(), i = setInterval(() => { if (performance.now() - t0 > 700 && game.current?.ready()) useStore.getState().set({ phase: 'driving' }); }, 120); return () => clearInterval(i); }, [s.phase, s.benching]);
   useEffect(() => { if (s.phase === 'menu') game.current?.spawnPlace(place); }, [place, s.phase]);
   useEffect(() => { if (!s.garage && s.phase !== 'loading') game.current?.closeRoom(); }, [s.garage, s.phase]);
@@ -59,25 +65,27 @@ export function App() {
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
     {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
     {s.phase === 'menu' && s.garage && <Garage g={g} select={select} restyle={restyle} upgrade={upgrade} close={() => garage(false)} drive={() => void enter()} />}
-    {s.phase === 'menu' && !s.garage && <main className="menu">
+    {s.phase === 'menu' && !s.garage && s.school && <School start={learn} close={() => s.set({ school: false })} />}
+    {s.phase === 'menu' && !s.garage && !s.school && <main className="menu">
       <h1>{t('title')}</h1><p className="tag">{t('tagline')}</p>
       <div className="car-row"><div><span>{t('car')}</span><b>{vehicleOf(s.car).name}</b></div><button className="alt" id="open-garage" onClick={() => garage(true)}>{t('garage')}</button></div>
       <h2>{t('from')}</h2><div className="places">{PLACES.map((p) => <button key={p.id} aria-pressed={place === p.id} onClick={() => setPlace(p.id)}>{s.lang === 'az' ? p.az : p.en}</button>)}</div>
-      <div className="row"><button className="go" id="free-drive" onClick={() => void enter()}>{t('free')}</button>{s.hasSave && <button className="alt" onClick={() => void enter(true)}>{t('cont')}</button>}</div>
+      <div className="row"><button className="go" id="free-drive" onClick={() => void enter()}>{t('free')}</button>{s.hasSave && <button className="alt" onClick={() => void enter(true)}>{t('cont')}</button>}<button className="alt" id="open-school" onClick={() => s.set({ school: true })}>{told(s.lang, UI.school)}</button></div>
       {Time}{Quality}{Lang}{!touch && <button className="ghost" id="open-keys" onClick={() => s.set({ settings: true })}>{t('keySet')}</button>}{s.caps?.software && <p className="warn">{t('sw')}</p>}
       <p className="attr"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('attr')}</a></p>
     </main>}
-    {s.phase === 'loading' && !s.benching && <VehicleLoading g={g} cancel={() => s.set({ phase: 'menu' })} />}
+    {s.phase === 'loading' && !s.benching && <VehicleLoading g={g} cancel={() => (s.lesson ? leave(true) : s.set({ phase: 'menu' }))} />}
     {s.phase === 'loading' && s.benching > 0 && <div className="load" role="status"><b>{t('loading')}</b><div><i style={{ width: Math.round(s.progress * 100) + '%' }} /></div></div>}
     {play && g && !s.map && <Hud g={g} touch={touch} />}
     {touch && s.phase === 'driving' && g && !s.map && <Touch g={g} />}
     {s.map && g && <MapView g={g} />}
-    {s.phase === 'paused' && !s.map && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
+    {s.phase === 'paused' && s.result && <Results again={() => learn(s.result!.id)} start={learn} list={() => leave(true)} />}
+    {s.phase === 'paused' && !s.map && !s.result && <section className="pause" aria-label={t('paused')}><h1>{s.bench ? t('benchDone') : t('paused')}</h1>
       {s.bench && <BenchTable />}
-      <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button><button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button></div>
-      {!s.bench && <><Gearbox set={prefs} />{Time}{Quality}{Lang}<fieldset className="seg"><legend>{t('sound')}</legend><button aria-pressed={!s.mute} onClick={() => prefs({ mute: false })}>{t('on')}</button><button aria-pressed={s.mute} onClick={() => prefs({ mute: true })}>{t('off')}</button></fieldset>
+      <div className="row"><button className="go" onClick={() => { s.set({ bench: null }); game.current?.pause(false); }}>{t('resume')}</button>{s.lesson ? <><button className="alt" id="restart-lesson" onClick={() => learn(s.lesson!.id)}>{told(s.lang, UI.again)}</button><button className="alt" id="leave-lesson" onClick={() => leave(true)}>{told(s.lang, UI.leave)}</button></> : <button className="alt" onClick={() => { game.current?.save(); s.set({ phase: 'menu', bench: null }); }}>{t('menu')}</button>}</div>
+      {!s.bench && <><Gearbox set={prefs} />{Time}{!s.lesson && Quality}{Lang}<fieldset className="seg"><legend>{t('sound')}</legend><button aria-pressed={!s.mute} onClick={() => prefs({ mute: false })}>{t('on')}</button><button aria-pressed={s.mute} onClick={() => prefs({ mute: true })}>{t('off')}</button></fieldset>
         <fieldset className="seg"><legend>{t('auto')}</legend><button aria-pressed={s.auto} onClick={() => prefs({ auto: true })}>{t('on')}</button><button aria-pressed={!s.auto} onClick={() => prefs({ auto: false })}>{t('off')}</button></fieldset>
-        <h2 className="keys-title">{t('keys')}</h2><Keys all />{!touch && <button className="alt" id="open-keys" onClick={() => s.set({ settings: true })}>{t('keySet')}</button>}<button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button></>}
+        <h2 className="keys-title">{t('keys')}</h2><Keys all />{!touch && <button className="alt" id="open-keys" onClick={() => s.set({ settings: true })}>{t('keySet')}</button>}{!s.lesson && <button className="alt" id="bench" onClick={() => void game.current?.benchmark(60)}>{t('bench')} (60 s)</button>}</>}
     </section>}
     {s.settings && (s.phase === 'menu' || s.phase === 'paused') && <ControlSettings set={prefs} close={() => s.set({ settings: false })} />}
     {s.perfOpen && <PerfPanel />}
@@ -101,7 +109,7 @@ function TimeSet({ set }: { set: (c: Partial<ClockSet>) => void }) {
     <p>{t('dayLen')}</p>{LENGTHS.map((n) => <button key={n} data-len={n} aria-pressed={len === n} onClick={() => set({ at: useStore.getState().hud.hour, len: n })}>{min(n)}</button>)}</fieldset>;
 }
 function Hud({ g, touch }: { g: Game; touch: boolean }) {
-  const h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, lang = useStore((s) => s.lang), binds = useStore((s) => s.binds), [help, setHelp] = useState(true);
+  const lesson = useStore((s) => !!s.lesson), h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, lang = useStore((s) => s.lang), binds = useStore((s) => s.binds), [help, setHelp] = useState(true);
   useEffect(() => { const i = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(i); }, []); const C = 2 * Math.PI * 54 * 0.75;
   return <div className="hud">
     {h.hasRoute && !b && <div className="sign" id="guide">{h.routing || !h.step ? <div><b>{t('rerouting')}</b></div> : <><TurnIcon s={h.step} />
@@ -110,9 +118,10 @@ function Hud({ g, touch }: { g: Game; touch: boolean }) {
     <MiniMap g={g} />{!b && <div className="purse"><Purse /><time id="clock">{hhmm(h.hour)}</time></div>}
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /><circle className="rpm" cx="64" cy="64" r="46" strokeDasharray={`${h.rpm * 2 * Math.PI * 46 * 0.75} 999`} data-red={h.rpm > 0.93} /></svg><strong>{v}</strong><span>km/h <b id="gear" data-n={h.gear === 'N'}>{h.gear}</b></span>{h.limit > 0 && <em>{h.limit}</em>}</div>
+    {lesson && <LessonHud touch={touch} />}
     {!b && <Dash g={g} touch={touch} />}
-    {!b && <Tank g={g} />}{!b && <ServicePanel g={g} />}
-    {help && !b && <div className="help"><Keys /></div>}
+    {!b && !lesson && <Tank g={g} />}{!b && !lesson && <ServicePanel g={g} />}
+    {help && !b && !lesson && <div className="help"><Keys /></div>}
   </div>;
 }
 function PerfPanel() { const p = useStore((s) => s.perf), q = useStore((s) => s.profile), c = useStore((s) => s.caps); if (!p) return null; const r: [string, string][] = [['FPS', p.fps.toFixed(0)], ['Frame', p.ms.toFixed(1) + ' ms'], ['95th pct', p.p95.toFixed(1) + ' ms'], ['Draw calls', String(p.calls)], ['Triangles', (p.tris / 1000).toFixed(0) + 'k'], ['Render', `${p.w}x${p.h} (${Math.round(p.scale * 100)}%)`], ['Chunks', `${p.chunks} + ${p.pending}`], ['Packs', `${p.misses} net, ${p.hits} cached`], ['Textures', p.tex.toFixed(1) + ' MB est.'], ['Geometry', p.geo.toFixed(1) + ' MB'], ['JS heap', p.heap ? p.heap.toFixed(0) + ' MB' : 'n/a'], ['Traffic', String(p.traffic)], ['Profile', q]]; return <aside className="perf" id="perf"><dl>{r.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl><small>{c?.renderer}</small></aside>; }

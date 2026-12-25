@@ -74,6 +74,32 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
+## Driving school (2026-12-25)
+
+Menu: "Sürücülük məktəbi". Nine lessons, each driven by the player on the real streets with the ordinary traffic, lights and signs.
+
+| Lesson | Where | Goals |
+|---|---|---|
+| Traffic signs | old quarter, 1.0 km | 2 STOP, 1 give way, finish |
+| Traffic lights | Rəşid Behbudov St, 1.2 km | wait at one red, 5 lights, finish |
+| Turning | residential streets, 1.0 km | 4 right, 2 left, finish |
+| Parking, reverse parking | two real car parks | 3 painted bays each, the last between two cars |
+| Lane discipline | Atatürk Avenue | keep the lane, change left and right, in a fixed order |
+| Speed limits | 2.0 km | 4 stretches within a changing limit, finish |
+| Intersections | centre, 1.3 km | 2 lights, 1 give way, 1 left, 2 right, finish |
+| Safe driving | centre, 2.4 km | 1500 m without a mistake, 4 lights, finish; 80 points; harsh braking counts |
+
+- Modules in `src/school/`: `lessons.ts` (goals), `courses.ts` (places), `examiner.ts` (rules on the road), `parking.ts` (rules in a bay), `marks.ts` (cost of a mistake), `session.ts` (one attempt), `progress.ts` (saved results), `text.ts`, `view.ts` (bay frame and finish banner, one draw call each). They know nothing about the game; `src/game/lessonRun.ts` connects them. A new lesson is an entry in `lessons.ts`, `courses.ts` and `text.ts`.
+- Score: starts at 100. Minor mistake -5, major -15, critical -40 and the lesson ends (crash, red light, water). 70 points pass; stars at 70, 85 and 95.
+- The lesson ends when all goals are reached, at the finish with goals missing, at a critical mistake, or at 0 points. The results screen shows score, stars, goals, every mistake with its cost, and advice for the three most expensive ones.
+- Saved in IndexedDB (`kv`, key `school`): best score, stars, attempts, time and first pass per lesson. Damaged data is cleaned on loading.
+- In a lesson there is no autopilot, map, fuel, wear, damage or coins, and the saved place of the free drive is not touched. Returning the car to the road (R) costs 15 points. After leaving the course the route is worked out again.
+- The first light of the lights lesson always turns red: the common clock of all lights is moved on while the car is 30 to 80 m away.
+- Found on the way: painted bays in car parks opened away from the lane; they now open towards it.
+- Courses were found by driving random real routes offline (`tools/find_courses.ts`, `tools/find_bays.ts`). `tests/school.test.ts` drives all nine with the real map, physics, lights and traffic, and also drives badly to check that the mistakes are noticed.
+
+Limits: STOP and give-way signs stand where OpenStreetMap has them, or where the game puts them at minor roads. Give way is judged from the paths of nearby cars; since traffic is cautious, that mistake is rare. The rules follow common driving-test practice and are not an official exam.
+
 ## Day and night cycle (2026-12-25)
 
 `src/world/daytime.ts` holds the clock, the sun and the colours; it is pure except for the shared uniforms.

@@ -2,10 +2,10 @@ import type { Car, Controls } from '../vehicle/physics';
 import { steerLimit } from '../vehicle/physics';
 /** Tracks progress along a polyline and can drive it (performance test, demo, soak tests). */
 export class Follower {
-  cum: Float32Array; i = 0; s = 0; off = 0;
+  cum: Float32Array; i = 0; s = 0; off = 0; /** metres ahead in which the car is looked for; short where a route crosses itself */ reach = 160;
   constructor(public pts: Float32Array) { const n = pts.length / 2; this.cum = new Float32Array(n); for (let i = 1; i < n; i++) this.cum[i] = this.cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]); }
   get length() { return this.cum[this.cum.length - 1]; }
-  update(x: number, z: number) { let b = Infinity; const P = this.pts, from = Math.max(0, this.i - 2); for (let k = from; k < P.length / 2 - 1 && this.cum[k] < this.s + 160; k++) { const ax = P[k * 2], az = P[k * 2 + 1], bx = P[k * 2 + 2] - ax, bz = P[k * 2 + 3] - az, l2 = bx * bx + bz * bz || 1, t = Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / l2)), d = Math.hypot(x - ax - bx * t, z - az - bz * t); if (d < b - 0.01) { b = d; this.i = k; this.s = this.cum[k] + Math.sqrt(l2) * t; } } this.off = b; }
+  update(x: number, z: number) { let b = Infinity; const P = this.pts, from = Math.max(0, this.i - 2); for (let k = from; k < P.length / 2 - 1 && this.cum[k] < this.s + this.reach; k++) { const ax = P[k * 2], az = P[k * 2 + 1], bx = P[k * 2 + 2] - ax, bz = P[k * 2 + 3] - az, l2 = bx * bx + bz * bz || 1, t = Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / l2)), d = Math.hypot(x - ax - bx * t, z - az - bz * t); if (d < b - 0.01) { b = d; this.i = k; this.s = this.cum[k] + Math.sqrt(l2) * t; } } this.off = b; }
   at(s: number): [number, number] { let k = this.i; while (k > 0 && this.cum[k] > s) k--; while (k < this.cum.length - 2 && this.cum[k + 1] < s) k++; const t = Math.min(1, Math.max(0, (s - this.cum[k]) / (this.cum[k + 1] - this.cum[k] || 1))), P = this.pts; return [P[k * 2] + (P[k * 2 + 2] - P[k * 2]) * t, P[k * 2 + 1] + (P[k * 2 + 3] - P[k * 2 + 1]) * t]; }
   private hdg(s: number) { const a = this.at(s), b = this.at(s + 4); return Math.atan2(b[0] - a[0], -(b[1] - a[1])); }
   /** `red`: metres to a light that is not green. */
