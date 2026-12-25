@@ -17,8 +17,8 @@ The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) 
 | Path | Purpose |
 |---|---|
 | `src/world/stations.ts`, `stationView.ts` | Filling and repair stations; `tools/place_stations.ts` places them |
-| `tools/gis/` | Offline pipeline: `fetch_overture.py` -> `roads.py` -> `build.py` |
-| `public/data/` | Built map packs, far terrain, navigation graph, place names |
+| `tools/gis/` | Offline pipeline: `fetch_overture.py` -> `roads.py` -> `build.py` -> `regions.py` |
+| `public/data/` | Built map packs, far terrain, navigation graph, place names, districts |
 | `src/world/` | Pack decoder, worker-side mesher, streamer, materials, ground queries |
 | `src/vehicle/` | Fixed-step arcade physics, car models, vehicle registry (`registry.ts`: add a vehicle here), appearance options (`customization.ts`), number plates (`plate.ts`, `regions.ts`), fuel, wear and money (`service.ts`) |
 | `src/traffic/`, `src/nav/` | Pooled traffic; routing, search and map tiles in a worker |
@@ -33,6 +33,7 @@ python tools/gis/fetch_overture.py .gisdata 2026-12-16.0
 # SRTM tiles N38..N41 / E044..E050 go into .gisdata/hgt as N40E049.hgt.gz (s3 bucket elevation-tiles-prod, skadi/)
 python tools/gis/roads.py .gisdata
 python tools/gis/build.py .gisdata public/data
+python tools/gis/regions.py .gisdata public/data
 ```
 
 ## Data and licences

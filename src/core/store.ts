@@ -6,10 +6,11 @@ import type { VehicleId } from '../vehicle/registry';
 import type { Fleet } from '../vehicle/service';
 import { type Career, newCareer } from '../vehicle/upgrades';
 import { type Binds, DEFAULTS } from '../game/bindings';
+import type { Step } from '../nav/graph';
 import type { TimeMode } from '../world/daytime';
 export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral';
 export type Phase = 'boot' | 'unsupported' | 'menu' | 'loading' | 'driving' | 'paused';
-export interface Hud { speed: number; gear: string; /** 0..1 */ rpm: number; lamps: { lights: boolean; high: boolean; left: boolean; right: boolean; hazard: boolean; wipers: number; brake: boolean }; street: string; limit: number; offroad: boolean; turnIn: number; turnDir: number; turnName: string; left: number; eta: number; hasRoute: boolean; drift: boolean; /** what is left in the tank, 0..1 and in litres or kWh */ fuel: number; fuelAmt: number; /** 0..1 */ cond: number; /** the station the car is stopped at, or -1 */ station: number; pumping: boolean }
+export interface Hud { speed: number; gear: string; /** 0..1 */ rpm: number; lamps: { lights: boolean; high: boolean; left: boolean; right: boolean; hazard: boolean; wipers: number; brake: boolean }; street: string; limit: number; offroad: boolean; /** the next manoeuvre, metres to it, and the one after if it follows at once */ step: Step | null; turnIn: number; then: Step | null; /** a new route is being worked out */ routing: boolean; left: number; eta: number; hasRoute: boolean; drift: boolean; /** what is left in the tank, 0..1 and in litres or kWh */ fuel: number; fuelAmt: number; /** 0..1 */ cond: number; /** the station the car is stopped at, or -1 */ station: number; pumping: boolean }
 export interface Perf { fps: number; ms: number; p95: number; calls: number; tris: number; scale: number; w: number; h: number; chunks: number; pending: number; heap: number; tex: number; geo: number; hits: number; misses: number; traffic: number }
 export interface Bench { when: string; profile: ProfileId; renderer: string; seconds: number; km: number; fps: number; p95: number; jsAvg: number; js95: number; texMB: number; geoMB: number; p99: number; worst: number; low1: number; calls: number; tris: number; heapStart: number; heapEnd: number; chunksBuilt: number; res: string }
 interface S {
@@ -18,6 +19,6 @@ interface S {
 }
 export const useStore = create<S>((set) => ({
   phase: 'boot', caps: null, profile: 'low', auto: true, lang: 'en', progress: 0, error: '', map: false, settings: false, perfOpen: false, mute: false, online: true, ctxLost: false,
-  hud: { speed: 0, gear: 'D1', rpm: 0, lamps: { lights: false, high: false, left: false, right: false, hazard: false, wipers: 0, brake: false }, street: '', limit: 0, offroad: false, turnIn: 0, turnDir: 0, turnName: '', left: 0, eta: 0, hasRoute: false, drift: false, fuel: 1, fuelAmt: 0, cond: 1, station: -1, pumping: false }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', binds: DEFAULTS, manual: false, time: 'day', car: 'e60', looks: {}, career: newCareer(), bonus: 0, garage: false, svc: {},
+  hud: { speed: 0, gear: 'D1', rpm: 0, lamps: { lights: false, high: false, left: false, right: false, hazard: false, wipers: 0, brake: false }, street: '', limit: 0, offroad: false, step: null, turnIn: 0, then: null, routing: false, left: 0, eta: 0, hasRoute: false, drift: false, fuel: 1, fuelAmt: 0, cond: 1, station: -1, pumping: false }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', binds: DEFAULTS, manual: false, time: 'day', car: 'e60', looks: {}, career: newCareer(), bonus: 0, garage: false, svc: {},
   set: (p) => set(p),
 }));

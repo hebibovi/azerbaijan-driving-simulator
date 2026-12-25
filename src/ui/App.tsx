@@ -14,7 +14,9 @@ import { Coins } from './Upgrades';
 import { type TimeMode, TIMES } from '../world/daytime';
 import { type Action, type Binds, cleanBinds, keysFor } from '../game/bindings';
 import { ControlSettings, Gearbox } from './ControlSettings';
+import { say } from '../nav/say';
 import { Dash } from './Dash';
+import { TurnIcon } from './TurnIcon';
 import { cleanFleet } from '../vehicle/service';
 import { ServicePanel, Tank } from './Service';
 import { Touch, useTouch } from './Touch';
@@ -91,11 +93,11 @@ export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m
 export const dur = (s: number, t: (k: Key) => string) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} ${t('h')} ${m % 60} ${t('min')}`; };
 function Purse() { return <Coins n={useStore((s) => s.career.coins)} id="purse" />; }
 function Hud({ g, touch }: { g: Game; touch: boolean }) {
-  const h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, [help, setHelp] = useState(true);
+  const h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, lang = useStore((s) => s.lang), binds = useStore((s) => s.binds), [help, setHelp] = useState(true);
   useEffect(() => { const i = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(i); }, []); const C = 2 * Math.PI * 54 * 0.75;
   return <div className="hud">
-    {h.hasRoute && !b && <div className="sign">{h.turnIn > 0 && <svg viewBox="0 0 48 48" aria-hidden="true" style={{ transform: h.turnDir < 0 ? 'scaleX(-1)' : undefined }}><path d="M14 43V24q0-9 9-9h9" fill="none" stroke="#fff" strokeWidth="7" /><path d="M30 4l14 11-14 11z" fill="#fff" /></svg>}
-      <div>{h.turnIn > 0 ? <><b>{dist(h.turnIn)}</b><span>{h.turnName || t(h.turnDir < 0 ? 'left' : 'right')}</span></> : <b>{g.dest?.name || t('arriveIn')}</b>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · T' : ''}</small></div></div>}
+    {h.hasRoute && !b && <div className="sign" id="guide">{h.routing || !h.step ? <div><b>{t('rerouting')}</b></div> : <><TurnIcon s={h.step} />
+      <div><b>{dist(h.turnIn)}</b><span>{say(lang, h.step)}</span>{h.then && <span className="then">{t('then')} <TurnIcon s={h.then} /></span>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · ' + keysFor(binds, 'autopilot') : ''}</small></div></>}</div>}
     {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
     <MiniMap g={g} />{!b && <div className="purse"><Purse /></div>}
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>

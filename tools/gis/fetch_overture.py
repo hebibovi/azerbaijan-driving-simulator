@@ -21,7 +21,7 @@ THEMES = {
     "land_cover": ("base", ["id", "geometry", "bbox", "subtype", "cartography"]),
     "infrastructure": ("base", ["id", "geometry", "bbox", "subtype", "class", "names", "height"]),
     "place": ("places", ["id", "geometry", "bbox", "names", "taxonomy", "brand", "addresses", "sources"]),
-    "division": ("divisions", ["id", "geometry", "bbox", "subtype", "names", "country", "population"]),
+    "division": ("divisions", ["id", "geometry", "bbox", "subtype", "names", "country", "population", "class", "capital_of_divisions"]),
     "division_area": ("divisions", ["id", "geometry", "bbox", "subtype", "names", "country"]),
 }
 if hasattr(pafs, "initialize_s3"):

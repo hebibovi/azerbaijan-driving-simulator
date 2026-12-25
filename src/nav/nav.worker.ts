@@ -1,12 +1,14 @@
 import { getBytes } from '../core/net';
 import { gunzip } from '../world/pack';
-import { fold, NavGraph } from './graph';
+import { NavGraph } from './graph';
+import { type Found, Gazetteer, type Place, type RegionFile } from './search';
 
-interface MapData { water: number[][]; islands: number[][]; places: [string, number, number, number, number][]; border: number[][] }
-const g = new NavGraph(); let map: MapData | null = null, loaded = 0;
-let streets: { f: string; name: string; x: number; z: number; w: number }[] = [];
-export type NavReq = { t: 'init'; base: string; v: string } | { t: 'more'; base: string; v: string } | { t: 'route'; id: number; a: number[]; b: number[] } | { t: 'search'; id: number; q: string; x: number; z: number } | { t: 'tile'; id: string; mpp: number; tx: number; tz: number };
-export interface Found { name: string; x: number; z: number; kind: 'street' | 'place' }
+interface MapData { water: number[][]; islands: number[][]; places: Place[]; border: number[][] }
+const g = new NavGraph(); let map: MapData | null = null, regions: RegionFile['regions'] = [], loaded = 0, find: Gazetteer | null = null;
+export type NavReq = { t: 'init'; base: string; v: string } | { t: 'more'; base: string; v: string } | { t: 'route'; id: number; a: number[]; b: number[] } | { t: 'search'; id: number; q: string; x: number; z: number } | { t: 'where'; id: number; x: number; z: number } | { t: 'tile'; id: string; mpp: number; tx: number; tz: number };
+/** What is at a point: the street if one is within 60 m, the town and the district. */
+export interface Where { street: string; town: string; region: string }
+export type { Found };
 const COL = ['#e8b64c', '#e8b64c', '#f0cf82', '#ffffff', '#ffffff', '#e9eef2', '#e2e8ed', '#d9e0e6', '#d2dae1'], W = [16, 15, 13, 10, 8, 7, 6.5, 5.5, 4];
 /** 256 px raster tile of the road map, drawn off the main thread. */
 function tile(mpp: number, tx: number, tz: number) {
@@ -20,22 +22,16 @@ function tile(mpp: number, tx: number, tz: number) {
     const w = Math.max(q <= 2 ? 1.6 : 0.8, W[q] / mpp); if (q <= 4 && mpp < 40) { k.lineWidth = w + 1.6; k.strokeStyle = '#8a96a1'; k.stroke(); } k.lineWidth = w; k.strokeStyle = COL[q]; k.stroke(); }
   return c.transferToImageBitmap();
 }
-function index() {
-  const best = new Map<string, { x: number; z: number; w: number }>();
-  for (let e = 0; e < g.edges; e++) { const n = g.names[g.name[e]]; if (!n) continue; const mid = ((g.start[e] + g.start[e + 1]) >> 1) * 2, w = g.len[e] * (10 - g.cls[e]), key = n + '|' + Math.round(g.pts[mid] / 15000) + '|' + Math.round(g.pts[mid + 1] / 15000), b = best.get(key); if (!b || w > b.w) best.set(key, { x: g.pts[mid], z: g.pts[mid + 1], w }); }
-  streets = [...best].map(([k, v]) => { const name = k.split('|')[0]; return { f: fold(name), name, ...v }; });
-}
 self.onmessage = async (ev: MessageEvent<NavReq>) => {
   const m = ev.data;
   try {
     if (m.t === 'init' || m.t === 'more') {
-      if (m.t === 'init') { const [a, b] = await Promise.all([getBytes(`${m.base}map.json?v=${m.v}`), getBytes(`${m.base}nav-a.bin?v=${m.v}`)]); map = JSON.parse(new TextDecoder().decode(a)); g.add(await gunzip(b)); }
+      if (m.t === 'init') { const json = async (f: string) => JSON.parse(new TextDecoder().decode(await getBytes(`${m.base}${f}.json?v=${m.v}`))), [a, b, c] = await Promise.all([json('map') as Promise<MapData>, getBytes(`${m.base}nav-a.bin?v=${m.v}`), json('regions') as Promise<RegionFile>]), raw = await gunzip(b); find = new Gazetteer(a.places, c); a.places = a.places.filter((_, i) => c.kinds[i] !== 'x'); map = a; regions = c.regions; g.add(raw); }
       else if (loaded === 1) g.add(await gunzip(await getBytes(`${m.base}nav-c.bin?v=${m.v}`)));
-      loaded++; index(); self.postMessage({ t: 'ready', stage: loaded, places: m.t === 'init' ? map!.places : undefined });
-    } else if (m.t === 'route') { const r = g.route(m.a[0], m.a[1], m.b[0], m.b[1], m.a[2], m.a[3]); self.postMessage({ t: 'route', id: m.id, route: r }); }
+      loaded++; find!.index(g); self.postMessage({ t: 'ready', stage: loaded, places: m.t === 'init' ? map!.places : undefined, regions: m.t === 'init' ? regions : undefined });
+    } else if (m.t === 'route') { const r = g.route(m.a[0], m.a[1], m.b[0], m.b[1], m.a[2], m.a[3]); self.postMessage({ t: 'route', id: m.id, route: r, why: g.why }); }
     else if (m.t === 'tile') { const b = tile(m.mpp, m.tx, m.tz); self.postMessage({ t: 'tile', id: m.id, stage: loaded, bitmap: b }, { transfer: [b] }); }
-    else if (m.t === 'search') { const q = fold(m.q.trim()), sc = (f: string, w: number) => (f.startsWith(q) ? 3 : f.includes(' ' + q) ? 2 : f.includes(q) ? 1 : 0) * 1e6 + w; const out: (Found & { s: number })[] = [];
-      if (q.length > 1) { for (const p of map?.places ?? []) if (fold(p[0]).includes(q)) out.push({ name: p[0], x: p[1], z: p[2], kind: 'place', s: sc(fold(p[0]), 4e5 + p[3]) }); for (const s of streets) if (s.f.includes(q)) out.push({ name: s.name, x: s.x, z: s.z, kind: 'street', s: sc(s.f, 3e5 - Math.hypot(s.x - m.x, s.z - m.z)) }); }
-      out.sort((a, b) => b.s - a.s); self.postMessage({ t: 'search', id: m.id, found: out.slice(0, 12).map(({ s: _s, ...o }) => o) }); }
+    else if (m.t === 'search') self.postMessage({ t: 'search', id: m.id, found: find?.search(m.q, m.x, m.z) ?? [] });
+    else if (m.t === 'where') { const n = g.snap(m.x, m.z, 60), t = find?.town(m.x, m.z); self.postMessage({ t: 'where', id: m.id, where: { street: n ? g.names[g.name[n.edge]] : '', town: t?.name ?? '', region: find?.region(m.x, m.z) ?? '' } satisfies Where }); }
   } catch (e) { self.postMessage({ t: 'error', of: m.t, id: (m as { id?: number }).id, error: String(e) }); }
 };

@@ -63,6 +63,30 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
 
+## Navigation (2026-12-25)
+
+Everything runs in a worker on the game's own road graph (`public/data/nav-*.bin`); no outside service is called, and a browser test checks that.
+
+- **Search** (`src/nav/search.ts`): cities, 65+ districts, towns, villages, streets with their town, start places. Works with or without Azerbaijani letters and with English spellings (Ganja, Gabala, Guba, Shamakhi). A district leads to its centre, lists its main places and is outlined on the map. A town can be added to a street: "nizami gəncə".
+- **District data**: `tools/gis/regions.py` makes `regions.json` (150 KB, 61 KB packed) from the same Overture release. The source has no outline for Baku's districts except Qaradağ; that land counts as Baku.
+- **Routes** (`src/nav/graph.ts`): fastest way, one-way streets respected. If the nearest road is cut off from the network, the nearest connected one is used and the map says how far it is. Turning round at the start costs 25 s, so the route prefers the way the car faces.
+- **Time**: from the speed limit and class of every road, added up along the route. No traffic or lights.
+- **Directions** (`src/nav/say.ts`): turn, slight and sharp turn, keep side, exit, join, roundabout exit number, U-turn, side of the destination. Silent where the road only bends. Roundabouts are recognised by shape (small one-way circle), because the source does not mark them; 497 found.
+- **New route**: 35 m off the route, or 2.5 s of driving back along it.
+- **Minimap**: driven part grey, rest red, next three manoeuvres as dots, destination pin kept at the edge.
+
+| km, minutes | Bakı | Gəncə | Qəbələ | Quba | Şamaxı |
+|---|---:|---:|---:|---:|---:|
+| Bakı | | 355, 277 | 211, 175 | 173, 136 | 122, 98 |
+| Gəncə | 358, 280 | | 163, 162 | 482, 389 | 229, 187 |
+| Qəbələ | 210, 176 | 163, 160 | | 344, 281 | 91, 80 |
+| Quba | 172, 140 | 480, 385 | 343, 279 | | 253, 202 |
+| Şamaxı | 121, 99 | 228, 186 | 91, 80 | 254, 204 | |
+
+All 20 were checked edge by edge: each road starts where the last one ends, none is driven against a one-way sign. They were calculated, not driven from end to end.
+
+Limits: Nakhchivan is not joined to the rest by road in this data, and the game says so. Outside Baku and Sumqayıt the graph has no service roads or tracks. Turn bans are not in the extract. Many village streets have no name in the source. No spoken directions.
+
 ## Vehicle controls (2026-12-25)
 
 | Key | Action | Key | Action |
