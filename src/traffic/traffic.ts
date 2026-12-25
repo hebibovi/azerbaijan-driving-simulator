@@ -46,7 +46,7 @@ export class Traffic {
       if (d < (from || (front > 0.4 ? 170 : 60)) || d > REACH || (l.road.cls > 5 && this.rnd() < 0.7) || this.agents.some((b) => b.on && Math.hypot(b.x - p.x, b.z - p.z) < 18)) continue;
       const c = d * (1.5 - front * 0.6); seen++; if (c < cost) { cost = c; best = { l, s, dir }; }
     }
-    if (!best) return; a.taxi = this.rnd() < 0.14; a.kind = a.taxi && pick.includes(3) ? 3 : pick[(this.rnd() * pick.length) | 0]; this.place(a, best.l, best.dir, best.s);
+    if (!best) return; a.taxi = this.rnd() < 0.14; a.kind = a.taxi && pick.includes(3) ? 3 : pick[(this.rnd() * pick.length) | 0]; this.place(a, best.l, best.dir, best.s); const m = a.path.marks[0]; if (m) a.v = Math.min(a.v, Math.sqrt(4 * Math.max(0, m.s - a.s - NOSE)));   // slow enough to stop at a junction close by
   }
   clear() { for (const a of this.agents) a.on = false; this.fill = 3; }
 
@@ -119,7 +119,7 @@ export class Traffic {
       if (m.stop) first = inside || (left && facing < -0.5 && !itsLeft); else if (L.way.link.ring !== m.way.link.ring) first = L.way.link.ring; else { const r = L.way.link.rank - m.way.link.rank; first = inside || (r ? r < 0 : side < -0.5 || (left && facing < -0.5 && !itsLeft)); if (r < 0 && itsLeft && !left && facing < -0.5) first = false; }
     }
     if (!first) return false; const P = a.path, far = Math.min(45, Math.max(9, speed * 4.5));   // where both will be
-    for (let t = 1; t < 24; t += 2.5) { P.at(m.s + t, O); for (let q = 0; q <= far; q += 3) { let x: number, z: number; if (o) { o.path.at(o.s + q, Q); x = Q.x; z = Q.z; } else { x = b.x + b.hx * q; z = b.z + b.hz * q; } if ((x - O.x) ** 2 + (z - O.z) ** 2 < 6.8) return true; } } return false;
+    for (let t = 1; t < 24; t += 2.5) { P.at(m.s + t, O); for (let q = 0; q <= far; q += 3) { let x: number, z: number; if (o) { o.path.at(o.s + q, Q); x = Q.x; z = Q.z; } else { x = b.x + b.hx * q; z = b.z + b.hz * q; } if ((x - O.x) ** 2 + (z - O.z) ** 2 < 9) return true; } } return false;
   }
   private pass(a: Agent) {
     const P = a.path, L = P.leg(a.s), l = L.way.link, m = P.marks[0]; if (l.lanes < 2 || (m && m.s - a.s < 30)) return; const k = L.k ? L.k - 1 : 1, at = L.at + (a.s - L.s) * L.way.dir, left = L.way.dir > 0 ? l.len - at : at; if (left < 30) return;

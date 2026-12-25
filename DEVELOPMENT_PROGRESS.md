@@ -41,7 +41,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 - **Driving** (`traffic.ts`): intelligent driver model for the gap. Smaller roads give way, equal roads give way to the right, left turns wait for oncoming cars, the ring goes first. A standing car is passed where there is a second lane; otherwise the car waits.
 - **Lights** (`signals.ts`, `lightView.ts`): 435 junctions and 1,200 approaches from 780 real OpenStreetMap lights. The timing is made up (18 s and 13 s of green). At most 3 draw calls. The autopilot stops at red, except in the performance test. The player is not fined.
 - **Pool and detail**: slots, paths and buffers are reused. Beyond 130 m a car decides 8 times a second instead of about 30, and does not lean, steer or indicate.
-- **Measured** in simulation, player standing, 5 min runs in central Baku, Narimanov and Ganja (9 runs each): 6 cars, no contact and no red light run; 22 cars, 4 contacts in all, no red light run. About 0.03 ms per frame for 6 cars and 0.3 ms for 22 (Node on the build machine, not a laptop).
+- **Measured** in simulation, player standing, 5 min runs in central Baku, Narimanov and Ganja: 4 cars, 9 runs, no contact; 6 cars, 27 runs, no contact; 22 cars, 9 runs, 3 contacts, all beyond 130 m from the player. No red light run in any. About 0.03-0.06 ms per frame for 6 cars and 0.3 ms for 22 (Node on the build machine, not a laptop).
 - **Limits of it**: no turn restrictions (not in the packs), no pedestrians, no overtaking into the oncoming lane.
 
 ## Visual update
