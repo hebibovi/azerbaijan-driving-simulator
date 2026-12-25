@@ -42,7 +42,7 @@ export class Fleet {
     const s: Set3 = { paint: inst(p.paint, this.paint, CAP), rest: inst(merge(list), this.trim, CAP), wheel: far ? null : inst(p.wheel, this.trim, CAP * 4), wheels, at, len: p.len, n: 0 }; s.paint.castShadow = this.cast && !far; return s;
   }
   draw(cars: Pose[], cam: THREE.Camera) {
-    this.fr.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of [...this.near, ...this.far]) if (s) s.n = 0; let nb = 0, np = 0, ns = 0, nd = 0; const night = lampsOn() ? ENV.uNight.value : 0, dp = this.dots.geometry.getAttribute('position') as THREE.BufferAttribute, dt = this.dots.geometry.getAttribute('tint') as THREE.BufferAttribute;
+    this.fr.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of [...this.near, ...this.far]) if (s) s.n = 0; let nb = 0, np = 0, ns = 0, nd = 0; const dark = ENV.uNight.value, night = lampsOn() ? 0.45 + 0.55 * dark : 0, dp = this.dots.geometry.getAttribute('position') as THREE.BufferAttribute, dt = this.dots.geometry.getAttribute('tint') as THREE.BufferAttribute;
     const lamps = (p: Pose, z0: number, z1: number, front: boolean) => { const fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw), cx = cam.position.x - p.x, cz = cam.position.z - p.z, l = Math.hypot(cx, cz) || 1, face = (cx * fx + cz * fz) / l, ahead = face > 0; const k = Math.min(1, Math.abs(face) * 1.6), zz = ahead ? z0 - 0.06 : z1 + 0.06, y = p.y + (ahead ? 0.68 : 0.82) + zz * -Math.sin(p.pitch);
       if (p.blink) { const s = p.blink * 0.8; dp.setXYZ(nd, p.x - fx * zz - fz * s, y, p.z - fz * zz + fx * s); dt.setXYZW(nd++, 1.5 * k, 0.55 * k, 0.03, 0.7); }
       if ((ahead && (!front || !night)) || (!ahead && !night && !p.brake)) return; for (const s of [-0.66, 0.66]) { dp.setXYZ(nd, p.x - fx * zz - fz * s, y, p.z - fz * zz + fx * s); if (ahead) dt.setXYZW(nd, 1.1 * k * night, 1.05 * k * night, 0.92 * k * night, 1.25); else { const r = (p.brake ? 1.25 : 0.55 * night) * k; dt.setXYZW(nd, r, r * 0.06, r * 0.035, p.brake ? 0.85 : 0.6); } nd++; } };
@@ -53,7 +53,7 @@ export class Fleet {
       if (d < 200) this.blob.setMatrixAt(nb++, this.M); if (c.taxi && d < 160) this.sign.setMatrixAt(ns++, this.M); lamps(c, -L.len / 2, L.len / 2, true);
     }
     const put = (m: THREE.InstancedMesh, n: number) => { m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; }; for (const s of [...this.near, ...this.far]) if (s) { put(s.paint, s.n); if (s.n && s.paint.instanceColor) s.paint.instanceColor.needsUpdate = true; put(s.rest, s.n); if (s.wheel) put(s.wheel, s.n * 4); }
-    put(this.blob, nb); put(this.pool, np); (this.pool.material as THREE.MeshBasicMaterial).opacity = 0.34 * night; put(this.sign, ns); this.dots.geometry.setDrawRange(0, nd); this.dots.visible = nd > 0; dp.needsUpdate = dt.needsUpdate = true;
+    put(this.blob, nb); put(this.pool, np); (this.pool.material as THREE.MeshBasicMaterial).opacity = 0.34 * dark; put(this.sign, ns); this.dots.geometry.setDrawRange(0, nd); this.dots.visible = nd > 0; dp.needsUpdate = dt.needsUpdate = true;
   }
   dispose() { this.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); for (const s of [...this.near, ...this.far]) s?.rest.geometry.dispose(); for (const m of [this.blob, this.pool, this.sign]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } (this.dots.geometry).dispose(); this.dotMat.dispose(); this.paint.dispose(); this.trim.dispose(); }
 }

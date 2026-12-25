@@ -99,14 +99,14 @@ function signSheet() {
 function material(map: THREE.Texture, batched: boolean) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map }); m.customProgramCacheKey = () => (batched ? 'infra' : 'board');
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNight: ENV.uNight, uHL: ENV.uHL, uHD: ENV.uHD, uClock: clock });
+    Object.assign(s.uniforms, { uNight: ENV.uNight, uLamp: ENV.uLamp, uHL: ENV.uHL, uHD: ENV.uHD, uClock: clock });
     s.vertexShader = 'uniform float uClock;varying vec3 vWi;varying float vLit;\n' + LIGHT_GLSL + '\n' + s.vertexShader.replace('#include <color_vertex>', `vColor=color;vLit=0.;
       #ifdef USE_BATCHING_COLOR
       if(color.a>2.5){vec3 q=lightState(getBatchingColor(getIndirectIndex(gl_DrawID)).r,uClock);vLit=color.a<3.5?q.x:color.a<4.5?q.y:q.z;}
       #endif`).replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wi=vec4(transformed,1.);\n#ifdef USE_BATCHING\nwi=batchingMatrix*wi;\n#endif\nvWi=(modelMatrix*wi).xyz;');
     s.fragmentShader = NIGHT_GLSL + 'varying vec3 vWi;varying float vLit;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor.rgb;').replace('#include <opaque_fragment>', `
       if(vColor.a>2.5)outgoingLight=mix(outgoingLight*.6,vColor.a<3.5?vec3(1.4,.06,.03):vColor.a<4.5?vec3(1.4,.7,.04):vec3(.05,1.15,.35),vLit);
-      else if(uNight>.01){if(vColor.a>1.5)outgoingLight+=diffuseColor.rgb*(.1+min(1.1,beam(vec3(vWi.x,uHL.z,vWi.z)).r*1.6))*uNight;else outgoingLight+=diffuseColor.rgb*(vColor.a*2.4*vec3(1.,.82,.55)+beam(vWi)*.5+vec3(1.,.7,.42)*.05)*uNight;}
+      else if(uNight>.01){if(vColor.a>1.5)outgoingLight+=diffuseColor.rgb*(.1+min(1.1,beam(vec3(vWi.x,uHL.z,vWi.z)).r*1.6))*uNight;else outgoingLight+=diffuseColor.rgb*vColor.a*2.4*vec3(1.,.82,.55)*uLamp+diffuseColor.rgb*(beam(vWi)*.5+vec3(1.,.7,.42)*.05)*uNight;}
       #include <opaque_fragment>`);
   };
   return m;

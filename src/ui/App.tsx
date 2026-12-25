@@ -11,7 +11,7 @@ import { type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
 import { buy, cleanCareer, type Part } from '../vehicle/upgrades';
 import { Garage, VehicleLoading } from './Garage';
 import { Coins } from './Upgrades';
-import { type TimeMode, TIMES } from '../world/daytime';
+import { cleanClock, type ClockSet, hhmm, HOUR, LENGTHS, PHASES, phaseOf } from '../world/daytime';
 import { type Action, type Binds, cleanBinds, keysFor } from '../game/bindings';
 import { ControlSettings, Gearbox } from './ControlSettings';
 import { say } from '../nav/say';
@@ -23,20 +23,20 @@ import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
 
 export const useT = () => { const l = useStore((s) => s.lang); return (k: Key) => tr(l, k); };
-interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?: boolean; car?: VehicleId; /** before customization: colour of the chosen car */ paint?: number; time?: TimeMode; binds?: Binds; manual?: boolean }
+interface Prefs { profile?: ProfileId; lang?: 'az' | 'en'; mute?: boolean; auto?: boolean; car?: VehicleId; /** before customization: colour of the chosen car */ paint?: number; /** before the running clock */ time?: string; clock?: ClockSet; binds?: Binds; manual?: boolean }
 export function App() {
   const host = useRef<HTMLDivElement>(null), game = useRef<Game | null>(null), data = useRef<Awaited<ReturnType<typeof Game.load>> | null>(null), [g, setG] = useState<Game | null>(null), s = useStore(), t = useT(), [place, setPlace] = useState('bulvar');
   const save = useRef<(p: Prefs) => void>(() => {});
   const make = useCallback((id: ProfileId) => {
-    const o = game.current, at = o && (o.pendingSpawn ?? { ...o.car.s, min: 6 }), dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw, at.min); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.onTime = (time) => save.current({ time }); n.onManual = (manual) => save.current({ manual }); n.start(); setG(n);
+    const o = game.current, at = o && (o.pendingSpawn ?? { ...o.car.s, min: 6 }), dest = o?.dest; o?.dispose(); const n = new Game(host.current!, data.current!, id); game.current = n; (window as unknown as { __ads: Game }).__ads = n; if (at) n.spawn(at.x, at.z, at.yaw, at.min); else n.spawnPlace('bulvar'); if (dest) void n.setDestination(dest.x, dest.z, dest.name); n.onTime = (at) => save.current({ clock: { ...useStore.getState().clock, at } }); n.onManual = (manual) => save.current({ manual }); n.start(); setG(n);
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ svc: cleanFleet(await kvGet('service')), career: cleanCareer(await kvGet('career')), car: own.id, looks, time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ svc: cleanFleet(await kvGet('service')), career: cleanCareer(await kvGet('career')), car: own.id, looks, clock: await savedClock(p), caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
-  const prefs = (p: Prefs) => { const c = useStore.getState(); c.set(p); void kvSet('prefs', { profile: c.profile, lang: c.lang, mute: c.mute, auto: c.auto, car: c.car, time: c.time, binds: c.binds, manual: c.manual, ...p }); if (p.lang) document.documentElement.lang = p.lang; if (p.mute !== undefined) { game.current?.sound.mute(p.mute); if (!p.mute) game.current?.sound.start(); } };
+  const prefs = (p: Prefs) => { const c = useStore.getState(); c.set(p); if (p.clock) void kvSet('hour', p.clock.at); void kvSet('prefs', { profile: c.profile, lang: c.lang, mute: c.mute, auto: c.auto, car: c.car, clock: c.clock, binds: c.binds, manual: c.manual, ...p }); if (p.lang) document.documentElement.lang = p.lang; if (p.mute !== undefined) { game.current?.sound.mute(p.mute); if (!p.mute) game.current?.sound.start(); } };
   save.current = prefs;
   const quality = (id: ProfileId) => { if (id !== s.profile) { prefs({ profile: id }); make(id); } };
   const select = async (car: VehicleId) => { const q = game.current; if (!q || !(await q.setCar(car, lookOf(useStore.getState().looks, vehicleOf(car))))) return false; prefs({ car }); return true; };
@@ -53,7 +53,7 @@ export function App() {
   const touch = useTouch();
   const play = s.phase === 'driving' || s.phase === 'paused';
   const Quality = <fieldset className="seg"><legend>{t('quality')}</legend>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.profile === q} onClick={() => quality(q)}>{t(q)}{s.caps?.recommended === q && <small>{t('rec')}</small>}</button>)}</fieldset>;
-  const Time = <fieldset className="seg"><legend>{t('time')}</legend>{TIMES.map((q) => <button key={q} data-time={q} aria-pressed={s.time === q} onClick={() => prefs({ time: q })}>{t(q)}</button>)}</fieldset>;
+  const Time = <TimeSet set={(c) => prefs({ clock: { ...useStore.getState().clock, ...c } })} />;
   const Lang = <fieldset className="seg"><legend>{t('lang')}</legend>{(['az', 'en'] as const).map((q) => <button key={q} aria-pressed={s.lang === q} onClick={() => prefs({ lang: q })}>{q === 'az' ? 'Azərbaycanca' : 'English'}</button>)}</fieldset>;
   return <div className="app" data-phase={s.phase} data-touch={touch} ref={host}>
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
@@ -92,6 +92,14 @@ function Keys({ all = false }: { all?: boolean }) {
 export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(m / 10) * 10) + ' m');
 export const dur = (s: number, t: (k: Key) => string) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} ${t('min')}` : `${Math.floor(m / 60)} ${t('h')} ${m % 60} ${t('min')}`; };
 function Purse() { return <Coins n={useStore((s) => s.career.coins)} id="purse" />; }
+/** The hour of a running clock is kept apart from the settings, because it changes all the time. */
+async function savedClock(p: Prefs) { const c = cleanClock(p.clock, p.time), h = c.len ? await kvGet<number>('hour') : undefined; return cleanClock({ at: h ?? c.at, len: c.len }); }
+function TimeSet({ set }: { set: (c: Partial<ClockSet>) => void }) {
+  const t = useT(), len = useStore((s) => s.clock.len), h = useStore((s) => Math.floor(s.hud.hour * 12) / 12), now = phaseOf(h), min = (n: number) => (n === 0 ? t('clockOff') : n < 60 ? `${n} ${t('min')}` : `${n / 60} ${t('hoursN')}`);
+  return <fieldset className="seg time"><legend>{t('time')}</legend>{PHASES.map((q) => <button key={q} data-time={q} aria-pressed={now === q} onClick={() => set({ at: HOUR[q] })}>{t(q)}</button>)}
+    <label><span>{t('hourOf')} <b>{hhmm(h)}</b></span><input id="hour" type="range" min={0} max={23.75} step={0.25} value={h} onChange={(e) => set({ at: +e.target.value })} /></label>
+    <p>{t('dayLen')}</p>{LENGTHS.map((n) => <button key={n} data-len={n} aria-pressed={len === n} onClick={() => set({ at: useStore.getState().hud.hour, len: n })}>{min(n)}</button>)}</fieldset>;
+}
 function Hud({ g, touch }: { g: Game; touch: boolean }) {
   const h = useStore((s) => s.hud), b = useStore((s) => s.benching), ap = useStore((s) => s.autopilot), t = useT(), v = Math.round(h.speed), over = h.limit > 0 && v > h.limit + 5, lang = useStore((s) => s.lang), binds = useStore((s) => s.binds), [help, setHelp] = useState(true);
   useEffect(() => { const i = setTimeout(() => setHelp(false), 9000); return () => clearTimeout(i); }, []); const C = 2 * Math.PI * 54 * 0.75;
@@ -99,7 +107,7 @@ function Hud({ g, touch }: { g: Game; touch: boolean }) {
     {h.hasRoute && !b && <div className="sign" id="guide">{h.routing || !h.step ? <div><b>{t('rerouting')}</b></div> : <><TurnIcon s={h.step} />
       <div><b>{dist(h.turnIn)}</b><span>{say(lang, h.step)}</span>{h.then && <span className="then">{t('then')} <TurnIcon s={h.then} /></span>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · ' + keysFor(binds, 'autopilot') : ''}</small></div></>}</div>}
     {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
-    <MiniMap g={g} />{!b && <div className="purse"><Purse /></div>}
+    <MiniMap g={g} />{!b && <div className="purse"><Purse /><time id="clock">{hhmm(h.hour)}</time></div>}
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /><circle className="rpm" cx="64" cy="64" r="46" strokeDasharray={`${h.rpm * 2 * Math.PI * 46 * 0.75} 999`} data-red={h.rpm > 0.93} /></svg><strong>{v}</strong><span>km/h <b id="gear" data-n={h.gear === 'N'}>{h.gear}</b></span>{h.limit > 0 && <em>{h.limit}</em>}</div>
     {!b && <Dash g={g} touch={touch} />}

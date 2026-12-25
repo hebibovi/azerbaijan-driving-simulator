@@ -9,7 +9,7 @@ import { type ChunkMesh, type Geo, LN } from './mesher';
 import type { ToWorker } from './chunk.worker';
 import type { Far, Manifest } from './pack';
 
-interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; lit: THREE.Texture | null; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[] }
+interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; lit: THREE.Texture; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[] }
 export interface StreamStats { chunks: number; pending: number; texMB: number; geoMB: number; built: number; hits: number; misses: number; errors: number; meshMs: number }
 
 /** Order and level of detail of chunks around a point. Pure: unit-tested. */
@@ -85,8 +85,8 @@ export class Streamer {
   private install(m: ChunkMesh) {
     const key = chunkKey(m.cx, m.cz), prev = this.slots.get(key), g = new THREE.Group(), P = this.profile; g.position.set(m.cx * CHUNK, 0, m.cz * CHUNK);
     const tex = new THREE.DataTexture(m.tex as Uint8Array<ArrayBuffer>, m.texN, m.texN); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = P.aniso; tex.needsUpdate = true;
-    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: null, glow: null, props: m.props, boards: m.boards };
-    if (m.lit) { const l = (slot.lit = new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RedFormat)); l.minFilter = l.magFilter = THREE.LinearFilter; l.needsUpdate = true; slot.texBytes += LN * LN; }
+    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RGFormat), glow: null, props: m.props, boards: m.boards };
+    slot.lit.minFilter = slot.lit.magFilter = THREE.LinearFilter; slot.lit.needsUpdate = true; slot.texBytes += LN * LN * 2;
     const add = (geo: Geo | null, kind: 't' | 'r' | 'w' | 'c' | 'b', mat: THREE.Material, order: number) => { if (!geo) return null; slot.geoBytes += buf(geo); const q = new THREE.Mesh(this.geom(geo, kind), mat); q.renderOrder = order; q.receiveShadow = P.shadows > 0 && m.lod === 0 && kind !== 'b'; g.add(q); return q; };
     const own = <T extends THREE.Material>(q: T) => { slot.own.push(q); return q; };
     add(m.terrain, 't', own(this.mats.terrain(tex, m.texN, slot.lit)), -4);
@@ -108,7 +108,7 @@ export class Streamer {
     }
     g.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); }); this.root.add(g); this.slots.set(key, slot); this.ground.chunks.set(key, m.phys); this.stats.built++; this.changed();
   }
-  private free(s: Slot) { this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit?.dispose(); }
+  private free(s: Slot) { this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit.dispose(); }
   private changed() { let t = 0, g = 0; for (const s of this.slots.values()) { t += s.texBytes; g += s.geoBytes; } this.stats.texMB = t / 1e6; this.stats.geoMB = g / 1e6; this.onChange(); }
   /** Drop everything and rebuild (profile change, context restore). */
   reset(profile = this.profile, mats = this.mats) { this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }

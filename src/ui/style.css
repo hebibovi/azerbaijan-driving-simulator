@@ -101,3 +101,5 @@ dl{margin:0}dd{margin:0}.keys{display:grid;gap:4px}.keys div{display:flex;gap:12
 .svc-dmg{display:flex;align-items:center;gap:18px}.svc-dmg dl{flex:1}.svc-dmg .zones{width:52px;flex:none}@media(max-width:760px),(max-height:560px){.svc-dmg{gap:12px}.svc-dmg .zones{width:40px}.svc-dmg dl{gap:2px}}
 .svc-dmg dt{white-space:nowrap}.svc-dmg i{width:44px}.svc-dmg [data-part] dd{min-width:40px}.svc-dmg [data-part] dd:last-child{min-width:58px}
 @media(max-height:480px){.svc{gap:4px;padding:9px 14px 10px}.svc h3{display:none}.svc-dmg dl{gap:0;font-size:14px;line-height:1.35}.svc-dmg .coins{line-height:1}}
+.purse{display:flex;gap:12px;align-items:center}.purse time{font-weight:700;font-variant-numeric:tabular-nums}
+.seg.time button{flex:1 1 30%}.seg.time button[data-len]{flex:1 1 17%}.seg.time label{flex:1 1 100%;padding:8px 8px 2px;font-weight:600}.seg.time label b{font-variant-numeric:tabular-nums;margin-left:4px}.seg.time input{width:100%;height:32px;margin:0;accent-color:var(--red);display:block}.seg.time p{flex:1 1 100%;margin:4px 0 0;padding:0 8px;font-size:14px;font-weight:600}

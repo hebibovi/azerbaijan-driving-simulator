@@ -15,7 +15,7 @@ export interface Phys {
 export interface ChunkMesh {
   cx: number; cz: number; lod: number; terrain: Geo; texN: number; tex: Uint8Array;
   road: Geo | null; walk: Geo | null; conc: Geo | null; bld: Geo | null; trees: Float32Array; /** roadside objects, PROP numbers each (see infra.ts) */ props: Float32Array; boards: BoardAt[];
-  /** street light: lamp heads (x,y,z) and a light map of the ground, LN x LN, or null where there are no lamps */ glow: Float32Array; lit: Uint8Array | null; phys: Phys; ms: number;
+  /** street light: lamp heads (x,y,z) and light on the ground: LN x LN pairs of lamp light and morning shade */ glow: Float32Array; lit: Uint8Array; phys: Phys; ms: number;
 }
 export interface MeshOpts { lod: number; trees: number; lamps: boolean; texN: number }
 export const LN = 128;
@@ -256,28 +256,28 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
   }
 
   // ---------------------------------------------------------------- baked shade (alpha) and occupancy
-  const TN = o.texN, occ = new Uint8Array(TN * TN), shade = new Float32Array(TN * TN), px = (TN - 1) / CHUNK;
-  const fill = (P: ArrayLike<number>, a: number, m: number, dx: number, dz: number, bit: number) => {
-    let z0 = Infinity, z1 = -Infinity; for (let i = 0; i < m; i++) { const z = (P[(a + i) * 2 + 1] + dz) * px; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const TN = o.texN, occ = new Uint8Array(TN * TN), shade = new Float32Array(TN * TN), px = (TN - 1) / CHUNK, am = new Uint8Array(LN * LN), pl = (LN - 1) / CHUNK;
+  const fill = (P: ArrayLike<number>, a: number, m: number, dx: number, dz: number, bit: number, occ_ = occ, TN_ = TN, px_ = px) => {
+    let z0 = Infinity, z1 = -Infinity; for (let i = 0; i < m; i++) { const z = (P[(a + i) * 2 + 1] + dz) * px_; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     const xs: number[] = [];
-    for (let y = Math.max(0, Math.ceil(z0 - 0.5)); y <= Math.min(TN - 1, Math.floor(z1 + 0.5)); y++) {
+    for (let y = Math.max(0, Math.ceil(z0 - 0.5)); y <= Math.min(TN_ - 1, Math.floor(z1 + 0.5)); y++) {
       xs.length = 0; const yy = Math.min(z1 - 1e-4, Math.max(z0 + 1e-4, y));
-      for (let i = 0, j = m - 1; i < m; j = i++) { const ya = (P[(a + j) * 2 + 1] + dz) * px, yb = (P[(a + i) * 2 + 1] + dz) * px; if ((ya > yy) !== (yb > yy)) { const xa = (P[(a + j) * 2] + dx) * px, xb = (P[(a + i) * 2] + dx) * px; xs.push(xa + ((yy - ya) / (yb - ya)) * (xb - xa)); } }
+      for (let i = 0, j = m - 1; i < m; j = i++) { const ya = (P[(a + j) * 2 + 1] + dz) * px_, yb = (P[(a + i) * 2 + 1] + dz) * px_; if ((ya > yy) !== (yb > yy)) { const xa = (P[(a + j) * 2] + dx) * px_, xb = (P[(a + i) * 2] + dx) * px_; xs.push(xa + ((yy - ya) / (yb - ya)) * (xb - xa)); } }
       xs.sort((p, q) => p - q);
-      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x <= Math.min(TN - 1, Math.round(xs[k + 1])); x++) occ[y * TN + x] |= bit;
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x <= Math.min(TN_ - 1, Math.round(xs[k + 1])); x++) occ_[y * TN_ + x] |= bit;
     }
   };
-  const sx = -SUN[0] / SUN[1], sz = -SUN[2] / SUN[1], tmp = new Float32Array(8);
+  const sx = -SUN[0] / SUN[1], sz = -SUN[2] / SUN[1], tmp = new Float32Array(8), early = (P: ArrayLike<number>, a: number, m: number, dx: number, dz: number) => fill(P, a, m, dx, dz, 1, am, LN, pl);   // morning: the same sun height from the east, so the shadow is mirrored
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const c = di || dj ? env.neighbour(cx + di, cz + dj) : src; if (!c) continue;
     const B = c.bld, ox = di * CHUNK, oz = dj * CHUNK;
     for (let b = 0; b < B.n; b++) {
       const a = B.start[b], m = B.start[b + 1] - a, L = Math.min(55, B.h[b]), x = B.pts[a * 2] + ox, z = B.pts[a * 2 + 1] + oz;
       if ((di || dj) && (x < -90 || z < -90 || x > CHUNK + 90 || z > CHUNK + 90)) continue;
-      const ex = sx * L, ez = sz * L; fill(B.pts, a, m, ox, oz, 3); fill(B.pts, a, m, ox + ex, oz + ez, 1);
+      const ex = sx * L, ez = sz * L; fill(B.pts, a, m, ox, oz, 3); fill(B.pts, a, m, ox + ex, oz + ez, 1); early(B.pts, a, m, ox, oz); early(B.pts, a, m, ox - ex, oz + ez);
       for (let i = 0, j = m - 1; i < m; j = i++) {
         const x0 = B.pts[(a + j) * 2] + ox, z0 = B.pts[(a + j) * 2 + 1] + oz, x1 = B.pts[(a + i) * 2] + ox, z1 = B.pts[(a + i) * 2 + 1] + oz;
-        tmp.set([x0, z0, x1, z1, x1 + ex, z1 + ez, x0 + ex, z0 + ez]); fill(tmp, 0, 4, 0, 0, 1);
+        tmp.set([x0, z0, x1, z1, x1 + ex, z1 + ez, x0 + ex, z0 + ez]); fill(tmp, 0, 4, 0, 0, 1); tmp[4] = x1 - ex; tmp[6] = x0 - ex; early(tmp, 0, 4, 0, 0);
       }
     }
   }
@@ -302,10 +302,10 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     tex[t + 3] = 255 - shade[y * TN + x] * 118;
   }
 
-  let lit: Uint8Array | null = null;
+  const lit = new Uint8Array(LN * LN * 2); for (let y = 0; y < LN; y++) for (let x = 0; x < LN; x++) { let v = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v += am[Math.min(LN - 1, Math.max(0, y + b)) * LN + Math.min(LN - 1, Math.max(0, x + a))] * (a || b ? 1 : 4); lit[(y * LN + x) * 2 + 1] = (v / 12) * 255; }
   if (glow.length) {
-    lit = new Uint8Array(LN * LN); const q = (LN - 1) / CHUNK, R = 17;
-    for (let i = 0; i < glow.length; i += 3) for (let v = Math.max(0, Math.ceil((glow[i + 2] - R) * q)); v <= Math.min(LN - 1, (glow[i + 2] + R) * q); v++) for (let u = Math.max(0, Math.ceil((glow[i] - R) * q)); u <= Math.min(LN - 1, (glow[i] + R) * q); u++) { const d = Math.hypot(u / q - glow[i], v / q - glow[i + 2]) / R; if (d < 1) lit[v * LN + u] = Math.min(255, lit[v * LN + u] + 215 * (1 - d) * (1 - d) * (1 + 2 * d)); }
+    const q = (LN - 1) / CHUNK, R = 17;
+    for (let i = 0; i < glow.length; i += 3) for (let v = Math.max(0, Math.ceil((glow[i + 2] - R) * q)); v <= Math.min(LN - 1, (glow[i + 2] + R) * q); v++) for (let u = Math.max(0, Math.ceil((glow[i] - R) * q)); u <= Math.min(LN - 1, (glow[i] + R) * q); u++) { const d = Math.hypot(u / q - glow[i], v / q - glow[i + 2]) / R; if (d < 1) lit[(v * LN + u) * 2] = Math.min(255, lit[(v * LN + u) * 2] + 215 * (1 - d) * (1 - d) * (1 + 2 * d)); }
   }
 
   // ---------------------------------------------------------------- buildings
@@ -497,6 +497,6 @@ export function transferables(m: ChunkMesh): ArrayBuffer[] {
   const s = new Set<ArrayBuffer>(), add = (g: Geo | null) => { if (g) for (const v of Object.values(g)) if (v) s.add((v as Float32Array).buffer as ArrayBuffer); };
   add(m.terrain); add(m.road); add(m.walk); add(m.conc); add(m.bld); const p = m.phys;
   for (const a of [m.tex, m.trees, m.props, m.glow, p.h, p.decks, p.edges, p.cellStart, p.cellIdx]) s.add(a.buffer as ArrayBuffer);
-  if (m.lit) s.add(m.lit.buffer as ArrayBuffer); if (p.cover) s.add(p.cover.buffer as ArrayBuffer);
+  s.add(m.lit.buffer as ArrayBuffer); if (p.cover) s.add(p.cover.buffer as ArrayBuffer);
   return [...s];
 }

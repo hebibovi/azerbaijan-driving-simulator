@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 250 of 250 pass. Browser: 40 of 40 pass, with roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 260 of 260 pass. Browser: 42 of 42 pass, with the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Traffic AI (2026-12-25)
@@ -73,6 +73,26 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Day and night cycle (2026-12-25)
+
+`src/world/daytime.ts` holds the clock, the sun and the colours; it is pure except for the shared uniforms.
+
+| Phase | From | Button goes to | Lamps |
+|---|---|---|---|
+| Sunrise | 05:24 | 06:36 | on, going out |
+| Morning | 07:36 | 09:00 | off |
+| Afternoon | 12:00 | 14:30 | off |
+| Sunset | 17:42 | 18:45 | coming on |
+| Night | 20:00 | 23:00 | on |
+
+- **Clock**: counts real elapsed time, not the physics step (which is capped at 0.1 s). Measured in the browser: 9 FPS and 2.6 FPS both within 0.3% of the right speed. It stands while paused and during the performance test. The hour is saved.
+- **Settings** (menu and pause): five phase buttons, a slider for the exact hour, and the length of a day: stopped, 12 min, 24 min (default), 1 h, 24 h. N or the moon button goes to the next phase. Old settings are translated; players who had a fixed time keep a fixed time.
+- **Sun**: real path for 40.4 N on a spring day: up in the east 06:15, 58 degrees in the south at 12:42, down in the west 19:10. The date does not change. The moon is opposite. One directional light plays both and changes over in twilight, when it gives no light.
+- **Lamps**: street lamps, signs and windows come on at dusk before it is dark, windows one after another. Headlights of the player follow the daylight until H is pressed; traffic lights up at the same time.
+- **Shadows**: none in real time on Low. Building shadows on the ground are baked twice, falling east and falling west, and faded between; the second set costs 16 KB per map square and no draw call. They do not turn or grow with the sun. Medium and High keep their one small shadow map around the car, which follows the sun.
+- **Cost**: two lights in every phase. Low in the centre: 70 draw calls by day, 77 with lamps, the same triangles. High 120-122 and 134-136.
+- **Tests**: `tests/daytime.test.ts` (10): frame rates 3 to 144 and irregular frames, sun path, no jump in any colour through the day, lamps, shadows, old settings. Browser (3): settings, real-time speed, and all five phases on Low (brightness of the picture and of the road, lamps, budget).
 
 ## Roadside infrastructure (2026-12-25)
 
@@ -289,7 +309,7 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 - Hills: terrain near the car is smoothed to 7.8 m, roads follow it with a centre line and rows at most 24 m apart, closer where the ground bends, and the body never sits lower than the road under its middle. Measured on the drawn wheels in three autopilot drives (1.6 km, pitch up to 6 degrees, side slope up to 19): between 0.4 cm below and 2.4 cm above the road, 11,204 samples.
 - Drifting: handbrake in a turn, then hold the throttle. Tyre smoke and skid marks, one draw call each (`src/world/effects.ts`).
 - Water: the sea and the lakes are not drivable; the car returns to the last piece of road.
-- Time of day (`src/world/daytime.ts`): day, sunset, night and an automatic 12-minute cycle; menu, pause screen or key N. At night windows, shops, street lamps, headlights and the Flame Towers light up. No real lights are added, so the cost stays in the existing shaders.
+- Time of day: see "Day and night cycle".
 - Traffic (`src/traffic/fleet.ts`): 12, 16 or 22 cars by quality instead of 4-6, drawn with instanced meshes and a light version beyond 55 m. Six kinds, taxis included. They yield at crossings and stop for the player.
 - Cars: ten more models. A dark inner body (`tools/fill_car.py`) closes gaps in converted meshes.
 - Baku: Maiden Tower, Olympic Stadium and Crystal Hall have their own simple shapes; eight more start places. The roads and buildings of the whole city were already in the data.
