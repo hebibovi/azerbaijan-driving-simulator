@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle controls, 2026-12-25)
 
-- Unit: 143 of 143 pass. Browser: 32 tests, four for the controls. In the full run 31 passed; the keys-together test measured speed after the car had turned into a wall, so it now measures distance and turning, and passes (6 of 6 repeats).
+- Unit: 158 of 158 pass. Browser: 34 of 34 pass, with upgrades, fuel and controls together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -67,11 +67,11 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
-| W S A D, arrows | gas, brake or reverse, steering | H, G | headlights, high beams |
+| W S A D, arrows | gas, brake or reverse, steering | H, I | headlights, high beams |
 | Space | handbrake | L, K, J | indicator left, right, hazard lights |
 | Z | automatic or manual gearbox | V | wipers: off, slow, fast |
-| Q, E | gear down, up (manual) | B | horn (was H) |
-| X | neutral | C, R, M, N, T, P or F3, Esc | as before |
+| Q, F | gear down, up (manual) | B | horn (was H) |
+| X | neutral | C, R, M, N, T, E, G, P or F3, Esc | as before |
 
 - Code: `src/game/bindings.ts` (actions, keys), `src/vehicle/signals.ts` (state and timing of lamps and wipers), `src/vehicle/lamps.ts` (drawing), gearbox in `src/vehicle/physics.ts`, `src/ui/Dash.tsx`, `src/ui/ControlSettings.tsx`.
 - Keys: two per action, changed in the menu or pause screen, saved in `prefs`. A key used elsewhere swaps places. Esc, Tab, Enter, Ctrl, Alt and browser keys cannot be used. Any number of keys can be held; some cheap keyboards block certain combinations in hardware.
@@ -122,6 +122,27 @@ Replaces the earlier car choice screen.
 - Memory: only the player's car, the previewed car and the traffic meshes are held. Others are freed on leaving them.
 - A car is offered only after a check that its file exists. If it still fails to load, it is marked not available and the previous car stays. If the player's own car fails at start, a car that did load is used.
 - Hyundai Elantra and Changan UNI-Z are missing: no freely downloadable model was found without a Sketchfab login.
+
+## Fuel and repair (2026-12-25)
+
+**Fuel** (`src/vehicle/service.ts`)
+- Tank or battery size comes from the car registry. Use per hour = idle need of the engine + work done (mass, engine pull, top speed, speed, throttle) / efficiency. A steady 70 km/h gives 4 to 22 L per 100 km depending on the car, unit-tested. The game burns it 5 times faster (`PACE`), otherwise nobody would ever need a station.
+- Below 15% the gauge turns yellow and a notice appears once. G or the gauge sets a route to the nearest station. An empty car stops; fuel can be brought for 100 coins, or for whatever is left.
+- Prices follow the pump at 10 coins for a manat: AI-92 1.15 and AI-95 1.60 manat per litre, as listed by Azerbaijani price pages for 2026 (not checked against the Tariff Council decision). Charging at 4 coins per kWh is made up. All stations also charge electric cars, a game rule.
+
+**Condition**
+- Body, engine, and suspension with brakes. Knocks from 3 m/s and landings from 5 m/s count, by speed squared and by the side that was hit. A worn engine is slower, worn suspension grips and brakes less; the car always drives.
+- The repair station lists the damage and the price per part; full repair needs the full sum.
+
+**Coins**: the same purse as upgrades. Driving earns 100 per km; the E60 burns about 7 to 16 coins of fuel per km. A tuned engine burns more, worn parts take away from the tuned figures.
+
+**Stations** (`src/world/stationData.ts`, `tools/place_stations.ts`)
+- 134 real filling stations of Azpetrol and LUKOIL, from the chains' own station finders (AllThePlaces via Overture Maps). Entries typed in by users were left out. Of 168 listed, 34 had no free level spot within 150 m of a road on our map. The rest were moved by 53 m in the middle case, 146 m at most.
+- 30 filling and all 79 repair stations are made up, where a town or start point had none. The panel says so and the map shows them hollow.
+- SOCAR is missing: its stations are not in the chain lists.
+- One instanced mesh per kind, one 512 x 256 sign picture, paving only on the nearest map level: 1 to 3 draw calls and about 1,000 triangles in view. High at the Heydar Aliyev Center workshop, one of the heaviest views, was measured at 303k and 324k triangles depending on traffic, over the 300k budget; the station is about 1k of that.
+
+**Saved** in IndexedDB (`service`: fuel and wear per car; coins stay in `career`): every 5 s while driving, on pause, on leaving the page and after each payment. The performance test uses no fuel and takes no damage.
 
 ## Number plates (ADS Update 03, 2026-12-24)
 

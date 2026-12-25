@@ -4,7 +4,7 @@ import { useStore } from '../core/store';
 import { type Action, ACTIONS, allowed, bind, type Binds, DEFAULTS, keyName } from '../game/bindings';
 import { useT } from './App';
 
-const NAME: Record<Action, Key> = { gas: 'aGas', brake: 'aBrake', left: 'aLeft', right: 'aRight', hand: 'kHand', gearbox: 'aGearbox', gearUp: 'aUp', gearDown: 'aDown', neutral: 'aNeutral', lights: 'aLights', high: 'aHigh', indL: 'aIndL', indR: 'aIndR', hazard: 'aHazard', wipers: 'aWipers', horn: 'kHorn', camera: 'kCam', reset: 'kReset', map: 'kMap', time: 'kTime', autopilot: 'kAuto', perf: 'kPerf' };
+const NAME: Record<Action, Key> = { gas: 'aGas', brake: 'aBrake', left: 'aLeft', right: 'aRight', hand: 'kHand', gearbox: 'aGearbox', gearUp: 'aUp', gearDown: 'aDown', neutral: 'aNeutral', lights: 'aLights', high: 'aHigh', indL: 'aIndL', indR: 'aIndR', hazard: 'aHazard', wipers: 'aWipers', horn: 'kHorn', use: 'kUse', station: 'kFuel', camera: 'kCam', reset: 'kReset', map: 'kMap', time: 'kTime', autopilot: 'kAuto', perf: 'kPerf' };
 type Set = (p: { binds?: Binds; manual?: boolean }) => void;
 export function Gearbox({ set }: { set: Set }) { const t = useT(), m = useStore((s) => s.manual); return <><fieldset className="seg"><legend>{t('gearbox')}</legend><button data-gearbox="auto" aria-pressed={!m} onClick={() => set({ manual: false })}>{t('gAuto')}</button><button data-gearbox="manual" aria-pressed={m} onClick={() => set({ manual: true })}>{t('gManual')}</button></fieldset>{m && <p className="g-hintline">{t('gNote')}</p>}</>; }
 /** Every action with its two keys. While a key is awaited the game does not see the keyboard. */

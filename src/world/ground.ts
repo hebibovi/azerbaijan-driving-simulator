@@ -6,7 +6,7 @@ export interface Hit { x: number; z: number; nx: number; nz: number; depth: numb
 export interface RoadHit { road: Road; cx: number; cz: number; dist: number; x: number; z: number; tx: number; tz: number; hw: number }
 /** Physics-side view of the loaded world: terrain, bridge decks, walls, road lookup. */
 export class Ground {
-  chunks = new Map<string, Phys>();
+  chunks = new Map<string, Phys>(); /** walls that are not part of the map: x0,z0,x1,z1,top in world metres */ extra: number[] = [];
   constructor(public far: Far) {}
   get(cx: number, cz: number) { return this.chunks.get(cx + ',' + cz); }
   terrain(x: number, z: number) {
@@ -47,6 +47,10 @@ export class Ground {
         const t = Math.min(1, Math.max(0, ((lx - E[e]) * bx + (lz - E[e + 1]) * bz) / l2)), dx = lx - E[e] - bx * t, dz = lz - E[e + 1] - bz * t, d = Math.hypot(dx, dz);
         if (d < r && d > 1e-5) out.push({ x: x - dx, z: z - dz, nx: dx / d, nz: dz / d, depth: r - d });
       }
+    }
+    for (let q = 0, E = this.extra; q < E.length; q += 5) {
+      if (E[q + 4] < y + 0.3) continue; const bx = E[q + 2] - E[q], bz = E[q + 3] - E[q + 1], t = Math.min(1, Math.max(0, ((x - E[q]) * bx + (z - E[q + 1]) * bz) / (bx * bx + bz * bz))), dx = x - E[q] - bx * t, dz = z - E[q + 1] - bz * t, d = Math.hypot(dx, dz);
+      if (d < r && d > 1e-5) out.push({ x: x - dx, z: z - dz, nx: dx / d, nz: dz / d, depth: r - d });
     }
     return out;
   }

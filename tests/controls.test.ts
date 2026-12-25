@@ -13,15 +13,15 @@ const run = (c: Car, s: number, k: Controls, each?: () => void) => { for (let i 
 
 describe('keys', () => {
   it('has the requested layout and no key twice', () => {
-    const want = { gas: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', hand: 'Space', lights: 'KeyH', indL: 'KeyL', indR: 'KeyK', hazard: 'KeyJ', horn: 'KeyB', camera: 'KeyC', reset: 'KeyR', map: 'KeyM', time: 'KeyN', autopilot: 'KeyT', perf: 'KeyP' } as const;
+    const want = { gas: 'KeyW', brake: 'KeyS', left: 'KeyA', right: 'KeyD', hand: 'Space', lights: 'KeyH', indL: 'KeyL', indR: 'KeyK', hazard: 'KeyJ', horn: 'KeyB', use: 'KeyE', station: 'KeyG', camera: 'KeyC', reset: 'KeyR', map: 'KeyM', time: 'KeyN', autopilot: 'KeyT', perf: 'KeyP' } as const;
     for (const [a, k] of Object.entries(want)) expect(actionOf(DEFAULTS, k), k).toBe(a); expect(actionOf(DEFAULTS, 'ArrowUp')).toBe('gas'); expect(actionOf(DEFAULTS, 'F3')).toBe('perf'); const all = ACTIONS.flatMap((a) => DEFAULTS[a]).filter(Boolean); expect(new Set(all).size).toBe(all.length); for (const k of all) expect(allowed(k), k).toBe(true);
   });
   it('a key taken from another action is swapped, never doubled', () => {
-    const b = bind(DEFAULTS, 'horn', 0, 'KeyH'); expect(b.horn).toEqual(['KeyH', '']); expect(b.lights).toEqual(['KeyB', '']); expect(DEFAULTS.horn[0]).toBe('KeyB'); const c = bind(b, 'gas', 1, 'KeyI'); expect(c.gas).toEqual(['KeyW', 'KeyI']); expect(actionOf(c, 'ArrowUp')).toBeUndefined(); expect(bind(c, 'gas', 0, 'KeyI').gas).toEqual(['KeyI', 'KeyW']); for (const bad of ['Escape', 'ControlLeft', 'F5', 'MetaLeft', '']) expect(bind(c, 'gas', 0, bad)).toBe(c);
+    const b = bind(DEFAULTS, 'horn', 0, 'KeyH'); expect(b.horn).toEqual(['KeyH', '']); expect(b.lights).toEqual(['KeyB', '']); expect(DEFAULTS.horn[0]).toBe('KeyB'); const c = bind(b, 'gas', 1, 'KeyO'); expect(c.gas).toEqual(['KeyW', 'KeyO']); expect(actionOf(c, 'ArrowUp')).toBeUndefined(); expect(bind(c, 'gas', 0, 'KeyO').gas).toEqual(['KeyO', 'KeyW']); for (const bad of ['Escape', 'ControlLeft', 'F5', 'MetaLeft', '']) expect(bind(c, 'gas', 0, bad)).toBe(c);
   });
   it('repairs saved keys', () => {
     for (const bad of [undefined, null, 4, 'x', {}]) expect(cleanBinds(bad)).toEqual(DEFAULTS); const b = bind(DEFAULTS, 'horn', 0, 'KeyU'); expect(cleanBinds(JSON.parse(JSON.stringify(b)))).toEqual(b);
-    const c = cleanBinds({ gas: ['KeyI', 5], horn: ['KeyI', 'Escape'], map: ['KeyB', ''], old: ['KeyO', ''] }); expect(c.gas).toEqual(['KeyI', '']); expect(c.map).toEqual(['KeyB', '']); expect(c.horn).toEqual(['', '']); expect(c.brake).toEqual(DEFAULTS.brake);
+    const c = cleanBinds({ gas: ['KeyO', 5], horn: ['KeyO', 'Escape'], map: ['KeyB', ''], old: ['KeyU', ''] }); expect(c.gas).toEqual(['KeyO', '']); expect(c.map).toEqual(['KeyB', '']); expect(c.horn).toEqual(['', '']); expect(c.brake).toEqual(DEFAULTS.brake);
   });
   it('names keys', () => { expect(['KeyW', 'Digit4', 'ArrowUp', 'Space', 'Numpad8', 'ShiftLeft'].map(keyName)).toEqual(['W', '4', '↑', 'Space', 'Num 8', 'Shift']); expect(keysFor(DEFAULTS, 'gas', 'left')).toBe('W A'); });
 });

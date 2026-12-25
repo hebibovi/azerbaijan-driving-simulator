@@ -15,6 +15,8 @@ import { type TimeMode, TIMES } from '../world/daytime';
 import { type Action, type Binds, cleanBinds, keysFor } from '../game/bindings';
 import { ControlSettings, Gearbox } from './ControlSettings';
 import { Dash } from './Dash';
+import { cleanFleet } from '../vehicle/service';
+import { ServicePanel, Tank } from './Service';
 import { Touch, useTouch } from './Touch';
 import { MapView, MiniMap } from './MapView';
 
@@ -28,7 +30,7 @@ export function App() {
   }, []);
   const boot = useCallback(async () => {
     const st = useStore.getState(); st.set({ phase: 'boot', error: '' }); const p = (await kvGet<Prefs>('prefs')) ?? {}, caps = detect(), lang = p.lang ?? (navigator.language.startsWith('az') ? 'az' : 'en'); document.documentElement.lang = lang;
-    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ career: cleanCareer(await kvGet('career')), car: own.id, looks, time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
+    const own = vehicleOf(p.car), looks = cleanLooks(await kvGet('looks')); if (p.paint !== undefined) looks[own.id] ??= { ...defaultLook(own), paint: p.paint }; st.set({ svc: cleanFleet(await kvGet('service')), career: cleanCareer(await kvGet('career')), car: own.id, looks, time: p.time && TIMES.includes(p.time) ? p.time : 'day', caps, lang, mute: !!p.mute, binds: cleanBinds(p.binds), manual: p.manual === true, auto: p.auto ?? true, profile: p.profile ?? caps.recommended, hasSave: !!(await kvGet('save')) }); if (!caps.webgl2) return st.set({ phase: 'unsupported' });
     try { data.current ??= await Game.load(own.id); if (!hasCar(own.model)) { const c = VEHICLES.find((q) => hasCar(q.model))!; st.set({ car: c.id }); } make(p.profile ?? caps.recommended); st.set({ phase: 'menu' }); } catch (e) { console.error(e); st.set({ error: String(e) }); }
   }, [make]);
   const began = useRef(false); useEffect(() => { if (!began.current) { began.current = true; void boot(); } }, [boot]);
@@ -77,12 +79,12 @@ export function App() {
     </section>}
     {s.settings && (s.phase === 'menu' || s.phase === 'paused') && <ControlSettings set={prefs} close={() => s.set({ settings: false })} />}
     {s.perfOpen && <PerfPanel />}
-    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t(s.toast)}{s.toast === 'arrive' && s.bonus > 0 && <> +<Coins n={s.bonus} /></>}</div>}
+    {s.ctxLost && <div className="note">{t('ctx')}</div>}{!s.online && !s.ctxLost && <div className="note">{t('net')}</div>}{s.toast && <div className="note ok">{t(s.toast).replace('#', keysFor(s.binds, 'station'))}{s.toast === 'arrive' && s.bonus > 0 && <> +<Coins n={s.bonus} /></>}</div>}
   </div>;
 }
 /** The first seconds of a drive show the short list; the pause menu shows all. */
 function Keys({ all = false }: { all?: boolean }) {
-  const t = useT(), b = useStore((s) => s.binds), manual = useStore((s) => s.manual), list: [Action[], Key, 1?][] = [[['gas', 'left', 'brake', 'right'], 'kDrive'], ...(manual ? [[['gearUp', 'gearDown'], 'gearbox'] as [Action[], Key]] : [[['brake'], 'kBack'] as [Action[], Key]]), [['hand'], 'kHand'], [['lights'], 'aLights'], [['high'], 'aHigh', 1], [['indL', 'indR'], 'aInd'], [['hazard'], 'aHazard'], [['wipers'], 'aWipers', 1], [['horn'], 'kHorn'], [['neutral'], 'aNeutral', 1], [['gearbox'], 'aGearbox', 1], [['camera'], 'kCam'], [['reset'], 'kReset'], [['map'], 'kMap'], [['time'], 'kTime', 1], [['autopilot'], 'kAuto', 1], [['perf'], 'kPerf', 1]];
+  const t = useT(), b = useStore((s) => s.binds), manual = useStore((s) => s.manual), list: [Action[], Key, 1?][] = [[['gas', 'left', 'brake', 'right'], 'kDrive'], ...(manual ? [[['gearUp', 'gearDown'], 'gearbox'] as [Action[], Key]] : [[['brake'], 'kBack'] as [Action[], Key]]), [['hand'], 'kHand'], [['lights'], 'aLights'], [['high'], 'aHigh', 1], [['indL', 'indR'], 'aInd'], [['hazard'], 'aHazard'], [['wipers'], 'aWipers', 1], [['horn'], 'kHorn'], [['neutral'], 'aNeutral', 1], [['gearbox'], 'aGearbox', 1], [['camera'], 'kCam'], [['reset'], 'kReset'], [['map'], 'kMap'], [['time'], 'kTime', 1], [['use'], 'kUse'], [['station'], 'kFuel'], [['autopilot'], 'kAuto', 1], [['perf'], 'kPerf', 1]];
   return <dl className="keys">{list.filter((q) => all || !q[2]).map(([a, d]) => <div key={d}><dt>{keysFor(b, ...a)}</dt><dd>{t(d)}</dd></div>)}<div><dt>Esc</dt><dd>{t('kPause')}</dd></div>{all && <div><dt>↔</dt><dd>{t('kLook')}</dd></div>}</dl>;
 }
 export const dist = (m: number) => (m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.max(0, Math.round(m / 10) * 10) + ' m');
@@ -99,6 +101,7 @@ function Hud({ g, touch }: { g: Game; touch: boolean }) {
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad ? t('offroad') : '')}</div>
     <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /><circle className="rpm" cx="64" cy="64" r="46" strokeDasharray={`${h.rpm * 2 * Math.PI * 46 * 0.75} 999`} data-red={h.rpm > 0.93} /></svg><strong>{v}</strong><span>km/h <b id="gear" data-n={h.gear === 'N'}>{h.gear}</b></span>{h.limit > 0 && <em>{h.limit}</em>}</div>
     {!b && <Dash g={g} touch={touch} />}
+    {!b && <Tank g={g} />}{!b && <ServicePanel g={g} />}
     {help && !b && <div className="help"><Keys /></div>}
   </div>;
 }
