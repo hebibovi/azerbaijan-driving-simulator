@@ -30,8 +30,19 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 229 of 229 pass. Browser: 39 of 39 pass, with roadside objects, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 250 of 250 pass. Browser: 40 of 40 pass, with roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
+
+## Traffic AI (2026-12-25)
+
+- **Limits**: Low 4 cars, Medium 6 (were 12 and 16). High keeps 22.
+- **Road graph** (`lanes.ts`): built from the loaded road pieces, one-way streets respected. Roundabouts are recognised by shape.
+- **Path** (`path.ts`): each car plans about 110 m of its own lane ahead, with curves through junctions. Inner lane before a left turn, kerb lane before a right turn. Bends and the speed limit set the speed.
+- **Driving** (`traffic.ts`): intelligent driver model for the gap. Smaller roads give way, equal roads give way to the right, left turns wait for oncoming cars, the ring goes first. A standing car is passed where there is a second lane; otherwise the car waits.
+- **Lights** (`signals.ts`, drawn by the roadside layer): 435 junctions and 1,200 approaches from 780 real OpenStreetMap lights. The timing is made up (18 s and 13 s of green). The autopilot stops at red, except in the performance test. The player is not fined.
+- **Pool and detail**: slots, paths and buffers are reused. Beyond 130 m a car decides 8 times a second instead of about 30, and does not lean, steer or indicate.
+- **Measured** in simulation, player standing, 5 min runs in central Baku, Narimanov and Ganja: 4 cars, 9 runs, no contact; 6 cars, 27 runs, no contact; 22 cars, 9 runs, 3 contacts, all beyond 130 m from the player. No red light run in any. About 0.03-0.06 ms per frame for 6 cars and 0.3 ms for 22 (Node on the build machine, not a laptop).
+- **Limits of it**: no turn restrictions (not in the packs), no pedestrians, no overtaking into the oncoming lane.
 
 ## Visual update
 
@@ -71,8 +82,8 @@ Signs, speed limits, direction boards, traffic lights, crossings, lamps, marking
 
 | Object | Mapped in the source | Made up by rule from the real road graph |
 |---|---|---|
-| Traffic lights | which junctions have them (440) and 505 stop positions | the other 601 stop positions, mast arms, timing |
-| Crossings | 3,389 | 4,470: at mapped lights without one, and at town junctions with none within 220 m |
+| Traffic lights | which junctions have them (435) and 542 of the posts | the other 605 posts, mast arms, timing |
+| Crossings | 3,389 | about 4,370: at mapped lights without one, and at town junctions with none within 220 m |
 | Street lamps | 573 | every 32 m on town streets, as before, where none is mapped within 26 m |
 | Road signs | position of 737 (give way, stop, speed limits that the source states) | about 90,000: give way, priority, one-way, no entry, crossing, roundabout, bends, lights ahead, parking |
 | Speed limits | value, where the source has one | value from the road class elsewhere; position is always a rule: where the limit changes |
@@ -89,7 +100,7 @@ Coverage: the rules run over the whole country, but the source is far richer in 
 - **Drawing** (`src/world/infraView.ts`): all posts are one batched mesh with near and far shapes, a drawing distance per kind and culling per object: 1 draw call, plus 1 for direction boards. Markings are part of the road mesh, rails and walls of the concrete mesh, both simpler on the far map level. Street lamps moved into the batch, which saves one call per map square.
 - **Budget**, heaviest of 12 directions at four busy Baku places, software renderer: High 299k triangles / 142 calls, Low 220k / 101. Choosing which objects to draw takes 0.3-0.5 ms.
 - **Collision**: one to four line segments per solid object in the existing 25 m grid. Signs, bollards and bins fall over instead.
-- **Lights**: one clock for the picture, traffic and autopilot. 60-second cycle, the two directions never open together. Traffic and the autopilot stop on red. The performance test ignores lights so that its runs compare.
+- **Lights**: stops, phases and clock are those of the traffic (`src/traffic/signals.ts`), so the picture and the cars always agree. 549 stops were moved back to before a crossing or clear of another road. The old separate light drawing (`lightView.ts`) is gone; posts, lenses and lines come from here.
 - **Tests** (`tests/infra.test.ts`, 18): positions against points taken directly from the source (`tests/fixtures/infra-source.json`), distance to the road edge, side, heading, one-way direction, crossing width, limits, roundabouts, board distances against routes, light phases, budgets, mesh orientation, collision. Four browser tests.
 
 Limits: timings, lane arrows and most signs are not the real ones. The player gets no penalty for running a red light. There are no pedestrians. Objects on bridges are left out. Pylons have no wires.
@@ -293,7 +304,7 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.
-- Traffic obeys lights, but where there are none it uses only simple priority. There are no pedestrians.
+- There are no pedestrians.
 - Texture memory is an estimate; browsers do not report it.
 - A service worker needs a normal HTTPS host. Sandboxed hosts refuse it, and packs are then cached in IndexedDB only.
 

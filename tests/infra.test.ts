@@ -1,14 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { JUNCTIONS } from '../src/traffic/signals';
 import { CHUNK, roadWidth, toWorld } from '../src/core/geo';
 import { NavGraph } from '../src/nav/graph';
-import { BREAKS, type ChunkInfra, CYCLE, decodeInfra, K, KINDS, lightAt, PROP, signalLimit, signalP, SIGNS, SOLID, tileOf } from '../src/world/infra';
+import { BREAKS, type ChunkInfra, decodeInfra, K, KINDS, PROP, signalBits, SIGNS, SOLID, tileOf } from '../src/world/infra';
 import { INFRA_COUNT, INFRA_TILES } from '../src/world/infraIndex';
 import { buildChunk, terrainOf } from '../src/world/mesher';
 import { decodePack, Far, packFor, type Manifest, type Pack, type Road } from '../src/world/pack';
 import SRC from './fixtures/infra-source.json';
 
+vi.setConfig({ testTimeout: 30000 });   // reads the whole country
 const D = 'public/data/', man: Manifest = JSON.parse(readFileSync(D + 'manifest.json', 'utf8')), far = new Far(gunzipSync(readFileSync(D + 'far.bin')), man.far), packs = new Map<string, Pack>();
 const load = (cx: number, cz: number) => { const f = packFor(man, cx, cz); if (!f) return null; let p = packs.get(f.name); if (!p) { p = decodePack(gunzipSync(readFileSync(`${D}packs/${f.name}.bin`)), f.region, f.pi, f.pj); packs.set(f.name, p); if (packs.size > 40) packs.delete(packs.keys().next().value!); } return p; };
 const ALL = new Map<string, ChunkInfra>(); for (const n of INFRA_TILES) for (const [k, v] of decodeInfra(gunzipSync(readFileSync(`${D}infra/${n}.bin`)), n)) ALL.set(k, v);
@@ -64,13 +66,15 @@ describe('alignment with the roads', () => {
   });
 });
 describe('traffic lights', () => {
-  it('the two directions are never open together, and each gets its turn', () => { for (const off of [0, 7, 29]) { let a = 0, b = 0; for (let t = 0; t < CYCLE; t += 0.25) { const p = lightAt(signalP(0, 0, off), t), q = lightAt(signalP(1, 0, off), t); expect((p === 'green' || p === 'yellow') && (q === 'green' || q === 'yellow')).toBe(false); if (p === 'green') a++; if (q === 'green') b++; } expect(a).toBe(100); expect(b).toBe(100); } });
-  it('hold a driver at the line on red, let them go on green and ignore other directions', () => {
-    const s = [{ x: 5, z: 0, hx: 0, hz: -1, p: signalP(0, 0, 0) }];   // drivers come from the south (+z), post on their right
-    expect(signalLimit(s, 0, 20, 0, -1, 10, 40)).toBeLessThan(10); expect(signalLimit(s, 0, 3, 0, -1, 1, 40)).toBe(0); expect(signalLimit(s, 0, 20, 0, -1, 10, 5)).toBe(Infinity); expect(signalLimit(s, 0, -2, 0, -1, 10, 40)).toBe(Infinity); expect(signalLimit(s, 0, -20, 0, 1, 10, 40)).toBe(Infinity); expect(signalLimit(s, 20, 20, 0, -1, 10, 40)).toBe(Infinity);
-    let z = 60, v = 14; for (let i = 0; i < 1200; i++) { v = Math.max(0, Math.min(v + 2.6 / 60, Math.max(v - 8 / 60, Math.min(14, signalLimit(s, 0, z, 0, -1, v, 40))))); z -= v / 60; } expect(z).toBeGreaterThan(1.6); expect(z).toBeLessThan(6);
+  const L = kind('signal'), line = kind('line'), J = JUNCTIONS.flatMap((j) => j.stops);
+  it('posts and stop lines belong to the stops the traffic uses: same place, heading, phase', () => {
+    for (const q of L) { const b = signalBits(q.p), near = JUNCTIONS[b.junction].stops.filter((s) => s.phase === b.phase && Math.cos(s.h - q.yaw) > 0.95 && Math.hypot(s.x - q.x, s.z - q.z) < s.hw + 6); expect(near.length, `${q.x},${q.z}`).toBeGreaterThan(0); }
+    const stray = line.filter((q) => !J.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < s.hw + 1 && Math.cos(s.h - q.yaw) > 0.95)), stopSigns = kind('sign').filter((q) => SIGNS[q.p] === 'stop');
+    /* the only other lines are those of STOP signs */ expect(stray.filter((q) => !stopSigns.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < 16)).length).toBeLessThan(4); /* a post without a free spot is left out */ expect(stray.length).toBeLessThan(80);
+    expect(share(J, (s) => line.some((q) => Math.hypot(s.x - q.x, s.z - q.z) < s.hw + 1))).toBeGreaterThan(0.98); expect(share(J, (s) => L.some((q) => Math.hypot(s.x - q.x, s.z - q.z) < s.hw + 6 && Math.cos(s.h - q.yaw) > 0.95))).toBeGreaterThan(0.95);
   });
-  it('junctions are signalised only where a light is mapped', () => { const real = Object.values(SRC as unknown as Record<string, Record<string, [number, number][]>>).length; expect(real).toBeGreaterThan(2); expect(kind('signal').length).toBeLessThan(1500); const L = kind('signal'); expect(share(L, (q) => L.some((o) => o !== q && Math.hypot(o.x - q.x, o.z - q.z) < 90))).toBeGreaterThan(0.85); });
+  it('nobody waits on a crossing', () => { const Z = kind('zebra'); expect(share(J, (s) => !Z.some((q) => { const dx = q.x - s.x, dz = q.z - s.z, f = dx * Math.sin(s.h) - dz * Math.cos(s.h), l = Math.abs(dx * Math.cos(s.h) + dz * Math.sin(s.h)); return l < 2 && f > -4 && f < 2 && Math.abs(Math.cos(q.yaw - s.h)) > 0.9; }))).toBeGreaterThan(0.97); });
+  it('junctions are signalised only where a light is mapped', () => { const real = Object.values(SRC as unknown as Record<string, Record<string, [number, number][]>>).length; expect(real).toBeGreaterThan(2); expect(kind('signal').length).toBeLessThan(1500); expect(share(L, (q) => L.some((o) => o !== q && Math.hypot(o.x - q.x, o.z - q.z) < 90))).toBeGreaterThan(0.85); });
 });
 describe('roadside meshes', () => {
   const build = (cx: number, cz: number, lod = 0, inf = true) => { const pack = load(cx, cz)!; return buildChunk({ pack, far, infra: inf ? ALL.get(cx + ',' + cz) : null, cx, cz, neighbour: (a, b) => pack.chunks.get(a + ',' + b) }, { lod, trees: 0.5, lamps: true, texN: 256 }); };

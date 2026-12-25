@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { CHUNK } from '../core/geo';
 import type { Car } from '../vehicle/physics';
 import { ENV, NIGHT_GLSL } from './daytime';
-import { type BoardAt, BREAKS, clock, type Kind, KINDS, LIGHT_GLSL, PROP, SIGNS, signalBits, type SignalAt } from './infra';
+import { type BoardAt, BREAKS, type Kind, KINDS, PROP, SIGNS, signalBits } from './infra';
+import { CYCLE, TIMES } from '../traffic/signals';
+const clock = { value: 0 }, G2 = TIMES.main + TIMES.yellow + TIMES.clear;
+/** light() of traffic/signals.ts for the graphics card: red, yellow, green. */
+const LIGHT_GLSL = `vec3 lightState(float p,float t){float s=mod(t+floor(p/32.)*17.3,${CYCLE}.),h=mod(p,2.),a=s-h*${G2}.,g=mix(${TIMES.main}.,${TIMES.side}.,h),G=step(0.,a)*step(a,g),Y=step(g,a)*step(a,g+${TIMES.yellow}.);return vec3(1.-max(G,Y),Y*(1.-G),G);}`;
 
 /** Extra meaning of a vertex, kept in the alpha of its colour: up to 1 how much it shines at night, REFLECT for sign faces, then the three lenses of a light. */
 const REFLECT = 2, RED = 3, YELLOW = 4, GREEN = 5;
@@ -116,7 +120,7 @@ interface Hot { x: number; y: number; z: number; id: string; slot: number; yaw: 
 
 /** All roadside objects around the car in one draw call (a batched mesh with its own culling per object), plus one for the direction boards. */
 export class InfraView {
-  group = new THREE.Group(); signals: SignalAt[] = []; count = 0; private mesh: THREE.BatchedMesh; private map = signSheet(); private ids = new Map<string, number>(); private at = { x: 0, z: 0 }; private last = { x: NaN, z: NaN }; private M = new THREE.Matrix4(); private C = new THREE.Color(); private used = 0;
+  group = new THREE.Group(); count = 0; private mesh: THREE.BatchedMesh; private map = signSheet(); private ids = new Map<string, number>(); private at = { x: 0, z: 0 }; private last = { x: NaN, z: NaN }; private M = new THREE.Matrix4(); private C = new THREE.Color(); private used = 0;
   private near: Hot[] = []; private down = new Map<string, { t: number; dir: number }>(); private geoms: number[] = [];
   private boards: THREE.Mesh; private sheet: THREE.DataTexture; private slots: (string | null)[] = Array(SLOTS).fill(null); private paper = document.createElement('canvas'); private paperTex: THREE.CanvasTexture; private boardKey = '';
   constructor(private slotsOf: () => Iterable<{ cx: number; cz: number; lod: number; props: Float32Array; boards: BoardAt[] }>, private renderer: THREE.WebGLRenderer, private quality = 1) {
@@ -130,14 +134,14 @@ export class InfraView {
     this.boards = new THREE.Mesh(new THREE.BufferGeometry(), material(this.sheet, false)); this.boards.visible = false; this.boards.renderOrder = -5.4; this.group.add(this.boards);
   }
   /** Choose what is drawn, and how finely, when the car has moved on or the loaded map has changed. */
-  update(x: number, z: number, dt: number, car: Car | null, force = false) {
-    clock.value = (clock.value + dt) % 3600; if (car) this.knock(car, dt);
+  update(x: number, z: number, dt: number, car: Car | null, force = false, time = clock.value) {
+    clock.value = time % CYCLE; if (car) this.knock(car, dt);
     if (!force && Math.hypot(x - this.last.x, z - this.last.z) < 12) return; this.last = { x, z }; this.at = { x: Math.round(x), z: Math.round(z) };
-    const { mesh, M, C } = this; let n = 0; this.signals = []; this.near = []; const B: { b: BoardAt; X: number; Z: number; d: number }[] = [];
+    const { mesh, M, C } = this; let n = 0; this.near = []; const B: { b: BoardAt; X: number; Z: number; d: number }[] = [];
     const R: { d: number; P: Float32Array; i: number; X: number; Z: number; k: Kind; t: number }[] = [];
     for (const s of this.slotsOf()) {
       const X = s.cx * CHUNK, Z = s.cz * CHUNK, P = s.props;
-      for (let i = 0; i < P.length; i += PROP) { const k = KINDS[P[i]], d = Math.hypot(P[i + 1] + X - x, P[i + 3] + Z - z), t = tier(k, d, this.quality); if (k === 'signal' && d < 400) { const h = P[i + 4]; this.signals.push({ x: P[i + 1] + X, z: P[i + 3] + Z, hx: Math.sin(h), hz: -Math.cos(h), p: P[i + 5] }); } if (t < 2) R.push({ d, P, i, X, Z, k, t }); }
+      for (let i = 0; i < P.length; i += PROP) { const k = KINDS[P[i]], d = Math.hypot(P[i + 1] + X - x, P[i + 3] + Z - z), t = tier(k, d, this.quality); if (t < 2) R.push({ d, P, i, X, Z, k, t }); }
       for (const b of s.boards) { const d = Math.hypot(b.x + X - x, b.z + Z - z); if (d < 260 * this.quality) B.push({ b, X, Z, d }); }
     }
     if (R.length > CAP) R.sort((a, b) => a.d - b.d);
@@ -177,8 +181,6 @@ export class InfraView {
     g.fillStyle = ink; g.textBaseline = 'middle'; const font = (n: number) => (g.font = `700 ${n}px "Overpass Variable", Arial, sans-serif`); if (name) { font(52); g.textAlign = 'center'; g.fillText(b.rows[0].text, BW / 2, 51, BW - 40); return; }
     b.rows.forEach((r, i) => { const y = 8 + (i + 0.5) * ROW; g.save(); g.translate(44, y); g.rotate((r.arrow * Math.PI) / 4); g.lineWidth = 8; g.beginPath(); g.moveTo(0, 20); g.lineTo(0, -10); g.stroke(); g.beginPath(); g.moveTo(0, -24); g.lineTo(-14, -4); g.lineTo(14, -4); g.fill(); g.restore(); font(40); g.textAlign = 'left'; g.fillText(r.text, 82, y + 3, r.km ? 318 : 410); if (r.km) { g.textAlign = 'right'; g.fillText(String(r.km), BW - 22, y + 3); } });
   }
-  /** Seconds in the cycle of the lights (tests). */
-  setClock(t: number) { clock.value = t; }
   /** After a lost graphics context the sheet of direction boards is empty: paint them again. */
   redo() { this.slots.fill(null); this.boardKey = ''; this.last.x = NaN; }
   place(ox: number, oz: number) { this.group.position.set(this.at.x - ox, 0, this.at.z - oz); }

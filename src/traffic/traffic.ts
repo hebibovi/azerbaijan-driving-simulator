@@ -1,91 +1,142 @@
 import * as THREE from 'three';
 import { Fleet, type Pose } from './fleet';
-import { CHUNK, laneOffset, roadLanes } from '../core/geo';
+import { along, type Dir, LaneGraph, type Link, type Spot } from './lanes';
+import { type Mark, Path } from './path';
+import { junctionsNear, light } from './signals';
+import { CHUNK } from '../core/geo';
 import type { Car } from '../vehicle/physics';
 import type { Ground } from '../world/ground';
-import { type SignalAt, signalLimit } from '../world/infra';
-import type { Road } from '../world/pack';
 
-interface Lane { road: Road; ox: number; oz: number; len: number; cum: Float32Array }
-interface Agent { kind: number; color: THREE.Color; taxi: boolean; pitch: number; steer: number; brake: boolean; on: boolean; lane: Lane; dir: 1 | -1; s: number; v: number; x: number; y: number; z: number; yaw: number; spin: number; k: number; next: { lane: Lane; dir: 1 | -1 } | null; stun: number; stuck: number; ob: Car['obstacles'][number] }
-const key = (x: number, z: number) => Math.round(x) + ',' + Math.round(z);
+/** One slot of the pool. `s` is the middle of the car on its path. */
+interface Agent { on: boolean; kind: number; color: THREE.Color; taxi: boolean; path: Path; s: number; v: number; acc: number; /** share of the speed limit this driver uses */ zeal: number; x: number; y: number; z: number; yaw: number; pitch: number; steer: number; spin: number; /** seconds it has been standing, red lights not counted */ wait: number; /** held by a red light */ held: boolean; /** the junction this car has been let into: it drives on, the others wait */ go: Mark | null; blocked: number; /** the car in front */ by: Agent | null; /** two cars stood in each other's way and this one was picked to go first: the other one */ past: Agent | null; stun: number; brake: boolean; blink: -1 | 0 | 1; think: number; far: boolean; ob: Car['obstacles'][number][] }
+/** Anything on the road that a driver has to mind. The player has no path, only a direction. */
+interface Body { x: number; z: number; y: number; vx: number; vz: number; hx: number; hz: number; agent: Agent | null }
 const COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c, 0xf2f2f2];
 const MIX = [0, 0, 1, 1, 1, 2, 2, 3, 4, 5];   // how often each kind turns up
-const SLOTS = 24, REACH = 300;
-const ok = (r: Road) => r.cls <= 6 && !r.unpaved;
+const SLOTS = 24, REACH = 300, DETAIL = 130, NOSE = 2.35, STAND = 2.2, HEADWAY = 1.4, ACC = 1.9, BRAKE = 2.8;
+const O: Spot = { x: 0, z: 0, tx: 0, tz: 0 }, Q: Spot = { x: 0, z: 0, tx: 0, tz: 0 };
 
 export class Traffic {
-  agents: Agent[] = []; fleet: Fleet; group: THREE.Group; private ends = new Map<string, { lane: Lane; end: 0 | 1 }[]>(); private lanes: Lane[] = []; private main: Lane[] = []; private spawnT = 0; private fill = 0; private tick = 0; private poses: Pose[] = []; max = 4;
-  constructor(private ground: Ground, cast: boolean, glow: THREE.ShaderMaterial) {
-    this.fleet = new Fleet(cast, glow); this.group = this.fleet.group;
-    for (let i = 0; i < SLOTS; i++) { const a = { kind: 0, color: new THREE.Color(), taxi: i % 8 === 3, pitch: 0, steer: 0, brake: false, on: false, v: 0, x: 0, y: 0, z: 0, yaw: 0, spin: 0, stun: 0 } as Agent; a.ob = { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit: () => { a.stun = 3; a.v *= 0.3; } }; this.agents.push(a); }
+  /** The pool: slots, their paths and buffers are made once and reused. */
+  agents: Agent[] = []; fleet: Fleet | null = null; group = new THREE.Group(); graph = new LaneGraph(); max = 4; /** seconds, the clock of every traffic light */ time = 0; /** work done in the last update, for tests */ stats = { near: 0, far: 0, thoughts: 0 };
+  private spawnT = 0; private fill = 0; private tick = 0; private poses: Pose[] = []; private bodies: Body[] = []; private me: Body = { x: 0, z: 0, y: 0, vx: 0, vz: 0, hx: 0, hz: 0, agent: null };
+  constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'get'>, view: { cast: boolean; glow: THREE.ShaderMaterial } | null, private rnd: () => number = Math.random) {
+    if (view) { this.fleet = new Fleet(view.cast, view.glow); this.group.add(this.fleet.group); }
+    for (let i = 0; i < SLOTS; i++) this.agents.push(this.slot());
   }
-  /** Rebuild the lane graph from loaded chunks. */
-  rebuild() {
-    this.ends.clear(); this.lanes = []; this.main = [];
-    for (const [k, p] of this.ground.chunks) {
-      const [cx, cz] = k.split(',').map(Number);
-      for (const road of p.roads) {
-        if (!ok(road)) continue; const P = road.pts, cum = new Float32Array(P.length / 2); for (let i = 1; i < cum.length; i++) cum[i] = cum[i - 1] + Math.hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]);
-        const lane = { road, ox: cx * CHUNK, oz: cz * CHUNK, len: cum[cum.length - 1], cum }; if (lane.len < 1) continue; this.lanes.push(lane); if (road.cls <= 4) this.main.push(lane);
-        for (const end of [0, 1] as const) { const i = end ? P.length - 2 : 0, q = key(P[i] + lane.ox, P[i + 1] + lane.oz); (this.ends.get(q) ?? this.ends.set(q, []).get(q)!).push({ lane, end }); }
-      }
-    }
+  private slot(): Agent {
+    const hit = () => { a.stun = 3; a.v *= 0.3; }, ob = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit });
+    const a: Agent = { on: false, kind: 0, color: new THREE.Color(), taxi: false, path: null as unknown as Path, s: 0, v: 0, acc: 0, zeal: 1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, spin: 0, wait: 0, held: false, go: null, blocked: 0, by: null, past: null, stun: 0, brake: false, blink: 0, think: 0, far: false, ob: [ob(), ob()] }; return a;
   }
-  private at(l: Lane, s: number, dir: number) {
-    const P = l.road.pts, c = l.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; const t = Math.min(1, Math.max(0, (s - c[i - 1]) / (c[i] - c[i - 1] || 1))), dx = P[i * 2] - P[i * 2 - 2], dz = P[i * 2 + 1] - P[i * 2 - 1], L = Math.hypot(dx, dz) || 1;
-    return { x: l.ox + P[i * 2 - 2] + dx * t, z: l.oz + P[i * 2 - 1] + dz * t, tx: (dx / L) * dir, tz: (dz / L) * dir };
-  }
-  private pose(a: Agent) { const p = this.at(a.lane, a.s, a.dir), r = a.lane.road, o = laneOffset(r.cls, r.oneway, r.link, a.k % roadLanes(r.cls, r.oneway, r.link) ? (r.oneway ? 1 : roadLanes(r.cls, false, r.link) > 2 ? 1 : 0) : 0); return { x: p.x - p.tz * o, z: p.z + p.tx * o, yaw: Math.atan2(p.tx, -p.tz) }; }
-  private choose(a: Agent) {
-    const P = a.lane.road.pts, i = a.dir > 0 ? P.length - 2 : 0, q = this.at(a.lane, a.dir > 0 ? a.lane.len : 0, a.dir), X = P[i] + a.lane.ox, Z = P[i + 1] + a.lane.oz, opt: { lane: Lane; dir: 1 | -1; w: number }[] = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const e of this.ends.get(key(X + dx, Z + dz)) ?? []) {
-      if (e.lane === a.lane || (e.lane.road.oneway && e.end === 1)) continue; const dir = e.end ? -1 : 1, t = this.at(e.lane, e.end ? e.lane.len : 0, dir), dot = t.tx * q.tx + t.tz * q.tz; if (dot < -0.75) continue;
-      opt.push({ lane: e.lane, dir, w: (dot > 0.8 ? 5 : 1) * (e.lane.road.cls <= a.lane.road.cls ? 2 : 0.7) });
-    }
-    let r = Math.random() * opt.reduce((s, o) => s + o.w, 0); for (const o of opt) if ((r -= o.w) <= 0) return o; return opt[0] ?? null;
+  /** The loaded map changed. */
+  rebuild() { this.graph.rebuild(this.ground.chunks); }
+
+  // ---------------------------------------------------------------- pool
+  /** Put a car on a lane. Used by the spawner and by tests. */
+  place(a: Agent, link: Link, dir: Dir, at: number, v = 8, k = (this.rnd() * link.lanes) | 0) {
+    a.path ??= new Path(this.graph, this.rnd); a.s = a.path.start({ link, dir }, k, at - dir * 6 < 0 || at - dir * 6 > link.len ? at : at - dir * 6);
+    Object.assign(a, { on: true, v, acc: 0, zeal: 0.88 + this.rnd() * 0.17, wait: 0, blocked: 0, held: false, go: null, by: null, past: null, stun: 0, think: 0, blink: 0, spin: 0 }); a.path.extend(a.s); const p = a.path.at(a.s, O); a.x = p.x; a.z = p.z; a.yaw = Math.atan2(p.tx, -p.tz); a.y = this.ground.height(p.x, p.z, Infinity); a.color.setHex(a.taxi ? 0x5b2a6e : COLORS[(this.rnd() * COLORS.length) | 0]);
   }
   private spawn(a: Agent, px: number, pz: number, fx: number, fz: number) {
     const from = this.fill > 0 ? 42 : 0;   // right after a start the street is filled at once, later cars only appear far off or behind
-    const pick = MIX.filter((q) => this.fleet.ready(q)); if (!pick.length) return; let best: { l: Lane; s: number; dir: 1 | -1 } | null = null, cost = Infinity, seen = 0;
-    for (let k = 0; k < 40 && seen < 4; k++) {   // of a few free spots take the one most likely to be met: near, and ahead rather than behind
-      const pool = this.main.length && Math.random() < 0.7 ? this.main : this.lanes, l = pool[(Math.random() * pool.length) | 0]; if (!l) return; const s = Math.random() * l.len, dir = l.road.oneway || Math.random() < 0.5 ? 1 : -1, p = this.at(l, s, dir), d = Math.hypot(p.x - px, p.z - pz), front = ((p.x - px) * fx + (p.z - pz) * fz) / (d || 1);
-      if (d < (from || (front > 0.4 ? 170 : 60)) || d > REACH || (l.road.cls > 5 && Math.random() < 0.7) || this.agents.some((b) => b.on && Math.hypot(b.x - p.x, b.z - p.z) < 18)) continue;
+    const pick = this.fleet ? MIX.filter((q) => this.fleet!.ready(q)) : MIX, G = this.graph; if (!pick.length) return; let best: { l: Link; s: number; dir: Dir } | null = null, cost = Infinity, seen = 0;
+    for (let k = 0; k < 40 && seen < 5; k++) {   // of a few free spots take the one most likely to be met: near, and ahead rather than behind
+      const pool = G.main.length && this.rnd() < 0.7 ? G.main : G.links, l = pool[(this.rnd() * pool.length) | 0]; if (!l) return; if (l.len < 14 || l.ring) continue; const s = 6 + this.rnd() * (l.len - 12), dir: Dir = l.road.oneway || this.rnd() < 0.5 ? 1 : -1, p = along(l, s, dir, O), d = Math.hypot(p.x - px, p.z - pz), front = ((p.x - px) * fx + (p.z - pz) * fz) / (d || 1);
+      if (d < (from || (front > 0.4 ? 170 : 60)) || d > REACH || (l.road.cls > 5 && this.rnd() < 0.7) || this.agents.some((b) => b.on && Math.hypot(b.x - p.x, b.z - p.z) < 18)) continue;
       const c = d * (1.5 - front * 0.6); seen++; if (c < cost) { cost = c; best = { l, s, dir }; }
     }
-    if (!best) return; const { l, s, dir } = best;
-    Object.assign(a, { on: true, lane: l, dir, s, v: 8, next: null, stun: 0, stuck: 0, k: (Math.random() * 2) | 0, spin: 0, kind: a.taxi && pick.includes(3) ? 3 : pick[(Math.random() * pick.length) | 0] }); const q = this.pose(a); a.x = q.x; a.z = q.z; a.yaw = q.yaw; a.y = this.ground.height(q.x, q.z, Infinity); a.color.setHex(a.taxi ? 0x5b2a6e : COLORS[(Math.random() * COLORS.length) | 0]);
+    if (!best) return; a.taxi = this.rnd() < 0.14; a.kind = a.taxi && pick.includes(3) ? 3 : pick[(this.rnd() * pick.length) | 0]; this.place(a, best.l, best.dir, best.s); const m = a.path.marks[0]; if (m) a.v = Math.min(a.v, Math.sqrt(4 * Math.max(0, m.s - a.s - NOSE)));   // slow enough to stop at a junction close by
   }
-  update(dt: number, car: Car, lights: SignalAt[] = []) {
-    const s = car.s, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw); this.spawnT -= dt; this.fill -= dt; this.tick++;
+  clear() { for (const a of this.agents) a.on = false; this.fill = 3; }
+
+  // ---------------------------------------------------------------- driving
+  update(dt: number, car: Car) {
+    const s = car.s, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), pv = Math.hypot(s.vx, s.vz), G = this.graph; this.spawnT -= dt; this.fill -= dt; this.tick++; this.time += dt; this.stats.near = this.stats.far = this.stats.thoughts = 0;
     // denser where there are many roads around (cities), sparse in the countryside
-    const target = Math.min(this.max, this.lanes.length > 60 ? this.max : this.lanes.length > 12 ? Math.ceil(this.max * 0.6) : Math.min(2, this.lanes.length)); let n = this.agents.filter((a) => a.on).length; car.obstacles.length = 0;
-    for (let ai = 0; ai < this.agents.length; ai++) {
-      const a = this.agents[ai]; if (!a.on) { if (n < target && this.spawnT <= 0) { this.spawnT = this.fill > 0 ? 0 : 0.35; this.spawn(a, s.x, s.z, fx, fz); if (a.on) n++; } if (!a.on) continue; }
-      const D = Math.hypot(a.x - s.x, a.z - s.z); if (D > REACH + 70 || a.stuck > 45 || !this.ground.get(Math.floor(a.x / CHUNK), Math.floor(a.z / CHUNK)) || n > target + 1) { if (D > 60) { a.on = false; n--; continue; } }
-      const rest = a.dir > 0 ? a.lane.len - a.s : a.s; if (!a.next && rest < 45) a.next = this.choose(a);
-      const ax = Math.sin(a.yaw), az = -Math.cos(a.yaw); let v = Math.min(22, (a.lane.road.speed / 3.6) * 0.82);
-      if (a.next) { const p = this.at(a.next.lane, a.next.dir > 0 ? 0 : a.next.lane.len, a.next.dir), turn = 1 - (p.tx * ax + p.tz * az); if (turn > 0.12) v = Math.min(v, 4.5 + rest * 0.35); } else if (rest < 45) v = Math.min(v, rest * 0.3);
-      const red = lights.length ? signalLimit(lights, a.x, a.z, ax, az, a.v) : Infinity; v = Math.min(v, red < 0.6 ? 0 : red);
-      // keep distance to the player and to other traffic
-      const look = (x: number, z: number, ov: number, y: number) => { const dx = x - a.x, dz = z - a.z, f = dx * ax + dz * az, l = Math.abs(dx * -az + dz * ax); if (f > 0 && f < 9 + a.v * 1.7 && l < 1.9 + f * 0.03 && Math.abs(y - a.y) < 3) v = Math.min(v, Math.max(0, ov * 0.9 + (f - 7) * 0.7)); };
-      look(s.x, s.z, Math.max(0, s.vx * ax + s.vz * az), s.y); for (const b of this.agents) if (b !== a && b.on) look(b.x, b.z, Math.max(0, b.v * (Math.sin(b.yaw) * ax - Math.cos(b.yaw) * az)), b.y);
-      // where roads cross, the car with the lower number goes first
-      for (let bi = 0; bi < ai; bi++) { const b = this.agents[bi]; if (!b.on || b.v < 0.5) continue; const dx = b.x - a.x, dz = b.z - a.z, f = dx * ax + dz * az, l = Math.abs(dz * ax - dx * az), h = Math.abs(Math.sin(b.yaw) * ax - Math.cos(b.yaw) * az); if (h < 0.75 && f > 2 && f < 16 && l < 9 && Math.abs(b.y - a.y) < 3) v = Math.min(v, Math.max(0, (f - 6) * 0.6)); }
-      // the player may stand on the lane beyond a bend, where looking straight ahead does not see them
-      if (D < 26 && Math.abs(s.y - a.y) < 3) for (let t = 3; t < 6 + a.v * 1.6; t += 2.5) { const q = a.s + t * a.dir, L = a.lane.len, p = q >= 0 && q <= L ? this.at(a.lane, q, a.dir) : a.next ? this.at(a.next.lane, a.next.dir > 0 ? t - rest : a.next.lane.len - t + rest, a.next.dir) : null; if (p && Math.hypot(p.x - s.x, p.z - s.z) < 2.6) { v = Math.min(v, Math.max(0, (t - 6) * 0.6)); break; } }
-      if (a.stun > 0) { a.stun -= dt; v = 0; } const brake = v < a.v - 0.6; a.v += Math.max(-8 * dt, Math.min(2.6 * dt, v - a.v)); a.stuck = a.v < 0.3 ? a.stuck + dt : 0; a.s += a.v * dt * a.dir;
-      const over = a.dir > 0 ? a.s - a.lane.len : -a.s; if (over > 0) { const q = a.next ?? this.choose(a); if (!q) { a.v = 0; a.s = a.dir > 0 ? a.lane.len : 0; a.stuck += dt * 4; } else { a.lane = q.lane; a.dir = q.dir; a.s = q.dir > 0 ? over : q.lane.len - over; a.next = null; } }
-      const p = this.pose(a), e = 1 - Math.exp(-dt * Math.max(1.2, a.v * 0.55)); a.x += (p.x - a.x) * Math.min(1, e * 1.4); a.z += (p.z - a.z) * Math.min(1, e * 1.4); let dy = p.yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, e * 1.2);
-      if (D < 90 || (this.tick + ai) % 4 === 0) { const hf = this.ground.height(a.x + ax * 1.3, a.z + az * 1.3, a.y, 1.5), hr = this.ground.height(a.x - ax * 1.3, a.z - az * 1.3, a.y, 1.5), mid = this.ground.height(a.x, a.z, a.y, 1.5); a.y += (Math.max((hf + hr) / 2, mid - 0.08) - a.y) * Math.min(1, dt * (D < 90 ? 14 : 40)); a.pitch = Math.atan((hf - hr) / 2.6); }
-      a.spin += (a.v * dt) / 0.33; a.steer = dy * 0.8; a.brake = brake || a.v < 0.2;
-      if (D < 30) { Object.assign(a.ob, { x: a.x, y: a.y, z: a.z, vx: ax * a.v, vz: az * a.v }); for (const o of [-1.2, 1.2]) car.obstacles.push({ ...a.ob, x: a.x + ax * o, z: a.z + az * o }); }
+    const target = Math.min(this.max, G.links.length > 60 ? this.max : G.links.length > 12 ? Math.ceil(this.max * 0.6) : Math.min(2, G.links.length)); let n = 0; for (const a of this.agents) if (a.on) n++; car.obstacles.length = 0;
+    Object.assign(this.me, { x: s.x, z: s.z, y: s.y, vx: s.vx, vz: s.vz, hx: fx, hz: fz }); this.bodies.length = 0; this.bodies.push(this.me); for (const a of this.agents) if (a.on) { const hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw); this.bodies.push({ x: a.x, z: a.z, y: a.y, vx: hx * a.v, vz: hz * a.v, hx, hz, agent: a }); }
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i]; if (!a.on) { if (i < this.max && n < target && this.spawnT <= 0) { this.spawnT = this.fill > 0 ? 0 : 0.35; this.spawn(a, s.x, s.z, fx, fz); if (a.on) n++; } continue; }
+      // back to the pool: too far, left behind by a moving player, stuck out of sight, over the limit, or off the loaded map
+      const dx = a.x - s.x, dz = a.z - s.z, D = Math.hypot(dx, dz), gone = D > REACH + 50 || (pv > 6 && D > 170 && dx * fx + dz * fz < 0) || (a.wait > 14 && D > 60) || !this.ground.get(Math.floor(a.x / CHUNK), Math.floor(a.z / CHUNK)); if (n > target || gone) { if (D > 60 || n > target + 2 || D > REACH) { a.on = false; n--; continue; } }
+      a.far = D > DETAIL; if (a.far) this.stats.far++; else this.stats.near++;
+      // far cars decide about eight times a second and lie flat on the road; near ones look around on every other frame, lean, steer and indicate
+      a.think -= dt; if (a.think <= 0) { a.think = a.far ? 0.12 : 0.03; this.decide(a); this.stats.thoughts++; }
+      if (a.stun > 0) { a.stun -= dt; a.acc = -8; } a.v = Math.max(0, a.v + a.acc * dt); const moved = a.v * dt; a.s += moved; a.wait = a.v < 0.3 && !a.held ? a.wait + dt : 0; a.brake = a.acc < -0.9 || a.v < 0.2; this.pose(a, i, dt, moved);
+      if (D < 30) for (let k = 0; k < 2; k++) { const o = k ? 1.2 : -1.2, hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw), b = a.ob[k]; b.x = a.x + hx * o; b.y = a.y; b.z = a.z + hz * o; b.vx = hx * a.v; b.vz = hz * a.v; car.obstacles.push(b); }
     }
+  }
+  /** Set the acceleration: the intelligent driver model for the road ahead, the car in front and the next line to stop at. */
+  private decide(a: Agent) {
+    const P = a.path; P.extend(a.s); const v = a.v; let free = 40; const i0 = P.from(a.s), reach = Math.max(20, (v * v) / (2 * BRAKE) + v * 2 + 12);
+    for (let i = Math.max(0, i0 - 1); i < P.n && P.s[i] - a.s < reach; i++) { const d = Math.max(0, P.s[i] - a.s - 1), m = P.v[i]; free = Math.min(free, Math.sqrt(m * m * a.zeal * a.zeal + 2 * 1.9 * d)); }
+    let acc = v > free ? Math.max(-4, (free - v) * 1.6) : ACC * (1 - (v / Math.max(0.5, free)) ** 4);
+    const keep = (gap: number, ov: number, stand: number, time: number) => { const want = stand + Math.max(0, v * time + (v * (v - ov)) / (2 * Math.sqrt(ACC * BRAKE))); acc = Math.min(acc, gap < 0.1 ? -8 : ACC * (1 - (v / Math.max(0.5, free)) ** 4 - (want / gap) ** 2)); if (gap < stand && ov < 0.3) acc = Math.min(acc, -2); };
+    // the nearest thing on the line this car is going to drive
+    if (a.past && (!a.past.on || Math.hypot(a.past.x - a.x, a.past.z - a.z) > 9)) a.past = null; a.by = null; let gap = Infinity, ov = 0; const look = 10 + v * 3.2; for (const b of this.bodies) {
+      if (b.agent === a || (a.past && b.agent === a.past) || Math.abs(b.y - a.y) > 3.5 || Math.hypot(b.x - a.x, b.z - a.z) > look + 6) continue; let g = this.ahead(a, b, look, b.agent || a.far ? 0 : 0.7); if (g === Infinity && b.agent) g = this.merging(a, b, b.agent); if (g < gap) { gap = g; P.at(a.s + g + NOSE, O); ov = Math.max(0, b.vx * O.tx + b.vz * O.tz); a.by = b.agent; }
+    }
+    if (gap < Infinity) keep(gap, ov, STAND, HEADWAY);
+    if (a.by && a.by.by === a && a.wait > 2 && a.by.wait > 2 && !a.by.past) a.past = a.by;
+    // lights and junctions
+    a.held = false; const nose = a.s + NOSE; for (const m of P.marks) { const d = m.s - nose; if (d < -0.6) continue; if (d > (v * v) / (2 * 1.8) + 14) break; if (this.stopAt(a, m, d)) { keep(Math.max(0.05, d + 0.4), 0, 0.4, 0.5); break; } }
+    a.acc = Math.max(-8, Math.min(ACC, acc));
+    // a standing car in the lane: go round it where there is a second lane
+    a.blocked = v < 1 && gap < 9 && ov < 0.5 && !a.held ? a.blocked + (a.far ? 0.12 : 0.03) : 0; if (a.blocked > 2 && !a.far) { a.blocked = 0; this.pass(a); }
+  }
+  /** Metres from the nose of `a` to the nearest end of `b` along the path of `a`; Infinity if b is not on it. `soon` also tests where b will be in that many seconds. */
+  private ahead(a: Agent, b: Body, look: number, soon: number) {
+    const P = a.path; let best = Infinity; for (let i = P.from(a.s + 1); i < P.n; i++) {
+      const s1 = P.s[i], x0 = i ? P.x[i - 1] : P.x[i], z0 = i ? P.z[i - 1] : P.z[i], dx = P.x[i] - x0, dz = P.z[i] - z0, L = Math.hypot(dx, dz) || 1, s0 = s1 - L; if (s0 - a.s > look + 4 || s0 - a.s > best + 4) break;
+      for (let k = soon && Math.hypot(b.vx, b.vz) > 2 ? 5 : 2; k >= 0; k--) { const e = ((k % 3) - 1) * 1.7, f = k > 2 ? soon : 0, x = b.x + b.hx * e + b.vx * f - x0, z = b.z + b.hz * e + b.vz * f - z0, t = (x * dx + z * dz) / L; if (t < 0 || t > L) continue; if (Math.abs(x * dz - z * dx) / L > 1.75) continue; const at = s0 + t - a.s; if (at > 0.5) best = Math.min(best, at - NOSE - 0.6); }
+    } return best < look ? Math.max(0, best) : Infinity;
+  }
+  /** A car beside or a little ahead, going the same way, whose lane is about to run into ours: leave it the gap it needs. */
+  private merging(a: Agent, b: Body, o: Agent) {
+    const hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw), dx = b.x - a.x, dz = b.z - a.z, f = dx * hx + dz * hz; if (b.hx * hx + b.hz * hz < 0.5 || f < -0.5 || f > 9 + a.v || (f < 0.5 && this.agents.indexOf(o) > this.agents.indexOf(a))) return Infinity;
+    for (let t = 6; t < 8 + a.v * 2.2; t += 3) { a.path.at(a.s + t, O); const to = (O.x - b.x) * b.hx + (O.z - b.z) * b.hz; for (let q = Math.max(0, to - 4); q <= to + 4; q += 2) { o.path.at(o.s + q, Q); if ((Q.x - O.x) ** 2 + (Q.z - O.z) ** 2 < 2.9) return Math.max(0.6, f - 2 * NOSE); } } return Infinity;
+  }
+  private stopAt(a: Agent, m: Mark, d: number): boolean {
+    const need = d > 0 ? (a.v * a.v) / (2 * d) : a.v > 0.5 ? 99 : 0; if (m.kind === 'end') return true;
+    if (m.stop) { const c = light(m.stop.junction, m.stop.phase, this.time); if (c === 'red' ? need < 9 : c === 'yellow' && need < 3.2) { a.held = true; return true; } }
+    if (a.go === m || need > 4.5) return false;   // let in already, or too late to stop
+    for (const b of this.bodies) if (b.agent !== a && this.yields(a, m, b)) return true; if (d < 3) { a.go = m; a.wait = 0; } return false;
+  }
+  /** Does `a` have to let `b` go first at this mark? Only if their ways cross within the next seconds. */
+  private yields(a: Agent, m: Mark, b: Body): boolean {
+    const o = b.agent, speed = Math.hypot(b.vx, b.vz), hx = Math.sin(m.h), hz = -Math.cos(m.h); const rx = b.x - a.x, rz = b.z - a.z; if (rx * rx + rz * rz > 75 * 75 || Math.abs(b.y - a.y) > 4) return false;
+    const own = o?.path.marks.find((q) => q.s > o.s + NOSE - 1 && q.s < o.s + 60 && q.kind !== 'end' && (m.node ? q.node === m.node : q.stop?.junction === m.stop!.junction)), entered = !!own && o!.go === own;
+    if (entered && o!.wait > 3) return false;   // let in, but cannot move on
+    if (speed < 0.5 && !entered && (!o || o.held || o.stun > 0 || (a.wait > 3 && (a.wait > o.wait || (a.wait === o.wait && this.agents.indexOf(a) < this.agents.indexOf(o)))))) return false;   // it stands for another reason, or both wait and this one came first; the car-in-front rule keeps the distance
+    const facing = b.hx * hx + b.hz * hz, side = b.hx * -hz + b.hz * hx; let first: boolean;
+    if (!o) first = facing < 0.8 || rx * hx + rz * hz > 0;
+    else {
+      const L = o.path.leg(o.s); if (L.way.link === m.way.link && L.way.dir === m.way.dir) return false;
+      if (own?.stop && light(own.stop.junction, own.stop.phase, this.time) === 'red') return false;
+      const inside = entered || (!own && Math.hypot(b.x - a.x, b.z - a.z) < 40 && speed > 0.5), left = m.turn < -0.6, itsLeft = !!own && own.turn < -0.6;
+      if (m.stop) first = inside || (left && facing < -0.5 && !itsLeft); else if (L.way.link.ring !== m.way.link.ring) first = L.way.link.ring; else { const r = L.way.link.rank - m.way.link.rank; first = inside || (r ? r < 0 : side < -0.5 || (left && facing < -0.5 && !itsLeft)); if (r < 0 && itsLeft && !left && facing < -0.5) first = false; }
+    }
+    if (!first) return false; const P = a.path, far = Math.min(45, Math.max(9, speed * 4.5));   // where both will be
+    for (let t = 1; t < 24; t += 2.5) { P.at(m.s + t, O); for (let q = 0; q <= far; q += 3) { let x: number, z: number; if (o) { o.path.at(o.s + q, Q); x = Q.x; z = Q.z; } else { x = b.x + b.hx * q; z = b.z + b.hz * q; } if ((x - O.x) ** 2 + (z - O.z) ** 2 < 9) return true; } } return false;
+  }
+  private pass(a: Agent) {
+    const P = a.path, L = P.leg(a.s), l = L.way.link, m = P.marks[0]; if (l.lanes < 2 || (m && m.s - a.s < 30)) return; const k = L.k ? L.k - 1 : 1, at = L.at + (a.s - L.s) * L.way.dir, left = L.way.dir > 0 ? l.len - at : at; if (left < 30) return;
+    const w = (l.hw * 2) / (l.road.oneway ? l.lanes : l.lanes * 2), to = (k > L.k ? -1 : 1) * w, hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw); for (const b of this.bodies) { if (b.agent === a) continue; const dx = b.x - a.x, dz = b.z - a.z, f = dx * hx + dz * hz, r = -dx * hz + dz * hx; if (Math.abs(r - to) < 1.7 && f < 16 && f > -8 - Math.hypot(b.vx, b.vz) * 2) return; } P.change(a.s, k);
+  }
+  /** The axles follow the path, so the body turns like a car does. */
+  private pose(a: Agent, i: number, dt: number, moved: number) {
+    const P = a.path, f = P.at(a.s + 1.35, O), fx = f.x, fz = f.z, r = P.at(Math.max(P.s[0], a.s - 1.35), Q), L = Math.hypot(fx - r.x, fz - r.z); a.x = (fx + r.x) / 2; a.z = (fz + r.z) / 2; if (L > 0.5) a.yaw = Math.atan2(fx - r.x, -(fz - r.z)); a.spin += moved / 0.33;
+    const g = this.ground; if (a.far) { if ((this.tick + i) % 4 === 0) { const y = g.height(a.x, a.z, a.y, 1.5); a.y += (y - a.y) * Math.min(1, dt * 40); a.pitch = 0; } a.steer = 0; a.blink = 0; return; }
+    const hf = g.height(fx, fz, a.y, 1.5), hr = g.height(r.x, r.z, a.y, 1.5), mid = g.height(a.x, a.z, a.y, 1.5); a.y += (Math.max((hf + hr) / 2, mid - 0.08) - a.y) * Math.min(1, dt * 14); a.pitch = Math.atan((hf - hr) / 2.7);
+    const n = P.at(a.s + 3, O), y = Math.atan2(n.tx, -n.tz) - a.yaw; a.steer = Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(y), Math.cos(y)) * 1.1)); const t = P.turns[0]; a.blink = t && a.s > t.a && a.s < t.b ? t.dir : 0;
+  }
+  /** Metres to a red or yellow light on this road ahead of a car that is not part of the traffic (the autopilot); Infinity if there is none. */
+  red(x: number, z: number, yaw: number): number {
+    const hx = Math.sin(yaw), hz = -Math.cos(yaw); let best = Infinity; for (const j of junctionsNear(x, z, 130)) for (const q of j.stops) { if (Math.cos(q.h - yaw) < 0.8) continue; const dx = q.x - x, dz = q.z - z, f = dx * hx + dz * hz; if (f < 0.5 || f > 90 || Math.abs(dx * -hz + dz * hx) > q.hw + 1 || light(q.junction, q.phase, this.time) === 'green') continue; best = Math.min(best, f); } return best;
   }
   /** Hand this frame's cars to the renderer. */
   draw(cam: THREE.Camera, ox: number, oz: number) {
-    this.poses.length = 0; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi }); this.fleet.draw(this.poses, cam);
+    this.poses.length = 0; const on = this.time % 0.8 < 0.45; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi, blink: on ? a.blink : 0 }); this.fleet?.draw(this.poses, cam);
   }
-  clear() { for (const a of this.agents) a.on = false; this.fill = 3; }
-  dispose() { this.fleet.dispose(); }
+  dispose() { this.fleet?.dispose(); }
 }

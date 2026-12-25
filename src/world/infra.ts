@@ -47,24 +47,5 @@ export const SOLID: Partial<Record<Kind, number[][]>> = {
 export const BREAKS = new Set([K.sign, K.bollard, K.bin, K.block]);
 
 // ---------------------------------------------------------------- traffic lights
-export const signalBits = (p: number) => ({ group: p & 1, arm: (p >> 1) & 15, offset: p >> 5 });
-export const signalP = (group: number, arm: number, offset: number) => group | (arm << 1) | (offset << 5);
-export const CYCLE = 60, GREEN = 25, YELLOW = 28, READY = 58;
-/** One clock for every light: the picture, the traffic and the autopilot read the same time. */
-export const clock = { value: 0 };
-export type Light = 'green' | 'yellow' | 'red' | 'ready';
-/** The two directions of a junction are half a cycle apart, so they are never open together. */
-export function lightAt(p: number, t = clock.value): Light { const { group, offset } = signalBits(p), q = (((t + offset * 2 - group * 30) % CYCLE) + CYCLE) % CYCLE; return q < GREEN ? 'green' : q < YELLOW ? 'yellow' : q < READY ? 'red' : 'ready'; }
-export const LIGHT_GLSL = `vec3 lightState(float p,float t){float g=mod(p,2.),o=floor(p/32.),q=mod(t+o*2.-g*30.,${CYCLE}.);return vec3(step(${YELLOW}.,q),max(step(${GREEN}.,q)*step(q,${YELLOW}.),step(${READY}.,q)),step(q,${GREEN}.));}`;
-export interface SignalAt { x: number; z: number; hx: number; hz: number; p: number }
-/** Highest speed (m/s) a driver may still have because of a light ahead. The post stands at the stop line, right of the lanes it is for. */
-export function signalLimit(list: SignalAt[], x: number, z: number, hx: number, hz: number, v: number, t = clock.value): number {
-  let lim = Infinity;
-  for (const s of list) {
-    const dx = s.x - x, dz = s.z - z; if (dx > 60 || dx < -60 || dz > 60 || dz < -60 || s.hx * hx + s.hz * hz < 0.75) continue;
-    const f = dx * s.hx + dz * s.hz, side = dz * s.hx - dx * s.hz; if (f < 1.6 || f > 55 || side < -1 || side > 15) continue;
-    const c = lightAt(s.p, t); if (c === 'green' || (c === 'yellow' && (v * v) / 8 > f - 3)) continue;
-    lim = Math.min(lim, f < 3.4 ? 0 : Math.sqrt(5 * (f - 3.4)));
-  }
-  return lim;
-}
+/** Which light a post shows: phase and junction of src/traffic/signals.ts, and the length of the mast arm in metres. */
+export const signalBits = (p: number) => ({ phase: (p & 1) as 0 | 1, arm: (p >> 1) & 15, junction: p >> 5 });

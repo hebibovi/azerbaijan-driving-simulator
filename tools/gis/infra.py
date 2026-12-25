@@ -126,12 +126,12 @@ log("roundabouts", len(rings))
 
 # ------------------------------------------------------------------ signal junctions
 P = pts("traffic_signals"); e, s = snap(P, 15); P, e, s = P[e >= 0], e[e >= 0], s[e >= 0]
-lab = csgraph.connected_components(cKDTree(P).sparse_distance_matrix(cKDTree(P), 42))[1]
+node_p = cKDTree(P)
 node_t = cKDTree(NP); dcar = np.zeros(nN, int); np.add.at(dcar, n0[cls <= 6], 1); np.add.at(dcar, n1[cls <= 6], 1)
 crossP = pts("crossing"); ce_, cs_ = snap(crossP, 8); m = ce_ >= 0; crossP, ce_, cs_ = crossP[m], ce_[m], cs_[m]
 cross_on = defaultdict(list)
 for a, b in zip(ce_, cs_): cross_on[int(a)].append(float(b))
-sig_nodes = set(); signals = []   # approach: edge, dir, stop distance from the start, group, offset, real spot
+sig_nodes = set(); signals = []   # approach: edge, dir, stop distance from the start, phase, junction, a light is mapped there
 def wide(n, but):   # half width of the widest road met at a node, other than the approach itself
     return max([HW[k] for k, _ in at[n] if k != but and cls[k] <= 6] or [3])
 zebras = {}       # (edge, distance) -> real
@@ -141,44 +141,35 @@ def zebra(e, s, real):
     cross_on_done[e].append(s); zebras[(int(e), float(s))] = real; return True
 cross_on_done = defaultdict(list)
 for e_, s_ in zip(ce_, cs_): zebra(int(e_), float(s_), 1)
-for c in range(lab.max() + 1):
-    q = np.flatnonzero(lab == c); J = {int(n) for i in q for n in node_t.query_ball_point(P[i], 30) if dcar[n] >= 3}; off = int(abs(P[q].mean(0) @ [7, 13])) % 30
-    if len(J) > 14: J = {int(n) for i in q for n in node_t.query_ball_point(P[i], 14) if dcar[n] >= 3}
-    near = [(int(e[i]), float(s[i])) for i in q]
-    ap = []
-    for n in J:
-        for k, d in ins(n):
-            if cls[k] > 6 or unp[k] or (beg(k, d) in J and LEN[k] < 60): continue
-            L = LEN[k]; stop = L - (wide(n, k) + 2.5); real = 0
-            for ee, ss in near:                    # a signal mapped on the approach itself is the stop line
-                ss = L - ss if d else ss
-                if ee == k and 4 < L - ss < 45: stop = min(stop, ss); real = 1
-            for ss in cross_on.get(k, []):         # stop before the crossing, not on it
-                ss = L - ss if d else ss
-                if L - 30 < ss < L: stop = min(stop, ss - 3.4)
-            if stop < 4: continue
-            ap.append((k, d, stop, real))
-    if not ap:                                     # a crossing or a single point on a road with lights
-        for i in q[:1]:
-            k = int(e[i]); ss = float(s[i]); near_z = [v for v in cross_on_done[k] if abs(v - ss) < 25]
-            if near_z: ss = near_z[0]
-            for d in ([0] if one[k] else [0, 1]):
-                st = (LEN[k] - ss if d else ss) - 3.4
-                if 4 < st: ap.append((k, d, st, 1))
-            if ap and not near_z: zebra(k, ss, 0)
-        signals += [(k, d, st, 0, off, r) for k, d, st, r in ap]; continue
-    sig_nodes |= J
-    axis = [head(k, d, True) for k, d, _, _ in ap]; big = min(range(len(ap)), key=lambda i: (cls[ap[i][0]], -LEN[ap[i][0]])); dbl = lambda h: np.array([h[0] ** 2 - h[1] ** 2, 2 * h[0] * h[1]])
-    for (k, d, st, r), h in zip(ap, axis):
-        signals.append((k, d, st, int(dbl(h) @ dbl(axis[big]) < 0), off, r)); L = LEN[k]
-        back = L - st - 3.4                        # made-up crossing at lights that have none mapped
-        if not r and cls[k] >= 2 and URB[k] and not any(abs(v - (L - back if d == 0 else back)) < 32 for v in cross_on_done[k]) and st > 14:
-            z = L - (wide(end(k, d), k) + 3); zebra(k, L - z if d else z, 0); signals[-1] = (k, d, z - 3.4, *signals[-1][3:])
-log("signals", len(P), "junctions", lab.max() + 1, "approaches", len(signals))
+# Where each approach stops, its phase and its junction come from the traffic's own table (tools/place_signals.ts), so the picture and the cars agree.
+# A stop that would lie on a crossing or on another road moves back, and the table is written again.
+SD = f"{SRC}/../traffic/signalData.ts"; raw = open(SD).read(); JN = [json.loads(l.rstrip(",")) for l in raw.split("\n") if l.startswith("[")]
+ap = []; moved = 0; unknown = 0
+for j, (jx, jz, R, *S_) in enumerate(JN):
+    sig_nodes |= {int(n) for n in node_t.query_ball_point((jx, jz), R) if dcar[n] >= 3}
+    for i, (x, z, h, w, ph) in enumerate(S_):
+        g_ = shapely.Point(x, z); best = None
+        for k in tree.query(g_, predicate="dwithin", distance=4):
+            q = float(shapely.line_locate_point(lines[k], g_)); D_ = float(shapely.distance(g_, lines[k])); hh = along(k, 0, q)[1]; f = hh @ [math.sin(h), -math.cos(h)]
+            if abs(f) < 0.85 or cls[k] > 6 or abs(HW[k] - abs(w)) > 0.3 or (f < 0 and one[k]): continue
+            if best is None or D_ < best[0]: best = (D_, int(k), int(f < 0), LEN[k] - q if f < 0 else q)
+        if best is None: unknown += 1; continue
+        ap.append([*best[1:], ph, j, i, int(any(int(e[a]) == best[1] for a in node_p.query_ball_point((x, z), 15)))])
+for q in ap:
+    k, d, st = q[:3]
+    for ss in cross_on.get(k, []):
+        ss = LEN[k] - ss if d else ss
+        if st - 6 < ss < st + 3.2 and ss > 7.5: q[2] = min(q[2], ss - 3.4)
+for q, st in zip(ap, settle(ap, 0.4, 12)):
+    if st is not None: q[2] = st
+    o = JN[q[4]][3 + q[5]]; p, h = along(q[0], q[1], q[2])
+    if math.hypot(p[0] - o[0], p[1] - o[1]) > 0.3: moved += 1; o[:3] = [round(float(p[0]), 1), round(float(p[1]), 1), round(yaw(h), 2)]
+if moved: open(SD, "w").write(raw[:raw.index("[\n") + 2] + ",\n".join(json.dumps(q, separators=(",", ":")) for q in JN) + raw[raw.rindex(",\n]"):])
+for k, d, st, ph, j, i, r in ap:
+    signals.append((k, d, st, ph, j, r)); z = st + 3.4; ss = LEN[k] - z if d else z     # made-up crossing at lights that have none mapped, between the line and the junction
+    if cls[k] >= 2 and URB[k] and st > 14 and z < LEN[k] - 2.2 and not any(abs(v - ss) < 32 for v in cross_on_done[k]) and settle([(k, d, z)], 2.2, 0)[0] is not None: zebra(k, ss, 0)
+log("signals", len(P), "junctions", len(JN), "approaches", len(signals), "moved back", moved, "not on the graph", unknown)
 sig_at = defaultdict(list)
-for i, st in enumerate(settle(signals, 0.4)):      # a mapped line moves only if it would lie on another road
-    if st is not None: signals[i] = (*signals[i][:2], st, *signals[i][3:])
-signals = [q for q, st in zip(signals, settle(signals, 0.4)) if st is not None or q[5]]
 for k, d, st, gr, off, r in signals:
     sig_at[(k, d)].append(st); w = HW[k]; arm = min(15, int(round(w))) if cls[k] <= 3 and w >= 4 else 0
     beside("signal", k, d, st + 0.4, 0.9, gr | arm << 1 | off << 5, r, 2); p, h = along(k, d, st)
