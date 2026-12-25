@@ -15,7 +15,8 @@ Main menu: Road Trip. Ten cities (Baku, Sumqayit, Ganja, Gabala, Shamakhi, Guba,
 - Reward: 100 coins per km of the planned route the first time, half on a repeat, on top of the coins per km driven. City, arrival, achievements and level count as before. "Reach every city" now asks for nine cities instead of six.
 - The trip under way is in IndexedDB (`trips`) and can be carried on after a reload, a free drive or another graphics level. The last 30 finished trips are kept.
 - Tests: all 90 routes go edge by edge along the graph, never against a one-way street, and their length is the sum of the edges. Sumqayit-Baku, Guba-Gusar and Gusar-Guba are driven from start to arrival with the real map and physics by a script, without other traffic: time within 5% and fuel within 12% of the plan.
-- Not done: the long trips (100 to 420 km) have only been checked as routes, not driven from end to end, and nobody has driven any trip by hand. The route follows the time model of the game, not live traffic.
+- One-off run of the same script, kept out of the suite for its length: Baku to Ganja (355 km), Lankaran, Shaki and Gusar were driven from start to arrival; never more than 2.2 m off the route, time within 8%, fuel within 17% of the plan (tank filled in place).
+- Not done: nobody has driven a trip by hand, and the script met no traffic. The other pairs were checked as routes only.
 
 ## City missions (v1.7.0)
 
