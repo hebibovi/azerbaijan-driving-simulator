@@ -235,3 +235,27 @@ test('navigation: search by city, district and street; directions, a new route a
   await page.evaluate(() => { const w = window as unknown as { old: unknown }; w.old = __ads.route; const s = __ads.car.s; __ads.car.place(s.x - 700, s.z + 60, 0); }); await page.waitForFunction(() => { const f = __ads.follow; return __ads.route !== (window as unknown as { old: unknown }).old && !!f && f.off < 60; }, null, { timeout: 20000 });
   await page.evaluate(() => { const f = __ads.follow!, P = f.pts, n = P.length; f.i = n / 2 - 2; f.s = f.length - 5; __ads.car.place(P[n - 2], P[n - 1], 0); }); await expect(page.locator('.note.ok')).toBeVisible({ timeout: 10000 }); expect(await page.evaluate(() => __ads.route)).toBeNull(); expect(outside).toEqual([]); expect(errs).toEqual([]);
 });
+/** The nearest object of a kind that the game holds around a point in central Baku. */
+const nearestProp = (page: Page, kind: number, test = 0) => page.evaluate(([k, t]) => { const g = __ads, s = g.car.s; let best = null as null | { x: number; z: number; yaw: number; p: number; d: number }; for (const q of g.stream.slots.values()) for (let i = 0; i < q.props.length; i += 7) { if (q.props[i] !== k || (t && !(((q.props[i + 5] >> 1) & 15) >= t))) continue; const x = q.props[i + 1] + q.cx * 500, z = q.props[i + 3] + q.cz * 500, d = Math.hypot(x - s.x, z - s.z); if (!best || d < best.d) best = { x, z, yaw: q.props[i + 4], p: q.props[i + 5], d }; } return best!; }, [kind, test]);
+const go = async (page: Page, x: number, z: number) => { await page.evaluate(([a, b]) => { __ads.spawn(a, b, 0, 0); __ads.traffic.max = 0; __ads.traffic.clear(); }, [x, z]); await page.waitForTimeout(800); await page.waitForFunction(() => !__ads.pendingSpawn && __ads.stream.stats.pending === 0, null, { timeout: 60000 }); };
+test('roadside: signs, lights and lamps stand around the car in one draw call, and thin out with distance', async ({ page }) => {
+  const errs = await boot(page); await start(page); await go(page, -514, 2953); const a = await page.evaluate(() => { const g = __ads.infra, R = __ads.renderer, shot = () => { R.info.reset(); R.render(__ads.scene, __ads.cam); return [R.info.render.calls, R.info.render.triangles]; }, on = shot(); g.group.visible = false; const off = shot(); g.group.visible = true; return { n: g.count, lights: g.signals.length, calls: on[0] - off[0], tris: on[1] - off[1], all: on }; }); console.log('roadside', JSON.stringify(a));
+  expect(a.n).toBeGreaterThan(30); expect(a.lights).toBeGreaterThan(4); expect(a.calls).toBeLessThanOrEqual(2); expect(a.tris).toBeLessThan(25000); expect(a.all[0]).toBeLessThan(150); expect(errs).toEqual([]);
+});
+test('roadside: a lamp post stops the car, a sign falls over', async ({ page }) => {
+  const errs = await boot(page); await start(page); await go(page, -514, 2953);
+  const crash = (q: { x: number; z: number; yaw: number }, back: number) => page.evaluate(([x, z, y, b]) => { const g = __ads; g.car.place(x - Math.sin(y) * b, z + Math.cos(y) * b, y); g.car.s.vx = Math.sin(y) * 9; g.car.s.vz = -Math.cos(y) * 9; }, [q.x, q.z, q.yaw, back]);
+  const lamp = await nearestProp(page, 2); await page.waitForTimeout(300); await crash({ ...lamp, yaw: lamp.yaw + Math.PI / 2 }, 4.5); await page.waitForTimeout(1500); const s = await st(page), f = (s.x - lamp.x) * Math.sin(lamp.yaw + Math.PI / 2) - (s.z - lamp.z) * Math.cos(lamp.yaw + Math.PI / 2), l = Math.abs((s.x - lamp.x) * Math.cos(lamp.yaw + Math.PI / 2) + (s.z - lamp.z) * Math.sin(lamp.yaw + Math.PI / 2)); expect(f < 0.5 || l > 0.6, `${f} ${l}`).toBe(true);
+  const sign = await nearestProp(page, 0); await page.evaluate((q) => __ads.infra.update(q.x, q.z, 0, null, true), sign); await crash(sign, 4); await page.waitForFunction(() => (__ads.infra as unknown as { down: Map<string, unknown> }).down.size > 0, null, { timeout: 5000 }); expect(errs).toEqual([]);
+});
+test('roadside: the autopilot waits at a red light and go on green', async ({ page }) => {
+  await boot(page); await start(page); await go(page, -514, 2953); const q = await nearestProp(page, 1, 5);
+  const red = ((q.p & 1) * 30 - (q.p >> 5) * 2 + 32 + 120) % 60;
+  // 38 m before the line, in the lane next to the post
+  await page.evaluate((q) => { const s = Math.sin(q.yaw), c = -Math.cos(q.yaw); __ads.car.place(q.x - s * 38 + c * 3, q.z - c * 38 - s * 3, q.yaw); }, q);
+  await page.evaluate((q) => __ads.setDestination(q.x + Math.sin(q.yaw) * 160, q.z - Math.cos(q.yaw) * 160, 'x'), q); await page.waitForFunction(() => !!__ads.follow); await page.evaluate((t) => __ads.infra.setClock(t), red); await page.keyboard.press('KeyT'); const f = () => page.evaluate((q) => { const s = __ads.car.s; return (q.x - s.x) * Math.sin(q.yaw) - (q.z - s.z) * Math.cos(q.yaw); }, q);
+  await page.waitForTimeout(11000); const wait = await f(); expect(wait).toBeGreaterThan(0.8); expect(wait).toBeLessThan(12); await page.evaluate((t) => __ads.infra.setClock(t + 28), red); await page.waitForFunction((q) => { const s = __ads.car.s; return (q.x - s.x) * Math.sin(q.yaw) - (q.z - s.z) * Math.cos(q.yaw) < -6; }, q, { timeout: 20000 });
+});
+test('roadside: the map still loads when the roadside files cannot be fetched', async ({ page }) => {
+  await page.route('**/data/infra/**', (r) => r.abort()); const errs = await boot(page); await start(page); await go(page, -514, 2953); expect(await page.evaluate(() => __ads.stream.slots.size)).toBeGreaterThan(5); expect(errs).toEqual([]);
+});

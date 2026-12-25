@@ -3,6 +3,7 @@ import { Fleet, type Pose } from './fleet';
 import { CHUNK, laneOffset, roadLanes } from '../core/geo';
 import type { Car } from '../vehicle/physics';
 import type { Ground } from '../world/ground';
+import { type SignalAt, signalLimit } from '../world/infra';
 import type { Road } from '../world/pack';
 
 interface Lane { road: Road; ox: number; oz: number; len: number; cum: Float32Array }
@@ -55,16 +56,17 @@ export class Traffic {
     if (!best) return; const { l, s, dir } = best;
     Object.assign(a, { on: true, lane: l, dir, s, v: 8, next: null, stun: 0, stuck: 0, k: (Math.random() * 2) | 0, spin: 0, kind: a.taxi && pick.includes(3) ? 3 : pick[(Math.random() * pick.length) | 0] }); const q = this.pose(a); a.x = q.x; a.z = q.z; a.yaw = q.yaw; a.y = this.ground.height(q.x, q.z, Infinity); a.color.setHex(a.taxi ? 0x5b2a6e : COLORS[(Math.random() * COLORS.length) | 0]);
   }
-  update(dt: number, car: Car) {
+  update(dt: number, car: Car, lights: SignalAt[] = []) {
     const s = car.s, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw); this.spawnT -= dt; this.fill -= dt; this.tick++;
     // denser where there are many roads around (cities), sparse in the countryside
     const target = Math.min(this.max, this.lanes.length > 60 ? this.max : this.lanes.length > 12 ? Math.ceil(this.max * 0.6) : Math.min(2, this.lanes.length)); let n = this.agents.filter((a) => a.on).length; car.obstacles.length = 0;
     for (let ai = 0; ai < this.agents.length; ai++) {
       const a = this.agents[ai]; if (!a.on) { if (n < target && this.spawnT <= 0) { this.spawnT = this.fill > 0 ? 0 : 0.35; this.spawn(a, s.x, s.z, fx, fz); if (a.on) n++; } if (!a.on) continue; }
-      const D = Math.hypot(a.x - s.x, a.z - s.z); if (D > REACH + 70 || a.stuck > 12 || !this.ground.get(Math.floor(a.x / CHUNK), Math.floor(a.z / CHUNK)) || n > target + 1) { if (D > 60) { a.on = false; n--; continue; } }
+      const D = Math.hypot(a.x - s.x, a.z - s.z); if (D > REACH + 70 || a.stuck > 45 || !this.ground.get(Math.floor(a.x / CHUNK), Math.floor(a.z / CHUNK)) || n > target + 1) { if (D > 60) { a.on = false; n--; continue; } }
       const rest = a.dir > 0 ? a.lane.len - a.s : a.s; if (!a.next && rest < 45) a.next = this.choose(a);
       const ax = Math.sin(a.yaw), az = -Math.cos(a.yaw); let v = Math.min(22, (a.lane.road.speed / 3.6) * 0.82);
       if (a.next) { const p = this.at(a.next.lane, a.next.dir > 0 ? 0 : a.next.lane.len, a.next.dir), turn = 1 - (p.tx * ax + p.tz * az); if (turn > 0.12) v = Math.min(v, 4.5 + rest * 0.35); } else if (rest < 45) v = Math.min(v, rest * 0.3);
+      const red = lights.length ? signalLimit(lights, a.x, a.z, ax, az, a.v) : Infinity; v = Math.min(v, red < 0.6 ? 0 : red);
       // keep distance to the player and to other traffic
       const look = (x: number, z: number, ov: number, y: number) => { const dx = x - a.x, dz = z - a.z, f = dx * ax + dz * az, l = Math.abs(dx * -az + dz * ax); if (f > 0 && f < 9 + a.v * 1.7 && l < 1.9 + f * 0.03 && Math.abs(y - a.y) < 3) v = Math.min(v, Math.max(0, ov * 0.9 + (f - 7) * 0.7)); };
       look(s.x, s.z, Math.max(0, s.vx * ax + s.vz * az), s.y); for (const b of this.agents) if (b !== a && b.on) look(b.x, b.z, Math.max(0, b.v * (Math.sin(b.yaw) * ax - Math.cos(b.yaw) * az)), b.y);

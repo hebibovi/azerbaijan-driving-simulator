@@ -17,7 +17,7 @@ The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) 
 | Path | Purpose |
 |---|---|
 | `src/world/stations.ts`, `stationView.ts` | Filling and repair stations; `tools/place_stations.ts` places them |
-| `tools/gis/` | Offline pipeline: `fetch_overture.py` -> `roads.py` -> `build.py` -> `regions.py` |
+| `tools/gis/` | Offline pipeline: `fetch_overture.py` -> `roads.py` -> `build.py` -> `regions.py` -> `infra.py` |
 | `public/data/` | Built map packs, far terrain, navigation graph, place names, districts |
 | `src/world/` | Pack decoder, worker-side mesher, streamer, materials, ground queries |
 | `src/vehicle/` | Fixed-step arcade physics, car models, vehicle registry (`registry.ts`: add a vehicle here), appearance options (`customization.ts`), number plates (`plate.ts`, `regions.ts`), fuel and damage (`service.ts`, `dents.ts`) |
@@ -34,6 +34,7 @@ python tools/gis/fetch_overture.py .gisdata 2026-12-16.0
 python tools/gis/roads.py .gisdata
 python tools/gis/build.py .gisdata public/data
 python tools/gis/regions.py .gisdata public/data
+python tools/gis/infra.py .gisdata public/data src/world   # signs, lights, crossings, barriers, parking
 ```
 
 ## Data and licences

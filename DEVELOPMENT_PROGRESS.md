@@ -28,9 +28,9 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (navigation, 2026-12-25)
+## Tests (roadside, 2026-12-25)
 
-- Unit: 211 of 211 pass. Browser: 35 of 35 pass, with upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 229 of 229 pass. Browser: 39 of 39 pass, with roadside objects, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -62,6 +62,37 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Roadside infrastructure (2026-12-25)
+
+Signs, speed limits, direction boards, traffic lights, crossings, lamps, markings, roundabouts, parking, barriers and roadside objects. `tools/gis/infra.py` makes 1,263 tiles of 8 km (1.9 MB in all, up to 54 KB each, loaded with the map) from the Overture/OpenStreetMap release and the game's own road graph. No road is added or moved.
+
+**What is mapped and what is made up.** Every object carries a `real` bit. `src/world/infraIndex.ts` holds the counts.
+
+| Object | Mapped in the source | Made up by rule from the real road graph |
+|---|---|---|
+| Traffic lights | which junctions have them (440) and 505 stop positions | the other 601 stop positions, mast arms, timing |
+| Crossings | 3,389 | 4,470: at mapped lights without one, and at town junctions with none within 220 m |
+| Street lamps | 573 | every 32 m on town streets, as before, where none is mapped within 26 m |
+| Road signs | position of 737 (give way, stop, speed limits that the source states) | about 90,000: give way, priority, one-way, no entry, crossing, roundabout, bends, lights ahead, parking |
+| Speed limits | value, where the source has one | value from the road class elsewhere; position is always a rule: where the limit changes |
+| Direction boards | street and town names, distances over the real graph | position and choice of lines (2,700); 5,000 settlement name boards at the mapped boundary |
+| Roundabouts | 551 mapped one-way loops; islands fill the 477 with a free middle | kerb, chevrons, entry lines |
+| Parking | 3,035 mapped areas | the bays painted in them |
+| Bus stops, gates, lift gates, pylons, benches, bins, fountains, toll booths | all | shelter shape; gates are always open |
+| Walls, fences, hedges, guard rails | 7,345 lines | 2,790 km of guard rail: medians of fast roads and edges with a drop of over 5 m |
+| Lane arrows | - | all, from the real exits of the junction |
+
+Coverage: the rules run over the whole country, but the source is far richer in Baku and Sumqayit (644 of the light points, 3,519 of the crossing points and 441 of the lamps are there). Regional towns have few mapped lights, so they show few.
+
+- **Alignment**: posts stand right of the driver's lanes, off every carriageway; a mapped post that falls on the game's wider road steps aside to the kerb. Stop and give-way lines move back until they are clear of other roads. Objects without a free spot are dropped (about 5,300 of 85,000).
+- **Drawing** (`src/world/infraView.ts`): all posts are one batched mesh with near and far shapes, a drawing distance per kind and culling per object: 1 draw call, plus 1 for direction boards. Markings are part of the road mesh, rails and walls of the concrete mesh, both simpler on the far map level. Street lamps moved into the batch, which saves one call per map square.
+- **Budget**, heaviest of 12 directions at four busy Baku places, software renderer: High 299k triangles / 142 calls, Low 220k / 101. Choosing which objects to draw takes 0.3-0.5 ms.
+- **Collision**: one to four line segments per solid object in the existing 25 m grid. Signs, bollards and bins fall over instead.
+- **Lights**: one clock for the picture, traffic and autopilot. 60-second cycle, the two directions never open together. Traffic and the autopilot stop on red. The performance test ignores lights so that its runs compare.
+- **Tests** (`tests/infra.test.ts`, 18): positions against points taken directly from the source (`tests/fixtures/infra-source.json`), distance to the road edge, side, heading, one-way direction, crossing width, limits, roundabouts, board distances against routes, light phases, budgets, mesh orientation, collision. Four browser tests.
+
+Limits: timings, lane arrows and most signs are not the real ones. The player gets no penalty for running a red light. There are no pedestrians. Objects on bridges are left out. Pylons have no wires.
 
 ## Navigation (2026-12-25)
 
@@ -262,12 +293,12 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.
-- Traffic has no traffic lights and only simple priority at crossings. There are no pedestrians.
+- Traffic obeys lights, but where there are none it uses only simple priority. There are no pedestrians.
 - Texture memory is an estimate; browsers do not report it.
 - A service worker needs a normal HTTPS host. Sandboxed hosts refuse it, and packs are then cached in IndexedDB only.
 
 ## Next
 
 1. Performance test on a real 8 GB ThinkPad, then tune the Low profile.
-2. Underpasses with real depth; traffic lights.
+2. Underpasses with real depth.
 3. More dedicated landmarks (Government House, Crescent City).

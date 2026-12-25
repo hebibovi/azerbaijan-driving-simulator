@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import type { Profile } from '../core/config';
 import { CHUNK, chunkKey } from '../core/geo';
 import { Ground } from './ground';
+import type { BoardAt } from './infra';
 import type { Materials } from './materials';
 import { lampsOn } from './daytime';
 import { type ChunkMesh, type Geo, LN } from './mesher';
 import type { ToWorker } from './chunk.worker';
 import type { Far, Manifest } from './pack';
 
-interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; lit: THREE.Texture | null; glow: THREE.Points | null }
+interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; lit: THREE.Texture | null; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[] }
 export interface StreamStats { chunks: number; pending: number; texMB: number; geoMB: number; built: number; hits: number; misses: number; errors: number; meshMs: number }
 
 /** Order and level of detail of chunks around a point. Pure: unit-tested. */
@@ -29,13 +30,13 @@ export class Streamer {
   private worker: Worker; private seq = 0; private inflight = new Map<number, { key: string; lod: number; gen: number }>(); private ready: ChunkMesh[] = []; private retry = new Map<string, { at: number; n: number }>(); private gen = 0;
   stats: StreamStats = { chunks: 0, pending: 0, texMB: 0, geoMB: 0, built: 0, hits: 0, misses: 0, errors: 0, meshMs: 0 };
   onChange: () => void = () => {}; onNet: (ok: boolean) => void = () => {};
-  private treeGeo: THREE.BufferGeometry[]; private lampGeo: THREE.BufferGeometry;
+  private treeGeo: THREE.BufferGeometry[];
   constructor(base: string, man: Manifest, farRaw: Uint8Array, far: Far, private mats: Materials, public profile: Profile) {
     this.ground = new Ground(far);
     this.worker = new Worker(new URL('./chunk.worker.ts', import.meta.url), { type: 'module' });
     this.send({ t: 'init', base, man, far: farRaw, maxPacks: profile.id === 'low' ? 8 : 14 });
     this.worker.onmessage = (e) => this.receive(e.data);
-    this.treeGeo = [0, 1, 2, 3, 0, 1].map((k, i) => treeGeometry(k, i > 3)); this.lampGeo = lampGeometry();
+    this.treeGeo = [0, 1, 2, 3, 0, 1].map((k, i) => treeGeometry(k, i > 3));
   }
   private send(m: ToWorker) { this.worker.postMessage(m); }
   private receive(d: { id: number; mesh?: ChunkMesh; error?: string; hits?: number; misses?: number }) {
@@ -84,7 +85,7 @@ export class Streamer {
   private install(m: ChunkMesh) {
     const key = chunkKey(m.cx, m.cz), prev = this.slots.get(key), g = new THREE.Group(), P = this.profile; g.position.set(m.cx * CHUNK, 0, m.cz * CHUNK);
     const tex = new THREE.DataTexture(m.tex as Uint8Array<ArrayBuffer>, m.texN, m.texN); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = P.aniso; tex.needsUpdate = true;
-    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: null, glow: null };
+    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: null, glow: null, props: m.props, boards: m.boards };
     if (m.lit) { const l = (slot.lit = new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RedFormat)); l.minFilter = l.magFilter = THREE.LinearFilter; l.needsUpdate = true; slot.texBytes += LN * LN; }
     const add = (geo: Geo | null, kind: 't' | 'r' | 'w' | 'c' | 'b', mat: THREE.Material, order: number) => { if (!geo) return null; slot.geoBytes += buf(geo); const q = new THREE.Mesh(this.geom(geo, kind), mat); q.renderOrder = order; q.receiveShadow = P.shadows > 0 && m.lod === 0 && kind !== 'b'; g.add(q); return q; };
     const own = <T extends THREE.Material>(q: T) => { slot.own.push(q); return q; };
@@ -100,7 +101,6 @@ export class Streamer {
       L.forEach((i, k) => { const s = m.trees[i + 3]; M.compose(new THREE.Vector3(m.trees[i], m.trees[i + 1], m.trees[i + 2]), q.setFromAxisAngle(up, i * 1.7), new THREE.Vector3(s, s * (0.9 + (i % 7) * 0.05), s)); im.setMatrixAt(k, M); const v = 0.78 + ((i * 37) % 45) / 100, h = ((i * 53) % 30) / 100; im.setColorAt(k, col.setRGB(v * (0.92 + h), v, v * 0.92)); });
       im.computeBoundingSphere(); im.castShadow = P.shadows > 0 && m.lod === 0 && t < 3; g.add(im);
     }
-    if (m.lamps.length) { const im = new THREE.InstancedMesh(this.lampGeo, this.mats.lamp, m.lamps.length / 4); for (let i = 0; i < m.lamps.length; i += 4) { M.compose(new THREE.Vector3(m.lamps[i], m.lamps[i + 1], m.lamps[i + 2]), q.setFromAxisAngle(up, m.lamps[i + 3]), new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i / 4, M); } im.computeBoundingSphere(); g.add(im); }
     if (m.glow.length) { const n = m.glow.length / 3, tint = new Float32Array(n * 4); for (let i = 0; i < n; i++) tint.set([1, 0.62, 0.28, 1.9], i * 4); const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.glow, 3)); b.setAttribute('tint', new THREE.BufferAttribute(tint, 4)); b.computeBoundingSphere(); slot.glow = new THREE.Points(b, this.mats.glow); slot.glow.renderOrder = 6; slot.glow.visible = this.night; g.add(slot.glow); }
     if (prev) { // LOD swap: keep only the old buildings until the new ones have faded in
       if (prev.old) { this.free(prev.old); prev.old = null; }
@@ -140,7 +140,4 @@ function treeGeometry(kind: number, far = false) {
   if (far) { P.solid(new THREE.IcosahedronGeometry(1.5, 0).scale(1, 0.78, 1).translate(0, 3.95, 0), [0.075, 0.115, 0.038]); crown(8, o, V(1.25, 0.95, 1.25), 1.35, 0, [0.15, 0.225, 0.07], 2.5, 5.4); return P.geo(); }
   for (const [a, l] of [[0.4, 1], [2.6, 0.9], [4.6, 1.1]]) P.solid(new THREE.CylinderGeometry(0.045, 0.09, 1.5, 4, 1, true).translate(0, 0.75, 0).rotateZ(0.75).rotateY(a).translate(0, 2.1 * l, 0), [0.18, 0.13, 0.09]);
   P.solid(new THREE.IcosahedronGeometry(1.25, 0).scale(1, 0.75, 1).translate(0, 3.95, 0), [0.045, 0.075, 0.026]); crown(26, o, V(1.45, 1.1, 1.45), 1.0, 0, [0.15, 0.225, 0.07], 2.5, 5.4); return P.geo();
-}
-function lampGeometry() {
-  const G = [new THREE.CylinderGeometry(0.06, 0.1, 8, 6, 1, true).translate(0, 4, 0), new THREE.CylinderGeometry(0.14, 0.17, 0.9, 6, 1, true).translate(0, 0.45, 0), new THREE.BoxGeometry(0.07, 0.07, 1.1).rotateX(-0.35).translate(0, 8.12, 0.5), new THREE.BoxGeometry(0.07, 0.07, 1).translate(0, 8.3, 1.45), new THREE.BoxGeometry(0.26, 0.09, 0.75).translate(0, 8.27, 2.1)], P = new Plant(); for (const g of G) P.solid(g, [1, 1, 1]); const b = P.geo(); b.deleteAttribute('uv'); b.deleteAttribute('color'); return b;
 }

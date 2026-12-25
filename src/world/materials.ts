@@ -86,7 +86,7 @@ function leafTexture() {
 const DITHER = `float bayer(vec2 p){ivec2 i=ivec2(p)&3;int v[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(v[i.y*4+i.x])+.5)/16.;}`;
 
 export class Materials {
-  noise = noiseTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; lamp: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
+  noise = noiseTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
   constructor(p: Profile) {
     this.facade = facadeTexture(p.facade, p.aniso);
     this.bld = this.building(null);
@@ -100,7 +100,6 @@ export class Materials {
         #endif`);
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
     };
-    this.lamp = new THREE.MeshLambertMaterial({ color: 0x8d949a }); this.lamp.onBeforeCompile = (s) => { s.uniforms.uNight = ENV.uNight; s.vertexShader = 'varying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=step(8.1,position.y)*step(1.7,position.z);'); s.fragmentShader = 'uniform float uNight;varying float vH;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=vec3(1.,.8,.5)*vH*uNight*2.5;\n#include <opaque_fragment>'); };
     this.terrainFar = new THREE.MeshLambertMaterial({ vertexColors: true });
   }
   /** Soft light dots for lamps and cars: one draw call per set, additive, only shown at night. Size in metres comes per point. */
@@ -163,10 +162,21 @@ export class Materials {
         float u=vA.x,v=vA.y,hw=vA.z,ln=vA.w,d=min(vE.x,vE.y),fu=max(fwidth(u),1e-4);
         vec3 c;
         if(ln<0.){c=vec3(.36,.29,.2)*(.8+.3*nz.g+.12*nz.r)*(1.-.18*smoothstep(.5,.0,abs(abs(u)-hw*.45)));}
+        else if(ln>19.5){ // painted patches: 20 crossing, 21 stop line, 22 give way, 23 lane arrow, 24 parking bays
+          c=vec3(.082,.083,.087)*(.78+.26*nz.r+.3*big.g);float fv=max(fwidth(v),1e-4),mk=0.;
+          if(ln<20.5)mk=smoothstep(.25+fu,.25-fu,abs(fract(u)-.5))*step(abs(u),hw-.2);
+          else if(ln<21.5)mk=1.;
+          else if(ln<22.5){float q=(v+.35)/.7;mk=smoothstep(-fu,fu,.5*q-abs(fract(u/.8)-.5))*step(abs(u),hw-.15);}
+          else if(ln<23.5){float p=floor(vE.x+.5),st=mod(p,2.),ri=mod(floor(p/2.),2.),le=floor(p/4.),a=abs(u);
+            mk=smoothstep(.09+fu,.09-fu,a)*step(.2,v)*step(v,st>.5?3.4:2.2);
+            mk=max(mk,st*step(3.3,v)*smoothstep(-fu,fu,(4.8-v)*.24-a));
+            float sd=u>0.?ri:le;mk=max(mk,sd*(step(abs(v-2.1),.12)*step(a,.55)+step(.5,a)*smoothstep(-fu,fu,(1.05-a)*.95-abs(v-2.1))));mk=min(mk,1.);}
+          else{c=vec3(.105,.106,.108)*(.8+.25*nz.r+.25*big.g);float x=abs(fract(u/2.5+.5)-.5)*2.5;mk=smoothstep(.06+fu,.06-fu,x)*clamp(.12/fu,.25,1.);float e=vE.x>.5?2.5-v:v+2.5;mk=max(mk,smoothstep(.12+fv,.12-fv,e));}
+          c=mix(c,vec3(.68,.68,.64),mk*(.62+.34*nz.r)*(.8+.2*big.g));}
         else{
           c=vec3(.082,.083,.087)*(.78+.26*nz.r+.3*big.g);
           c*=1.+.06*smoothstep(hw-.8,hw,abs(u));
-          float flg=floor(vE.z+.5),one=mod(flg,2.),zb=mod(floor(flg/2.),2.),mj=mod(floor(flg/4.),2.),nom=mod(floor(flg/8.),2.),urb=mod(floor(flg/16.),2.);
+          float flg=floor(vE.z+.5),one=mod(flg,2.),mj=mod(floor(flg/4.),2.),nom=mod(floor(flg/8.),2.),urb=mod(floor(flg/16.),2.);
           float lwt=2.*hw/ln,xl=abs(fract((u+hw)/lwt)*lwt-lwt*.5);c*=1.-.16*exp(-pow((xl-.82)*3.2,2.))*smoothstep(4.,14.,d);
           float cr=abs(texture2D(uNoise,vP*.043).g-.5),cl=smoothstep(.62,.75,texture2D(uNoise,vP*.0071).g);c*=1.-.16*cl*(1.-smoothstep(.004,.016,cr))*(1.-smoothstep(.02,.12,fu));
           float mk=0.;float cov=clamp(.13/fu,0.,1.);
@@ -179,7 +189,6 @@ export class Materials {
             mk=line*dash;
             float e=abs(abs(u)-(hw-.28));mk=max(mk,(1.-smoothstep(w-fu*.5,w+fu*.5,e))*max(mj,step(3.5,ln)));
             mk*=smoothstep(11.,12.,d);
-            if(zb>.5){float z=step(6.8,d)*step(d,10.2);mk=max(mk,z*smoothstep(.5,.44,abs(fract(u)-.5)*2.)*step(abs(u),hw-.3));}
           }
           c=mix(c,vec3(.68,.68,.64),mk*(.66+.3*nz.r)*mix(.6,1.,cov)*(.8+.2*big.g));
           if(urb>.5&&vE.w>.02){float kb=smoothstep(.5,.6,vE.w)*smoothstep(hw-.24-fu,hw-.24,abs(u))*smoothstep(hw+.5,hw+3.,d);float jt=smoothstep(.93,.98,abs(fract(v)-.5)*2.)*(1.-smoothstep(.05,.3,fwidth(v)));c=mix(c*(1.-.35*smoothstep(hw-.6,hw-.24,abs(u))*kb),vec3(.44,.43,.4)*(.85+.25*nz.r)*(1.-.4*jt),kb);c*=1.-.3*smoothstep(hw-.55,hw-.26,abs(u))*(1.-kb)*smoothstep(hw+.5,hw+3.,d);}
@@ -188,5 +197,5 @@ export class Materials {
     };
     return m;
   }
-  dispose() { this.facade.dispose(); this.noise.dispose(); this.leaves.dispose(); this.glow.dispose(); for (const m of [this.bld, this.conc, this.tree, this.lamp, this.terrainFar]) m.dispose(); }
+  dispose() { this.facade.dispose(); this.noise.dispose(); this.leaves.dispose(); this.glow.dispose(); for (const m of [this.bld, this.conc, this.tree, this.terrainFar]) m.dispose(); }
 }

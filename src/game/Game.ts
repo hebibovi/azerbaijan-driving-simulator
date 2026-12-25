@@ -24,6 +24,8 @@ import { Effects } from '../world/effects';
 import { Far, gunzip, type Manifest } from '../world/pack';
 import { FarTerrain, sky, tvTower, water } from '../world/scenery';
 import { inService, nearestStation, onPad, type Station } from '../world/stations';
+import { signalLimit } from '../world/infra';
+import { InfraView } from '../world/infraView';
 import { StationView } from '../world/stationView';
 import { Streamer } from '../world/streamer';
 import { Sound } from './audio';
@@ -57,21 +59,21 @@ export class Game {
     this.scene.fog.color = FOG; this.hemi = new THREE.HemisphereLight(); this.sun = new THREE.DirectionalLight(); this.scene.add(this.hemi, this.sun, this.sun.target);
     if (P.shadows) { this.sun.castShadow = true; this.sun.shadow.mapSize.set(P.shadows, P.shadows); const c = this.sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 220; this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 2; }
     this.mats = new Materials(P); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.mats.glow.uniforms.uFog.value = (this.scene.fog as THREE.FogExp2).density; this.scene.add(this.fx.group, this.sky, this.farT.mesh, this.water.mesh, this.tower);
-    this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root); this.stations = new StationView(this.stream.ground, P.shadows > 0); this.scene.add(this.stations.group);
+    this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root); this.stations = new StationView(this.stream.ground, P.shadows > 0); this.scene.add(this.stations.group); this.infra = new InfraView(() => this.stream.slots.values(), this.renderer, P.id === 'low' ? 0.8 : 1); this.infra.onHit = () => { if (!useStore.getState().mute) this.sound.hit(1.6); }; this.scene.add(this.infra.group);
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (this.stations.near.some((q) => onPad(q, x, z))) { this.lastRoad = { street: '', limit: 0 }; return 0; } if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
     const c0 = useStore.getState(), pick = vehicleOf(c0.car); this.carRef = pick.model; this.retune(); this.model = new CarModel(pick.model, { cast: P.shadows > 0, look: lookOf(c0.looks, pick) }); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, P.shadows > 0, this.mats.glow); void loadCars(import.meta.env.BASE_URL, TRAFFIC_CARS); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
-    this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); this.stations.refresh(this.car.s.x, this.car.s.z, (k) => this.stream.slots.get(k)?.lod); };
+    this.stream.onChange = () => { this.farT.update(this.car.s.x, this.car.s.z, (a, b) => this.stream.slots.has(a + ',' + b), true); clearTimeout(dirty); dirty = window.setTimeout(() => this.traffic.rebuild(), 120); this.stations.refresh(this.car.s.x, this.car.s.z, (k) => this.stream.slots.get(k)?.lod); this.infra.update(this.car.s.x, this.car.s.z, 0, null, true); };
     const live = () => useStore.getState().phase === 'driving' && !this.benchS && !this.pendingSpawn; this.car.onHit = (v, along, side) => { if (live() && hurt(this.own().c, v, along, side)) this.saveT = 9; }; this.car.onLand = (v) => { if (live() && land(this.own().c, v)) this.saveT = 9; };   // a dent is saved with the next frame
     this.stream.onNet = (ok) => set({ online: ok });
     this.nav = new Nav(BASE, data.man.version); this.nav.onStage = (n) => { set({ navStage: n }); const { x, z } = this.car.s; if (x < -32000 || x > 48000 || z < -32000 || z > 16000) this.nav.more(); }; this.nav.onError = (of) => { if (of === 'init') setTimeout(() => !this.dead && this.nav.init(), 5000); };
     this.input = new Input(this.canvas, (c) => this.action(c), () => { const q = useStore.getState(); return q.phase === 'driving' && !q.map; }, () => useStore.getState().binds);
     this.lamps = new PlayerLamps(this.mats.glow.uniforms.uH, this.mats.glow.uniforms.uFog); this.inside = new Wipers({ at: new THREE.Vector3(0, -0.36, -0.78), up: new THREE.Vector3(0, 0.88, 0.475).normalize(), len: 0.72 }, 1.1, 0.011); this.cabin.add(this.inside.group); this.scene.add(this.cabin);
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.dead) set({ ctxLost: true }); }); this.canvas.addEventListener('webglcontextrestored', () => { set({ ctxLost: false }); this.adaptT = 0; this.fn = 0; });
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!this.dead) set({ ctxLost: true }); }); this.canvas.addEventListener('webglcontextrestored', () => { set({ ctxLost: false }); this.infra.redo(); this.adaptT = 0; this.fn = 0; });
     addEventListener('resize', this.resize); addEventListener('online', this.onOnline); document.addEventListener('visibilitychange', this.onVis); this.resize();
   }
   /** The player's car, its fuel and wear, and what is in the purse after the bill of a running pump. */
   private own() { const st = useStore.getState(), v = vehicleOf(st.car); return { g: st.svc, v, c: stateOf(st.svc, v), coins: st.career.coins - this.bill }; }
-  stations: StationView; private pump = 0; private bill = 0; private warned = false; private stopped: Station | null = null; private tunedCar!: Vehicle;
+  infra: InfraView; stations: StationView; private pump = 0; private bill = 0; private warned = false; private stopped: Station | null = null; private tunedCar!: Vehicle;
   private spend(n: number) { const c = useStore.getState().career; set({ career: { ...c, coins: Math.max(0, c.coins - n) } }); this.owed = true; }
   private endPump() { this.pump = 0; const n = Math.ceil(this.bill - 1e-3); this.bill = 0; if (n > 0) this.spend(n); this.saveService(); }
   /** Burn fuel while driving, or fill up while a pump runs. */
@@ -148,6 +150,8 @@ export class Game {
   nextTime() { this.onTime(TIMES[(TIMES.indexOf(useStore.getState().time) + 1) % TIMES.length]); }
   /** Escape ends a running performance test and gives the car back where it was. */
   private stopBench() { this.benchS = null; this.clearRoute(); set({ benching: 0 }); if (this.before) this.spawn(this.before.x, this.before.z, this.before.yaw); this.pause(true); }
+  /** Autopilot: keeps to the lights, except in the performance test, which must always take the same time. */
+  private self(f: Follower) { const s = this.car.s, stop = this.benchS ? Infinity : signalLimit(this.infra.signals, s.x, s.z, Math.sin(s.yaw), -Math.cos(s.yaw), Math.abs(this.car.speed)), c = f.drive(this.car, Math.min(24, stop)); if (stop < 0.6) { c.throttle = 0; c.brake = Math.max(c.brake, 0.5); } return c; }
   pause(on: boolean) { set({ phase: on ? 'paused' : 'driving' }); if (on) { this.save(); this.sound.update(0, 0, 0, false, false); } else if (!useStore.getState().mute) this.sound.start(); }
   /** Only a real drive is worth continuing: not the menu backdrop, not the performance test. */
   save() { const p = useStore.getState().phase, on = !this.benchS && (p === 'driving' || p === 'paused'); if (on || this.owed) this.saveService(); if (!on || !this.saveOn || this.pendingSpawn) return; const { x, z, yaw } = this.car.s; void kvSet('save', { x, z, yaw } satisfies Save); set({ hasSave: true }); }
@@ -184,14 +188,14 @@ export class Game {
     if (raw < 1000) { this.frames[this.fi] = raw; this.fi = (this.fi + 1) % 240; this.fn = Math.min(240, this.fn + 1); }
     if (this.newSize) { this.newSize = false; this.resize(); this.fn = 0; } // resizing clears the canvas, so it must come before drawing, not after
     if (this.pendingSpawn) this.trySpawn();
-    let a = 1; this.car.manual = st.manual; const ctl = driving && !this.pendingSpawn ? (st.autopilot && this.follow ? this.follow.drive(this.car, 24) : st.map ? { throttle: 0, brake: Math.abs(this.car.speed) > 0.5 ? 0.4 : 0, steer: 0, hand: this.car.gear === 0 } : this.input.controls()) : { throttle: 0, brake: 0, steer: 0, hand: false };
+    let a = 1; this.car.manual = st.manual; const ctl = driving && !this.pendingSpawn ? (st.autopilot && this.follow ? this.self(this.follow) : st.map ? { throttle: 0, brake: Math.abs(this.car.speed) > 0.5 ? 0.4 : 0, steer: 0, hand: this.car.gear === 0 } : this.input.controls()) : { throttle: 0, brake: 0, steer: 0, hand: false };
     if (driving && !st.map && ctl.throttle > 0 && this.car.gear === 0) { this.neutralT += dt; if (this.neutralT > 0.7 && st.toast !== 'neutral') this.toast('neutral'); } else { this.neutralT = 0; if (st.toast === 'neutral') set({ toast: '' }); }
     const dry = !this.benchS && driving && this.own().c.fuel <= 0; if (dry) { ctl.throttle = 0; if (this.car.speed < 0.3) ctl.brake = 0; }
     // never simulate over ground that has not arrived yet
     if (driving && !this.pendingSpawn && this.stream.has(S.x, S.z)) { const x0 = S.x, z0 = S.z; a = this.car.update(dt, ctl); if (!this.benchS) this.service(dt, ctl.throttle); if (!this.benchS && !st.autopilot && this.car.s.onRoad && Math.abs(this.car.speed) > 2) { const m = Math.abs(this.car.speed) * dt; this.unpaid += m; this.trip += m; } if (this.benchS) this.benchS.km += Math.hypot(this.car.s.x - x0, this.car.s.z - z0); const q = this.car.s; if (!q.onRoad && this.stream.ground.water(q.x, q.z, q.y)) this.rescue(); }
     const s = this.car.s, v = this.car.view(a);
     if (Math.hypot(s.x - this.origin.x, s.z - this.origin.z) > 800) { const nx = Math.round(s.x / CHUNK) * CHUNK, nz = Math.round(s.z / CHUNK) * CHUNK; this.camP.x += this.origin.x - nx; this.camP.z += this.origin.z - nz; this.origin = { x: nx, z: nz }; this.stream.root.position.set(-nx, 0, -nz); this.fx.origin(nx, nz); }
-    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.stations.place(O.x, O.z); if (driving || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car); this.clock(dt, st.phase === 'paused');
+    const O = this.origin; this.stream.update(s.x, s.z, s.vx, s.vz, dt); this.farT.update(s.x, s.z, (p, q) => this.stream.slots.has(p + ',' + q)); this.farT.place(O.x, O.z); this.stations.place(O.x, O.z); this.infra.update(s.x, s.z, st.phase === 'paused' ? 0 : dt, driving ? this.car : null); this.infra.place(O.x, O.z); if (driving || (st.phase === 'menu' && !st.garage)) this.traffic.update(dt, this.car, this.infra.signals); this.clock(dt, st.phase === 'paused');
     const stop = driving && (this.car.braking || ctl.hand), sig = this.signals, cockpit = this.camMode === 2 && driving; if (driving) { if (sig.update(dt, lampsOn(), s.yawRate, s.steer) && !st.mute) this.sound.tick(sig.left || sig.right); this.stopLamp = stop; }
     if (this.lamps.points.parent !== this.model.body) this.model.body.add(this.lamps.points); this.lamps.update(this.model.lampSpots, sig, ENV.uNight.value, stop, driving && this.car.gear < 0); this.model.wipe(cockpit ? 0 : sig.sweep); this.inside.set(cockpit ? sig.sweep : 0);
     this.lift += ((s.onRoad ? 0.09 : 0.01) - this.lift) * Math.min(1, dt * 6); this.model.root.position.set(v.x - O.x, v.y + this.lift, v.z - O.z); this.model.pose(v.yaw, v.pitch, v.roll, v.bounce, v.steer, v.wheel, stop, v.dive, v.lean); this.model.root.visible = !this.pendingSpawn && !(this.camMode === 2 && driving);
@@ -235,5 +239,5 @@ export class Game {
     if (this.saveT > 5) { this.saveT = 0; if (driving && !this.benchS) this.save(); if (driving && this.nav.stage === 1 && (s.x < -28000 || s.x > 44000 || s.z < -28000 || s.z > 12000)) this.nav.more(); }
   }
   ready(r = 450) { return !this.pendingSpawn && this.stream.loadedFraction(this.car.s.x, this.car.s.z, r) >= 1; }
-  dispose() { this.save(); this.closeRoom(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.lamps.dispose(); this.inside.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.stations.dispose(); this.fx.dispose(); this.traffic.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
+  dispose() { this.save(); this.closeRoom(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.lamps.dispose(); this.inside.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.stations.dispose(); this.infra.dispose(); this.fx.dispose(); this.traffic.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
 }
