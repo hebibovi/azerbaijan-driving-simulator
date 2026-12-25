@@ -3,7 +3,7 @@ import { carParts, glossMaterial, type RealKind, shadowBlob } from '../vehicle/c
 import { ENV, lampsOn } from '../world/daytime';
 
 /** What the renderer needs to know about one car. Positions are scene space. */
-export interface Pose { kind: number; x: number; y: number; z: number; yaw: number; pitch: number; spin: number; steer: number; color: THREE.Color; brake: boolean; taxi: boolean }
+export interface Pose { kind: number; x: number; y: number; z: number; yaw: number; pitch: number; spin: number; steer: number; color: THREE.Color; brake: boolean; taxi: boolean; /** indicator burning now, right positive */ blink: -1 | 0 | 1 }
 export const KINDS: RealKind[] = ['lada', 'camry', 'lc200', 'q3', 'veloster', 'macan'];
 export const FAR_KINDS = KINDS.map((k) => (k + '-far') as RealKind);
 const CAP = 26, NEAR = 38;
@@ -43,7 +43,9 @@ export class Fleet {
   }
   draw(cars: Pose[], cam: THREE.Camera) {
     this.fr.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const s of [...this.near, ...this.far]) if (s) s.n = 0; let nb = 0, np = 0, ns = 0, nd = 0; const night = lampsOn() ? ENV.uNight.value : 0, dp = this.dots.geometry.getAttribute('position') as THREE.BufferAttribute, dt = this.dots.geometry.getAttribute('tint') as THREE.BufferAttribute;
-    const lamps = (p: Pose, z0: number, z1: number, front: boolean) => { const fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw), cx = cam.position.x - p.x, cz = cam.position.z - p.z, l = Math.hypot(cx, cz) || 1, face = (cx * fx + cz * fz) / l, ahead = face > 0; if ((ahead && (!front || !night)) || (!ahead && !night && !p.brake)) return; const k = Math.min(1, Math.abs(face) * 1.6), zz = ahead ? z0 - 0.06 : z1 + 0.06, y = p.y + (ahead ? 0.68 : 0.82) + zz * -Math.sin(p.pitch); for (const s of [-0.66, 0.66]) { dp.setXYZ(nd, p.x - fx * zz - fz * s, y, p.z - fz * zz + fx * s); if (ahead) dt.setXYZW(nd, 1.1 * k * night, 1.05 * k * night, 0.92 * k * night, 1.25); else { const r = (p.brake ? 1.25 : 0.55 * night) * k; dt.setXYZW(nd, r, r * 0.06, r * 0.035, p.brake ? 0.85 : 0.6); } nd++; } };
+    const lamps = (p: Pose, z0: number, z1: number, front: boolean) => { const fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw), cx = cam.position.x - p.x, cz = cam.position.z - p.z, l = Math.hypot(cx, cz) || 1, face = (cx * fx + cz * fz) / l, ahead = face > 0; const k = Math.min(1, Math.abs(face) * 1.6), zz = ahead ? z0 - 0.06 : z1 + 0.06, y = p.y + (ahead ? 0.68 : 0.82) + zz * -Math.sin(p.pitch);
+      if (p.blink) { const s = p.blink * 0.8; dp.setXYZ(nd, p.x - fx * zz - fz * s, y, p.z - fz * zz + fx * s); dt.setXYZW(nd++, 1.5 * k, 0.55 * k, 0.03, 0.7); }
+      if ((ahead && (!front || !night)) || (!ahead && !night && !p.brake)) return; for (const s of [-0.66, 0.66]) { dp.setXYZ(nd, p.x - fx * zz - fz * s, y, p.z - fz * zz + fx * s); if (ahead) dt.setXYZW(nd, 1.1 * k * night, 1.05 * k * night, 0.92 * k * night, 1.25); else { const r = (p.brake ? 1.25 : 0.55 * night) * k; dt.setXYZW(nd, r, r * 0.06, r * 0.035, p.brake ? 0.85 : 0.6); } nd++; } };
     for (const c of cars) {
       this.sph.center.set(c.x, c.y + 0.7, c.z); const seen = this.fr.intersectsSphere(this.sph), d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z); this.M.compose(this.v.set(c.x, c.y, c.z), this.q.setFromEuler(this.e.set(c.pitch, -c.yaw, 0)), this.one);
       if (night && d < 170 && np < CAP) this.pool.setMatrixAt(np++, this.M); if (!seen) continue; const L = (d < NEAR ? this.near : this.far)[c.kind]; if (!L || L.n >= CAP) continue; const i = L.n++; L.paint.setMatrixAt(i, this.M); L.paint.setColorAt(i, c.color); L.rest.setMatrixAt(i, this.M);

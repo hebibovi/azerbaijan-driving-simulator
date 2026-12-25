@@ -140,9 +140,9 @@ test('time of day can be chosen, is remembered, and N steps through it', async (
   await page.keyboard.press('KeyN'); await page.waitForTimeout(800); expect((await sun())[0]).not.toBe(23); await page.keyboard.press('KeyN'); await page.waitForTimeout(4500); expect((await sun())[0]).toBe(13); expect((await sun())[1]).toBeGreaterThan(3); await page.keyboard.press('KeyN'); await page.waitForTimeout(500);
   await page.reload(); await page.waitForSelector('#free-drive', { timeout: 60000 }); await expect(page.locator('[data-time=sunset]')).toHaveAttribute('aria-pressed', 'true'); expect(errs).toEqual([]);
 });
-test('traffic fills the street around the player and stays within the draw budget', async ({ page }) => {
-  const errs = await boot(page); await start(page); await page.waitForFunction(() => __ads.traffic.agents.filter((a) => a.on).length >= 10, null, { timeout: 20000 }); await page.waitForTimeout(2000);
-  const r = await page.evaluate(() => { const s = __ads.car.s, i = __ads.renderer.info.render; return { near: __ads.traffic.agents.filter((a) => a.on && Math.hypot(a.x - s.x, a.z - s.z) < 370).length, calls: i.calls, tris: i.triangles }; }); expect(r.near).toBeGreaterThan(8); expect(r.calls).toBeLessThan(150); expect(r.tris).toBeLessThan(300000); expect(errs).toEqual([]);
+test('traffic: low keeps 4 cars around the player and stays within the draw budget', async ({ page }) => {
+  const errs = await boot(page); await start(page); await page.waitForFunction(() => __ads.traffic.agents.filter((a) => a.on).length === 4, null, { timeout: 20000 }); await page.waitForTimeout(2000);
+  const r = await page.evaluate(() => { const s = __ads.car.s, i = __ads.renderer.info.render; return { near: __ads.traffic.agents.filter((a) => a.on && Math.hypot(a.x - s.x, a.z - s.z) < 370).length, calls: i.calls, tris: i.triangles }; }); expect(r.near).toBe(4); expect(r.calls).toBeLessThan(150); expect(r.tris).toBeLessThan(300000); expect(errs).toEqual([]);
 });
 
 const buyPart = async (p: Page, part: string) => { await p.click(`[data-buy=${part}]`); await p.click('#buy-yes'); await expect(p.locator('.g-ask')).toBeHidden(); };
@@ -234,4 +234,11 @@ test('navigation: search by city, district and street; directions, a new route a
   // put the car on another road, well off the route
   await page.evaluate(() => { const w = window as unknown as { old: unknown }; w.old = __ads.route; const s = __ads.car.s; __ads.car.place(s.x - 700, s.z + 60, 0); }); await page.waitForFunction(() => { const f = __ads.follow; return __ads.route !== (window as unknown as { old: unknown }).old && !!f && f.off < 60; }, null, { timeout: 20000 });
   await page.evaluate(() => { const f = __ads.follow!, P = f.pts, n = P.length; f.i = n / 2 - 2; f.s = f.length - 5; __ads.car.place(P[n - 2], P[n - 1], 0); }); await expect(page.locator('.note.ok')).toBeVisible({ timeout: 10000 }); expect(await page.evaluate(() => __ads.route)).toBeNull(); expect(outside).toEqual([]); expect(errs).toEqual([]);
+});
+test('traffic: a car stops at a red light and go on at green', async ({ page }) => {
+  const errs = await boot(page); await start(page); type T = { time: number; clear(): void; max: number; place(a: unknown, l: unknown, d: 1, s: number, v: number, k: number): void; red(x: number, z: number, y: number): number; agents: { on: boolean; v: number; s: number; held: boolean; path: { marks: { s: number; stop: unknown }[] } }[]; graph: { links: { len: number; stops: { at: number; stop: { x: number; z: number; h: number; junction: number; phase: 0 | 1 } }[][] }[] } };
+  await page.waitForFunction(() => __ads.traffic.graph.links.some((l) => l.stops[0][0]?.at > 80)); expect(await page.evaluate(() => (__ads.traffic as any).lights.group.children.length)).toBe(3);
+  // an approach whose light has just turned red (the clock is set back to the start of red)
+  await page.evaluate(() => { const G = __ads as any, t = G.traffic as T, l = t.graph.links.find((q) => q.stops[0][0]?.at > 80)!, s = l.stops[0][0].stop; t.max = 1; t.clear(); for (t.time = 0; ; t.time += 0.25) { const a = t.red(s.x - Math.sin(s.h) * 5, s.z + Math.cos(s.h) * 5, s.h) < 20; t.time -= 0.25; const b = t.red(s.x - Math.sin(s.h) * 5, s.z + Math.cos(s.h) * 5, s.h) < 20; t.time += 0.25; if (a && !b) break; } G.spawn(s.x + Math.cos(s.h) * 45 - Math.sin(s.h) * 20, s.z + Math.sin(s.h) * 45 + Math.cos(s.h) * 20, s.h); t.place(t.agents[0], l, 1, l.stops[0][0].at - 50, 9, 0); });
+  await page.waitForFunction(() => { const a = (__ads.traffic as any).agents[0]; return a.held && a.v < 0.1; }, null, { timeout: 40000 }); const gap = await page.evaluate(() => { const a = (__ads.traffic as any as T).agents[0]; return a.path.marks.find((m) => m.stop)!.s - a.s - 2.35; }); expect(gap).toBeGreaterThan(-0.7); expect(gap).toBeLessThan(3); await page.waitForFunction(() => { const a = (__ads.traffic as any).agents[0]; return !a.on || a.v > 2; }, null, { timeout: 60000 }); expect(errs).toEqual([]);
 });

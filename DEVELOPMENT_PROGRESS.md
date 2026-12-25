@@ -28,10 +28,21 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (navigation, 2026-12-25)
+## Tests (traffic AI, 2026-12-25)
 
-- Unit: 211 of 211 pass. Browser: 35 of 35 pass, with upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 232 of 232 pass. Browser: 36 of 36 pass, with upgrades, fuel, damage zones, controls, navigation and traffic together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
+
+## Traffic AI (2026-12-25)
+
+- **Limits**: Low 4 cars, Medium 6 (were 12 and 16). High keeps 22.
+- **Road graph** (`lanes.ts`): built from the loaded road pieces, one-way streets respected. Roundabouts are recognised by shape.
+- **Path** (`path.ts`): each car plans about 110 m of its own lane ahead, with curves through junctions. Inner lane before a left turn, kerb lane before a right turn. Bends and the speed limit set the speed.
+- **Driving** (`traffic.ts`): intelligent driver model for the gap. Smaller roads give way, equal roads give way to the right, left turns wait for oncoming cars, the ring goes first. A standing car is passed where there is a second lane; otherwise the car waits.
+- **Lights** (`signals.ts`, `lightView.ts`): 435 junctions and 1,200 approaches from 780 real OpenStreetMap lights. The timing is made up (18 s and 13 s of green). At most 3 draw calls. The autopilot stops at red, except in the performance test. The player is not fined.
+- **Pool and detail**: slots, paths and buffers are reused. Beyond 130 m a car decides 8 times a second instead of about 30, and does not lean, steer or indicate.
+- **Measured** in simulation, player standing, 5 min runs in central Baku, Narimanov and Ganja (9 runs each): 6 cars, no contact and no red light run; 22 cars, 4 contacts in all, no red light run. About 0.03 ms per frame for 6 cars and 0.3 ms for 22 (Node on the build machine, not a laptop).
+- **Limits of it**: no turn restrictions (not in the packs), no pedestrians, no overtaking into the oncoming lane.
 
 ## Visual update
 
@@ -262,12 +273,12 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.
-- Traffic has no traffic lights and only simple priority at crossings. There are no pedestrians.
+- There are no pedestrians.
 - Texture memory is an estimate; browsers do not report it.
 - A service worker needs a normal HTTPS host. Sandboxed hosts refuse it, and packs are then cached in IndexedDB only.
 
 ## Next
 
 1. Performance test on a real 8 GB ThinkPad, then tune the Low profile.
-2. Underpasses with real depth; traffic lights.
+2. Underpasses with real depth.
 3. More dedicated landmarks (Government House, Crescent City).

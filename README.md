@@ -21,7 +21,8 @@ The site is static: upload `dist/` to any HTTPS host. `dist/data` (about 76 MB) 
 | `public/data/` | Built map packs, far terrain, navigation graph, place names, districts |
 | `src/world/` | Pack decoder, worker-side mesher, streamer, materials, ground queries |
 | `src/vehicle/` | Fixed-step arcade physics, car models, vehicle registry (`registry.ts`: add a vehicle here), appearance options (`customization.ts`), number plates (`plate.ts`, `regions.ts`), fuel and damage (`service.ts`, `dents.ts`) |
-| `src/traffic/`, `src/nav/` | Pooled traffic; routing, search and map tiles in a worker |
+| `src/traffic/` | Traffic: `lanes.ts` lane graph, `path.ts` planned line, `signals.ts` lights, `traffic.ts` pool and drivers; `tools/place_signals.ts` places the lights |
+| `src/nav/` | Routing, search and map tiles in a worker |
 | `src/game/`, `src/ui/` | Game loop, camera, input, audio; React interface |
 
 ## Rebuilding the map
