@@ -28,9 +28,9 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (vehicle customization, 2026-12-24)
+## Tests (vehicle upgrades, 2026-12-25)
 
-- Unit: 121 of 121 pass. Browser: 25 of 25 pass, four for the garage, three for customization, one for plates, one for stance and shadow.
+- Unit: 128 of 128 pass. Browser: 28 tests, three for upgrades. In the full run 27 passed; the first one drove into a traffic car, so it now runs without traffic and passes (8 of 8 repeats).
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -62,6 +62,26 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Vehicle upgrades (ADS Update 04, 2026-12-25)
+
+Garage, Upgrades tab. Five parts, four levels each, per car. Code: `src/vehicle/upgrades.ts` (effects, prices, saving, measuring), `src/ui/Upgrades.tsx`.
+
+| Part | In the physics, per level | E60, stock to level 4 |
+| --- | --- | --- |
+| Engine | acceleration +6%, top speed +1.5% | 0-100 in 5.0 s to 3.9 s, 157 to 169 km/h |
+| Brakes | braking +6% | 100-0 in 31.6 m to 25.9 m |
+| Tires | grip +4%, braking +1.5%, a little off road | cornering 1.00 g to 1.16 g |
+| Handling | steering answers 15% quicker, 2% more lock | turn-in 0.26 s to 0.15 s (rounded) |
+| Suspension | less lean and dive, smaller bounce, holds crests and side slopes, slides end sooner | lean 2.6 to 1.2 degrees, slide over in 0.88 s to 0.70 s |
+
+- A stock car drives as before. Engine power is not limited by tyre grip in this physics, so tyres do not change 0-100.
+- The preview is a test drive of the real `Car` on a flat track (about 1 ms, cached), not a formula. The Specifications tab uses the same figures.
+- Coins: 1500 at the start, 100 per km driven by hand on a road, 50% extra on reaching a destination. The autopilot and the performance test earn nothing. A full set costs about 13,600 (LADA) to 25,300 (LFA) coins, so 100 to 260 km. There is no real money anywhere.
+- Buying asks first. Coins and levels are one IndexedDB record (`career`), so a purchase is saved whole. Damaged data is repaired. Coins from driving are saved every 5 s and on arrival.
+- It is browser storage: a player can edit it, and clearing site data resets it.
+- Rendering is unchanged: no new meshes, textures or draw calls.
+- Tests: `tests/upgrades.test.ts` checks every level on all 18 cars; `e2e/game.spec.ts` buys each part and measures the change on a Baku street in Free Drive.
 
 ## Vehicle garage (ADS Update 01, 2026-12-24)
 

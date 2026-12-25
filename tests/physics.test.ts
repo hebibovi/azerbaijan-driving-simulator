@@ -34,7 +34,7 @@ describe('car', () => {
 describe('vehicle registry', () => {
   it('has unique ids and models, every category, and a safe fallback', () => {
     expect(new Set(VEHICLES.map((v) => v.id)).size).toBe(VEHICLES.length); expect(new Set(VEHICLES.map((v) => v.model)).size).toBe(VEHICLES.length); for (const c of CATEGORIES) expect(VEHICLES.some((v) => v.category === c), c).toBe(true);
-    for (const v of VEHICLES) { expect(v.mass).toBeGreaterThan(800); expect(v.fuel.capacity).toBeGreaterThan(20); for (const k of Object.keys(HANDLING) as (keyof typeof HANDLING)[]) expect(rating(v, k)).toBeGreaterThan(0); } expect(vehicleOf('gone').id).toBe('e60'); expect(vehicleOf(undefined).id).toBe('e60'); expect(vehicleOf('lada').name).toBe('LADA 2107');
+    for (const v of VEHICLES) { expect(v.mass).toBeGreaterThan(800); expect(v.fuel.capacity).toBeGreaterThan(20); for (const k of Object.keys(HANDLING) as (keyof typeof HANDLING)[]) expect(rating(v.handling, k)).toBeGreaterThan(0); } expect(vehicleOf('gone').id).toBe('e60'); expect(vehicleOf(undefined).id).toBe('e60'); expect(vehicleOf('lada').name).toBe('LADA 2107');
   });
   for (const v of VEHICLES) it(`${v.name}: the garage figures are what the car does`, () => {
     const c = new Car(world({})); c.power = v.handling; c.place(250, 450, 0); let t = 0, h = 0; for (let i = 0; i < 9000; i++) { c.step(C({ throttle: 1 })); t += DT; if (!h && c.speed * 3.6 >= 100) h = t; if (c.s.z < 50) c.s.z = 450; }
