@@ -14,6 +14,6 @@ export class Follower {
     for (const o of car.obstacles) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * Math.sin(c.yaw) - dz * Math.cos(c.yaw), l = Math.abs(dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw)); if (f > 0 && f < 8 + v * 1.8 && l < 1.9) lim = Math.min(lim, Math.max(0, (f - 6.5) * 0.7)); }
     if (this.length - this.s < 40) lim = Math.min(lim, Math.max(0, (this.length - this.s - 3) * 0.5));
     const steer = Math.max(-1, Math.min(1, Math.atan2(2 * 2.7 * Math.sin(e), Math.max(5, 5 + v * 0.55)) / steerLimit(v, car.power.maxSteer)));
-    return { throttle: v < lim ? Math.min(1, (lim - v) * 0.6 + 0.15) : 0, brake: v > lim + 0.8 ? Math.min(1, (v - lim) * 0.35) : 0, steer, hand: false };
+    return { throttle: v < lim ? Math.min(1, (lim - v) * 0.6 + 0.15) : 0, brake: v > lim + 0.8 ? Math.min(1, (v - lim) * 0.35) : 0, steer, hand: false, auto: true };
   }
 }

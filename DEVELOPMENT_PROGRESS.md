@@ -28,9 +28,9 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 | 13, 14 | Production build, tests | See Tests |
 | 15 | No paid runtime API | None used |
 
-## Tests (vehicle upgrades, 2026-12-25)
+## Tests (vehicle controls, 2026-12-25)
 
-- Unit: 128 of 128 pass. Browser: 28 tests, three for upgrades. In the full run 27 passed; the first one drove into a traffic car, so it now runs without traffic and passes (8 of 8 repeats).
+- Unit: 143 of 143 pass. Browser: 32 tests, four for the controls. In the full run 31 passed; the keys-together test measured speed after the car had turned into a wall, so it now measures distance and turning, and passes (6 of 6 repeats).
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -62,6 +62,26 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Vehicle controls (2026-12-25)
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| W S A D, arrows | gas, brake or reverse, steering | H, G | headlights, high beams |
+| Space | handbrake | L, K, J | indicator left, right, hazard lights |
+| Z | automatic or manual gearbox | V | wipers: off, slow, fast |
+| Q, E | gear down, up (manual) | B | horn (was H) |
+| X | neutral | C, R, M, N, T, P or F3, Esc | as before |
+
+- Code: `src/game/bindings.ts` (actions, keys), `src/vehicle/signals.ts` (state and timing of lamps and wipers), `src/vehicle/lamps.ts` (drawing), gearbox in `src/vehicle/physics.ts`, `src/ui/Dash.tsx`, `src/ui/ControlSettings.tsx`.
+- Keys: two per action, changed in the menu or pause screen, saved in `prefs`. A key used elsewhere swaps places. Esc, Tab, Enter, Ctrl, Alt and browser keys cannot be used. Any number of keys can be held; some cheap keyboards block certain combinations in hardware.
+- Automatic: six gears, kickdown, no loss in the power band, so the garage figures are unchanged. Manual: rev limiter, weak pull in too high a gear, 0.18 s per shift, engine braking; harmful shifts are refused; the brake never reverses, R is a gear. The autopilot and the performance test always use the automatic.
+- Neutral: no drive, coasts further, rolls on slopes.
+- Headlights follow the daylight until H is pressed, and again after dusk or dawn. By day the lamps are visible but do not light the road. High beams reach about 170 m instead of 62 m.
+- Indicators go off after the corner. Brake lamps are off while S reverses; reversing lamps are on.
+- Wipers move on the windscreen and in the driver's view. There is no rain in the game yet, so they have nothing to clear.
+- Phones: the same row holds the switches, with horn, N and, in manual, minus and plus.
+- Cost: one draw call while a lamp burns, two while the wipers move.
 
 ## Vehicle upgrades (ADS Update 04, 2026-12-25)
 

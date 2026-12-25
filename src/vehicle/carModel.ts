@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ENV, FOG } from '../world/daytime';
 import { gunzip } from '../world/pack';
+import { type LampSpots, type Pane, spots, windscreen, Wipers } from './lamps';
 import { drawPlate, PLATE_H, PLATE_W } from './plate';
 import { INTERIORS, LIGHTS, type Look, RIMS, type WheelStyle } from './customization';
 
@@ -362,12 +363,21 @@ export class CarModel {
     for (const [x, y, z] of (R ? R.wheels : [[0.8, WR * big, ZF], [0.8, WR * big, ZR]]).flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, y, z); w.scale.setScalar(this.stock.scale); w.scale.x *= Math.sign(x); w.rotation.order = 'YXZ'; this.wheels.push(w); this.root.add(w); }
     if (cast) { const m = new THREE.Mesh(caster(want, kind, S.paint, R ? R.wheels : [[0.8, WR * big, ZF, WR * big], [0.8, WR * big, ZR, WR * big]]), CASTER); m.castShadow = true; this.root.add(m); }
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, len * 1.24).rotateX(-Math.PI / 2).translate(0, 0, z0 + len / 2), keep(new THREE.MeshBasicMaterial({ map: blob(), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }))); this.shadow.position.y = 0.03; this.shadow.renderOrder = -1; this.root.add(this.shadow); this.root.rotation.order = 'YXZ';
+    const lo0 = new THREE.Vector3(0, F.DECK(F.c0) + 0.05, F.c0 + 0.02), up = new THREE.Vector3(0, F.ROOF(F.c0 + 0.75), F.c0 + 0.75).sub(lo0); this.shapes = { trim: S.trim, tail: S.tail, glass: cut?.glass, screen: R ? null : { at: lo0.clone().add(new THREE.Vector3(0, 0.06, -0.06)), len: up.length() * 0.9, up: up.normalize() } };
     if (look) this.apply(look);
   }
   private plates(want: ModelRef, R: RealCar | undefined, g: THREE.BufferGeometry, mat: THREE.Material) {
     const kind = R ? (want as RealKind) : (FALLBACK[want as RealKind] ?? want); if (kind !== 'offroad' && !R) return;
     plateAt(kind as RealKind | 'offroad').forEach((q, i) => { const m = new THREE.Mesh(g, mat); m.position.copy(q.p); m.rotation.copy(q.r); m.name = i ? 'plate-rear' : 'plate-front'; this.body.add(m); });
   }
+  /** Lamp places and wipers are only needed for the player's car on the road, so they are worked out when first asked for. */
+  private spotsAt: LampSpots | null = null; private pane: Pane | null = null; private wipers: Wipers | null = null; private shapes: { trim: THREE.BufferGeometry; tail?: THREE.BufferGeometry; glass?: THREE.BufferGeometry; screen: Pane | null };
+  get lampSpots() {
+    if (this.spotsAt) return this.spotsAt; const { trim, tail } = this.shapes, K = trim.getAttribute('kind'), F: THREE.Vector3[] = [], B: THREE.Vector3[] = []; const p = trim.getAttribute('position'); for (let i = 0; i < p.count; i++) if (K.getX(i) === LAMP_PART && p.getZ(i) < -1.3) F.push(new THREE.Vector3().fromBufferAttribute(p, i));
+    const q = tail?.getAttribute('position'); if (q) for (let i = 0; i < q.count; i++) B.push(new THREE.Vector3().fromBufferAttribute(q, i)); return (this.spotsAt = spots(F, B, this.ends));
+  }
+  /** 0 parked and hidden, 1 fully swept */
+  wipe(k: number) { if (!this.wipers) { if (!k) return; this.pane = windscreen(this.shapes.glass) ?? this.shapes.screen; if (!this.pane) return; this.wipers = new Wipers(this.pane, 1.24); this.body.add(this.wipers.group); } this.wipers.set(k); }
   private plateT: THREE.CanvasTexture | null = null; private plateS = '';
   /** Drawn only when the text changes, not on every step of a slider. */
   private drawPlate() { const t = this.plateT, p = this.look?.plate; if (!t || !p || p === this.plateS) return; this.plateS = p; drawPlate(t.image as HTMLCanvasElement, p); t.needsUpdate = true; }
@@ -379,7 +389,7 @@ export class CarModel {
     const w = look.wheels === 'original' ? this.stock : { geo: styled(look.wheels), scale: this.radius / 0.34 }; for (const m of this.wheels) { m.geometry = w.geo; const k = Math.sign(m.scale.x); m.scale.setScalar(w.scale); m.scale.x *= k; }
   }
   /** Meshes are shared between cars; only this car's own materials go. */
-  dispose() { this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
+  dispose() { this.wipers?.dispose(); this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
   /** `pitch` and `roll` are the slope of the road and carry the wheels; `dive` and `lean` move the body on its springs. Positive: nose up, right side up. */
   pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean, dive = 0, lean = 0) {
     this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); this.wheels.forEach((w, i) => w.rotation.set(-spin, i < 2 ? -steer : 0, 0)); this.tail.color.setHex(braking ? 0xff2a1a : 0x9a100e);
