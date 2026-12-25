@@ -17,6 +17,9 @@ const WANT: Record<Kind, { cloud: number; fall: number; fog: number }> = {
 /** Seconds for a full change. The road wets faster than it dries. */
 export const TAKES = { cloud: 10, fall: 9, fog: 14, wet: 22, dry: 80, cover: 40, melt: 60, /** rain into snow */ turn: 8 };
 /** Chance of each kind when the weather runs by itself; rain becomes snow in the mountains. */
+/** Average day in Baku by month, °C; the game has no temperature of its own, so the menu shows this, moved by the hour and the sky. */
+const MEAN = [4, 4.5, 7, 12.5, 18.5, 24, 26.5, 26.5, 22, 16.5, 11, 6.5];
+export const celsius = (month: number, hour: number, k: Kind) => Math.round(k === 'snow' ? Math.min(-1, MEAN[month] - 9) : MEAN[month] + Math.cos(((hour - 15) / 12) * Math.PI) * (k === 'sunny' ? 3.5 : 1.8) - (k === 'rain' ? 2 : k === 'fog' ? 1.5 : 0));
 const ODDS: [Kind, number][] = [['sunny', 0.36], ['cloudy', 0.27], ['rain', 0.25], ['fog', 0.12]];
 
 export class Weather {

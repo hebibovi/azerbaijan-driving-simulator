@@ -17,7 +17,7 @@ const count = (g: Goal) => (g.need >= 50 ? `${Math.floor(g.have / 10) * 10} / ${
 export function School({ start, close }: { start: (id: LessonId) => void; close: () => void }) {
   const t = useSay(), p = useStore((s) => s.learned), [id, setId] = useState<LessonId>(() => nextLesson(p) ?? LESSONS[0].id), done = LESSONS.filter((l) => p[l.id]?.passed).length;
   useEffect(() => { document.querySelector(`[data-lesson=${id}]`)?.scrollIntoView({ block: 'nearest' }); }, [id]);
-  return <main className="menu school" id="school">
+  return <main className="school" id="school">
     <div className="school-top"><h1>{t(UI.school)}</h1><button className="ghost" id="school-back" onClick={close}>{t(UI.back)}</button></div>
     <p className="tag">{done === LESSONS.length ? t(UI.all) : t(UI.intro)}</p>
     <div className="school-bar" role="img" aria-label={`${done} / ${LESSONS.length} ${t(UI.done)}`}><i style={{ width: (done / LESSONS.length) * 100 + '%' }} /></div>

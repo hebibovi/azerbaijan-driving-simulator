@@ -2,6 +2,17 @@
 
 Updated 2026-12-24.
 
+## Main menu (since v1.5.0)
+
+`src/ui/Home.tsx`, styles at the end of `style.css`, pictures in `src/ui/img` (cut from the owner's design, 170 KB in all). The page is sized in em, 1em = 16px at 1672 x 941.
+
+- `src/game/journal.ts` holds what the player has done (IndexedDB `journal`): metres, time, arrivals, places found, last drive. Level, achievements, statistics and the next goal are all worked out from it. Autopilot and the performance test do not count.
+- Road Trip (6 cities) and Tourism (10 sights) start at Baku Boulevard with the route set. The km and minutes come from the game's own road network; `tests/journal.test.ts` checks them.
+- A place counts as found when driven to by hand; the place a drive starts at does not count.
+- Driving School opens the lessons (see below). Missions are not built, so that card is disabled and says so.
+- The temperature is a monthly average for Baku moved by hour and sky; it changes nothing in the driving.
+- While the menu is open the world behind it is drawn twice a second, enough to keep the streets ready.
+
 ## State
 
 Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land detail. The rest of the country has all drivable roads, buildings, terrain and land cover at coarser terrain resolution.
@@ -30,7 +41,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 302 of 302 pass. Browser: 47 of 47 pass, with the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 308 of 308 pass. Browser: 47 of 47 pass, with the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)
@@ -87,7 +98,7 @@ High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k trian
 
 ## Driving school (2026-12-25)
 
-Menu: "Sürücülük məktəbi". Nine lessons, each driven by the player on the real streets with the ordinary traffic, lights and signs.
+Main menu: Driving School. Nine lessons, each driven by the player on the real streets with the ordinary traffic, lights and signs.
 
 | Lesson | Where | Goals |
 |---|---|---|
