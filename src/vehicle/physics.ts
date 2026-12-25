@@ -28,7 +28,7 @@ export class Car {
   /** Into neutral, or back into a gear that suits the speed. */
   neutral() { if (this.gear) this.gear = 0; else if (this.speed < -1.5) this.gear = -1; else { this.gear = 1; while (this.gear < GEARS.length && this.rev(this.gear) > 0.85) this.gear++; } }
   s = newCar(); prev = newCar(); private hits: Hit[] = []; private acc = 0; private roadT = 0; private pv = 0; private rv = 0; private bv = 0; private thr = 0; private brk = 0; private reverse = true; /** last place on a road */ lastSafe = { x: 0, z: 0, yaw: 0 };
-  /** other cars as circles */ obstacles: { x: number; z: number; y: number; vx: number; vz: number; r: number; hit?: (ix: number, iz: number) => void }[] = [];
+  /** share of the dry grip the weather leaves */ mu = 1; /** other cars as circles */ obstacles: { x: number; z: number; y: number; vx: number; vz: number; r: number; hit?: (ix: number, iz: number) => void }[] = [];
   /** performance of the chosen car */ power: Tune = SPEC; /** a knock: speed in m/s, and the direction the car was pushed in its own frame (forward, right), a unit vector */ onHit: ((v: number, along: number, side: number) => void) | null = null; /** a landing: falling speed in m/s */ onLand: ((v: number) => void) | null = null;
   constructor(public ground: Ground, private roadDist: (x: number, z: number) => number = () => 0) {}
   get speed() { const s = this.s; return s.vx * Math.sin(s.yaw) - s.vz * Math.cos(s.yaw); }
@@ -38,7 +38,7 @@ export class Car {
   view(a: number): CarState { const p = this.prev, s = this.s, m = (u: number, v: number) => u + (v - u) * a; return { ...s, x: m(p.x, s.x), y: m(p.y, s.y), z: m(p.z, s.z), yaw: m(p.yaw, s.yaw), pitch: m(p.pitch, s.pitch), roll: m(p.roll, s.roll), dive: m(p.dive, s.dive), lean: m(p.lean, s.lean), bounce: m(p.bounce, s.bounce), wheel: m(p.wheel, s.wheel), steer: m(p.steer, s.steer) }; }
 
   step(c: Controls) {
-    const s = this.s, S = SPEC, T = this.power, quick = T.response ?? 1, firm = T.stability ?? 0, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
+    const s = this.s, S = SPEC, T = this.power, mu = this.mu, pullK = mu + (1 - mu) * Math.min(1, Math.hypot(s.vx, s.vz) / 25), quick = T.response ?? 1, firm = T.stability ?? 0, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
     let vf = s.vx * fx + s.vz * fz, vl = s.vx * rx + s.vz * rz; const av = Math.abs(vf), v0 = vf;
     if (--this.roadT <= 0) { this.roadT = 10; s.onRoad = this.roadDist(s.x, s.z) < 0.6; }
     // pedals travel instead of snapping; the brake is quicker than the throttle
@@ -55,7 +55,7 @@ export class Car {
     this.rpm += (Math.max(IDLE, free0 ? IDLE + this.thr * 0.8 : Math.min(1, rev), !free0 && this.gear === 1 ? IDLE + this.thr * 0.25 : 0) - this.rpm) * (1 - Math.exp(-DT * 14));
     // sliding starts with the handbrake and lives on while the throttle feeds it
     const side = Math.abs(vl); if (s.grounded && c.hand && av > 5) s.drift = Math.min(1, s.drift + DT * 4); else if (s.drift > 0 && c.throttle > 0.4 && side > 1.1 && av > 4.5 && c.brake <= 0) s.drift = Math.max(0.55, s.drift - DT * 0.25); else s.drift = Math.max(0, s.drift - DT * 1.9 * (1 + firm));
-    const grip = T.grip * (s.onRoad ? 1 : 0.62 + 0.26 * T.offroad) * (1 - 0.6 * s.drift);
+    const grip = T.grip * (s.onRoad ? 1 : 0.62 + 0.26 * T.offroad) * (1 - 0.6 * s.drift) * mu;
     // steering: quick to centre, slower to lock
     const want = clamp(c.steer + (T.pull ?? 0) * Math.min(1, av / 8), -1, 1) * steerLimit(av, T.maxSteer), rate = (Math.abs(want) < Math.abs(s.steer) || want * s.steer < 0 ? 3.6 : 2) * DT * T.maxSteer * quick / (1 + av / 28);
     s.steer += clamp(want - s.steer, -rate * 1.6, rate * 1.6);
@@ -64,10 +64,10 @@ export class Car {
     const fl = H(hb, -ht), fr = H(hb, ht), rl = H(-hb, -ht), rr = H(-hb, ht), gy = (fl + fr + rl + rr) / 4, sp = clamp((fl + fr - rl - rr) / (2 * S.wheelbase), -0.7, 0.7), sr = clamp((fr + rr - fl - rl) / (2 * S.track), -0.5, 0.5);
     if (s.grounded) {
       let a = 0; const thr = this.thr, br = this.brk;
-      if (thr > 0 && !free0) a += this.gear < 0 && manual ? (vf > 0.4 ? -T.brake : -4.2 * Math.max(0, 1 - av / S.reverseTop)) * thr : vf < -0.4 ? T.brake * thr : (this.cut > 0 ? 0 : pull(rev, this.gear)) * T.engine * thr * Math.max(0, 1 - (av / T.top) ** 1.6) * (s.onRoad ? 1 : 0.7 + 0.25 * T.offroad);
+      if (thr > 0 && !free0) a += this.gear < 0 && manual ? (vf > 0.4 ? -T.brake : -4.2 * Math.max(0, 1 - av / S.reverseTop)) * thr : vf < -0.4 ? T.brake * thr : (this.cut > 0 ? 0 : pull(rev, this.gear)) * T.engine * thr * Math.max(0, 1 - (av / T.top) ** 1.6) * (s.onRoad ? 1 : 0.7 + 0.25 * T.offroad) * pullK;   // low gears spin the wheels on a slippery road
       let resist = S.roll + S.drag * vf * vf + (s.onRoad ? 0 : (0.5 + av * 0.05) * (1 - 0.6 * T.offroad)) + (thr === 0 && br === 0 && !free0 ? 0.55 + (manual ? 1.1 * Math.min(1.2, rev) : 0) : 0);
-      if (br > 0) { if (vf > 0.4) resist += T.brake * br * (s.onRoad ? 1 : 0.7 + 0.2 * T.offroad); else if (!backing) resist += T.brake * br; else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
-      if (c.hand) resist += av < 4 ? 9 : thr > 0.3 ? 1.6 : 4.5;
+      if (br > 0) { if (vf > 0.4) resist += T.brake * br * (s.onRoad ? 1 : 0.7 + 0.2 * T.offroad) * mu; else if (!backing) resist += T.brake * br; else a -= 4.2 * br * Math.max(0, 1 - av / S.reverseTop); }
+      if (c.hand) resist += av < 4 ? 9 : (thr > 0.3 ? 1.6 : 4.5) * mu;
       a -= (G * sp) / Math.hypot(1, sp);
       vf += a * DT; const stop = resist * DT; if (Math.abs(vf) <= stop) vf = 0; else vf -= Math.sign(vf) * stop;
       if (thr === 0 && br === 0 && !free0 && Math.abs(vf) < 0.25 && Math.abs(sp) < 0.35) vf = 0;               // idle hold on slopes
