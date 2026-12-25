@@ -3,15 +3,16 @@ import type { Profile } from '../core/config';
 
 import { ENV, FOG, NIGHT_GLSL, SNOW_GLSL } from './daytime';
 export { FOG };
-const NU = { uNight: ENV.uNight, uHL: ENV.uHL, uHD: ENV.uHD }, WX = { uWet: ENV.uWet, uCover: ENV.uCover };
+const NU = { uNight: ENV.uNight, uLamp: ENV.uLamp, uShade: ENV.uShade, uHL: ENV.uHL, uHD: ENV.uHD }, WX = { uWet: ENV.uWet, uCover: ENV.uCover };
 /** Shared 1 x 1 black light map for chunks without street lamps. */
-const DARK = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); DARK.needsUpdate = true;
-const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01)outgoingLight+=diffuseColor.rgb*(beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7+.05)*uNight);\n#include <opaque_fragment>';
+const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01)outgoingLight+=diffuseColor.rgb*(beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7*uLamp+.05*uNight));\n#include <opaque_fragment>';
+/** building shadows: afternoon ones in the alpha of the ground picture, morning ones in the light map */
+const SHADE = 'uniform vec2 uShade;float shade(float a,vec2 g,sampler2D l){return max(.5,1.-(1.-a)*uShade.x-texture2D(l,g).g*.46*uShade.y);}\n';
 /** A wet road shows the sky at a flat angle, and the lamps at night. No second picture of the scene is drawn. `fine` adds puddles, ripples and the sun. */
 const wetRoad = (fine: boolean) => `if(uWet>.01){vec3 vd=normalize(vWp-cameraPosition);float fr=.03+.8*pow(1.-clamp(-vd.y,0.,1.),5.),k=.6;vec3 rf=vec3(vd.x,-vd.y,vd.z);
   ${fine ? 'float pu=smoothstep(.36,.8,texture2D(uNoise,vP*.032).g*.75+texture2D(uNoise,vP*.12).g*.25);k=.5+.5*pu;rf.xz+=(texture2D(uNoise,vP*.4).rg-.5)*.05*(1.-pu*.7);' : ''}
-  vec3 sk=mix(uSky*.86,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk+=vec3(1.,.66,.34)*texture2D(uLit,vG).r*uNight*1.6;
-  ${fine ? 'sk+=uSunC*pow(max(dot(normalize(rf),uSunD),0.),60.)*.8;' : ''}
+  vec3 sk=mix(uSky*.86,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk+=vec3(1.,.66,.34)*texture2D(uLit,vG).r*uLamp*1.6;
+  ${fine ? 'sk+=uSunC*uGlint*pow(max(dot(normalize(rf),uSunD),0.),60.)*.8;' : ''}
   outgoingLight=mix(outgoingLight,sk,fr*k*uWet*(1.-snowAt(vWp.y)));}\n` + GROUND_LIT;
 const LIN = 'vec3 lin(vec3 c){return pow(c,vec3(2.2));}';
 function canvas(n: number) { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d', { willReadFrequently: true })!] as const; }
@@ -111,7 +112,7 @@ export class Materials {
     this.terrainFar.onBeforeCompile = (s) => { Object.assign(s.uniforms, WX); s.vertexShader = SNOW_GLSL + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,SNOW,snowAt(position.y)*.85);'); };
   }
   /** Soft light dots for lamps and cars: one draw call per set, additive, only shown at night. Size in metres comes per point. */
-  glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: ENV.uNight, uH: { value: 720 }, uFog: { value: 0.0005 } },
+  glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: ENV.uLamp, uH: { value: 720 }, uFog: { value: 0.0005 } },
     vertexShader: 'attribute vec4 tint;uniform float uH;varying vec4 vC;varying float vD;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vD=-p.z;vC=tint;gl_Position=projectionMatrix*p;gl_Position.z-=.0004*gl_Position.w;gl_PointSize=clamp(tint.a*uH/max(vD,1.),1.5,90.);}',
     fragmentShader: 'uniform float uNight,uFog;varying vec4 vC;varying float vD;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d);a=a*a*(.55+a);gl_FragColor=vec4(vC.rgb*a*uNight*exp(-vD*uFog*.7),1.);\n#include <colorspace_fragment>\n}' });
   building(fade: { value: number } | null) {
@@ -133,7 +134,7 @@ export class Materials {
           outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight;
           if(flame>.5){vec2 q=vF*vec2(.5,.13);float a=texture2D(uNoise,q*.35-vec2(0.,uT*.035)).g,b=texture2D(uNoise,q*1.1-vec2(uT*.01,uT*.09)).g,f=smoothstep(.25,.85,a*.6+b*.6);outgoingLight+=mix(vec3(.75,.03,.01),vec3(1.5,.62,.08),f)*(.25+f)*uNight;}
           else if(glass>.05){vec2 id=floor(vF*4.);float h1=fract(sin(dot(id+floor(vB.r*97.),vec2(12.98,78.23)))*43758.5),h2=fract(h1*57.3);
-            float on=ly>9.5?step(h1,.72):step(h1,ly>1.5&&ly<2.5?.2:.36);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.85,.92,1.),step(.78,h2))*on*glass*(.35+.65*h2)*uNight*(ly>9.5?1.05:.75);}
+            float ev=smoothstep(.05,.8,uNight),on=step(h1,(ly>9.5?.72:ly>1.5&&ly<2.5?.2:.36)*ev);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.85,.92,1.),step(.78,h2))*on*glass*(.35+.65*h2)*uLamp*(ly>9.5?1.05:.75);}
         }
         #include <opaque_fragment>`);
       s.vertexShader = 'varying vec3 vWN;' + '\n' + s.vertexShader.replace('vB=vec4', 'vWN=normal;vB=vec4'); s.fragmentShader = 'varying vec3 vWN;' + '\n' + s.fragmentShader;
@@ -141,33 +142,33 @@ export class Materials {
     return m;
   }
   /** ground colour + baked shade for one chunk */
-  terrain(tex: THREE.Texture, n: number, lit: THREE.Texture | null) {
+  terrain(tex: THREE.Texture, n: number, lit: THREE.Texture) {
     const m = new THREE.MeshLambertMaterial({ map: tex }), noise = this.noise;
     m.customProgramCacheKey = () => 't';
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, { uLit: { value: lit ?? DARK } });
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, { uLit: { value: lit } });
       s.vertexShader = 'uniform float uN;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <uv_vertex>', 'vP=position.xz;vG=(.5+position.xz/500.*(uN-1.))/uN;');
-      s.fragmentShader = NIGHT_GLSL + SNOW_GLSL + 'uniform sampler2D uNoise,uLit;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
+      s.fragmentShader = NIGHT_GLSL + SHADE + SNOW_GLSL + 'uniform sampler2D uNoise,uLit;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', GROUND_LIT).replace('#include <map_fragment>', `vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
         float fw=fwidth(vP.x)+fwidth(vP.y),near=1.-smoothstep(.04,.5,fw),gr=smoothstep(.0,.05,gt.g-gt.r*1.02);vec3 fn=texture2D(uNoise,vP*1.3).rgb,md=texture2D(uNoise,vP.yx*.057).rgb;
         vec3 base=gt.rgb*(.72+.18*nz.r+.22*nz.g)*(.8+.4*n2);
         vec3 lawn=base*mix(vec3(1.),mix(vec3(.62,.72,.5),vec3(1.3,1.22,1.05),fn.r*.65+md.g*.35),.35+.65*near);
         vec3 dirt=base*(1.-near*.34*step(fn.b,.5))*(1.+near*.3*(fn.r-.5))*mix(vec3(.9,.92,.88),vec3(1.1,1.06,1.),md.g);
-        diffuseColor.rgb=mix(mix(dirt,lawn,gr)*(1.-.24*uWet),SNOW*(.88+.14*nz.g),snowAt(vWp.y)*(.8+.2*n2))*gt.a;`);
+        diffuseColor.rgb=mix(mix(dirt,lawn,gr)*(1.-.24*uWet),SNOW*(.88+.14*nz.g),snowAt(vWp.y)*(.8+.2*n2))*shade(gt.a,vG,uLit);`);
     };
     return m;
   }
-  road(tex: THREE.Texture, n: number, walk: boolean, lit: THREE.Texture | null) {
+  road(tex: THREE.Texture, n: number, walk: boolean, lit: THREE.Texture) {
     const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: walk ? -1 : -2, polygonOffsetUnits: walk ? -2 : -6, depthWrite: !walk }), noise = this.noise;
     m.customProgramCacheKey = () => (walk ? 'w' : 'r');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, { uLit: { value: lit ?? DARK }, uSky: { value: FOG }, uTop: ENV.uTop, uSunD: ENV.uSunD, uSunC: ENV.uSunC });
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, { uLit: { value: lit }, uSky: { value: FOG }, uTop: ENV.uTop, uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint });
       s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec4 re;varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;varying vec3 vWp;` + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
-      s.fragmentShader = `${NIGHT_GLSL}${SNOW_GLSL}uniform vec3 uSky,uTop,uSunD,uSunC;uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', wetRoad(this.fine)).replace('#include <map_fragment>', walk ? `
-        float sh=texture2D(map,vG).a;vec3 nz=texture2D(uNoise,vP*.4).rgb;float fw=fwidth(vP.x)+fwidth(vP.y);
+      s.fragmentShader = `${NIGHT_GLSL}${SHADE}${SNOW_GLSL}uniform vec3 uSky,uTop,uSunD,uSunC;uniform float uGlint;uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', wetRoad(this.fine)).replace('#include <map_fragment>', walk ? `
+        float sh=shade(texture2D(map,vG).a,vG,uLit);vec3 nz=texture2D(uNoise,vP*.4).rgb;float fw=fwidth(vP.x)+fwidth(vP.y);
         vec2 t=abs(fract(vec2(vA.x,vA.y)/.8)-.5);float j=smoothstep(.46,.5,max(t.x,t.y))*(1.-smoothstep(.05,.3,fw));
         float kerb=smoothstep(vA.z-.12,vA.z,abs(vA.x));vec2 id=floor(vec2(vA.x,vA.y)/.8);float tone=fract(sin(dot(id,vec2(12.9,78.2)))*437.5);vec3 pv=mix(vec3(.40,.375,.34),vec3(.375,.335,.295),step(.5,fract((id.x+id.y)*.25)));
         diffuseColor.rgb=(pv*(.8+.2*nz.g+.1*nz.r+.1*(tone-.5)*(1.-smoothstep(.1,.6,fw)))-j*.09-kerb*.08)*sh*(1.-.3*uWet);diffuseColor.rgb=mix(diffuseColor.rgb,SNOW*(.88+.14*nz.g)*sh,snowAt(vWp.y)*.9);` : `
-        float sh=texture2D(map,vG).a;vec3 nz=texture2D(uNoise,vP*.37).rgb;vec3 big=texture2D(uNoise,vP*.021).rgb;
+        float sh=shade(texture2D(map,vG).a,vG,uLit);vec3 nz=texture2D(uNoise,vP*.37).rgb;vec3 big=texture2D(uNoise,vP*.021).rgb;
         float u=vA.x,v=vA.y,hw=vA.z,ln=vA.w,d=min(vE.x,vE.y),fu=max(fwidth(u),1e-4),trk=0.;
         vec3 c;
         if(ln<0.){c=vec3(.36,.29,.2)*(.8+.3*nz.g+.12*nz.r)*(1.-.18*smoothstep(.5,.0,abs(abs(u)-hw*.45)));}

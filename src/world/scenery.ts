@@ -34,12 +34,12 @@ export class FarTerrain {
 
 export function sky() {
   // drawn after the solid world and only where nothing covers it
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uFog: { value: FOG }, uSun: ENV.uSunD, uTop: ENV.uTop, uSunC: ENV.uSunC, uNight: ENV.uNight, uWarm: ENV.uWarm, uT: ENV.uTime, uCloud: ENV.uCloud, uHaze: ENV.uHaze },
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uFog: { value: FOG }, uSun: ENV.uSunR, uMoon: ENV.uMoon, uTop: ENV.uTop, uSunC: ENV.uSunC, uNight: ENV.uNight, uWarm: ENV.uWarm, uT: ENV.uTime, uCloud: ENV.uCloud, uHaze: ENV.uHaze },
     vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `varying vec3 d;uniform vec3 uFog,uSun,uTop,uSunC;uniform float uNight,uWarm,uT,uCloud,uHaze;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    fragmentShader: `varying vec3 d;uniform vec3 uFog,uSun,uMoon,uTop,uSunC;uniform float uNight,uWarm,uT,uCloud,uHaze;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       void main(){vec3 v=normalize(d);float y=max(v.y,0.),s=max(dot(v,uSun),0.),day=1.-uNight;vec3 c=mix(uFog,uTop,pow(y,.52));
       float az=max(dot(normalize(v.xz+1e-4),normalize(uSun.xz)),0.);c+=uSunC*uWarm*pow(az,3.)*exp(-y*5.5)*.42*max(.25,day);
-      float mo=smoothstep(.75,1.,uNight)*(1.-uCloud);c+=mix(uSunC*(pow(s,700.)*3.+pow(s,9.)*.13),vec3(.85,.9,1.)*(smoothstep(.99955,.9997,s)*.9+pow(s,220.)*.09),mo);
+      float mo=smoothstep(.75,1.,uNight)*(1.-uCloud);float up=smoothstep(-.12,.02,uSun.y),lo=smoothstep(.25,.0,uSun.y),mn=max(dot(v,uMoon),0.);c+=uSunC*up*(1.-mo)*(smoothstep(.99962-lo*.0002,.99985-lo*.0002,s)*2.6+pow(s,700.)*(2.2-lo)+pow(s,9.)*.13);c+=vec3(.85,.9,1.)*smoothstep(.35,.9,uNight)*(1.-uCloud)*(smoothstep(.99955,.9997,mn)*.9+pow(mn,220.)*.09);
       if(mo>0.){vec3 a=v*170.;vec2 q=abs(v.y)>.6?a.xz:vec2(atan(v.z,v.x)*170.,a.y);vec2 id=floor(q);float r=h(id);c+=vec3(.9,.95,1.)*step(.988,r)*mo*smoothstep(.04,.3,v.y)*smoothstep(.5,.1,length(fract(q)-.5))*(.25+.75*fract(r*913.))*(.8+.2*sin(uT*2.+r*900.));}
       if(v.y>.03){vec2 p=v.xz/(v.y+.14)*1.5+uT*.004;float q=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;vec3 cl=mix(vec3(.95,.95,.96),uFog*1.25+uSunC*.16*uWarm,clamp(uWarm+uNight,0.,1.));cl=mix(cl,uFog*mix(1.12,.62,q),uCloud);c=mix(c,cl,smoothstep(.52-.5*uCloud,.85-.3*uCloud,q)*(.6+.4*uCloud)*smoothstep(.03,.22,v.y)*(1.-mo*.75));}
       c=mix(c,uFog,uHaze*(1.-.35*y));
@@ -52,12 +52,12 @@ export function water(noise: THREE.Texture) {
   const u = { uT: { value: 0 }, uO: { value: new THREE.Vector2() } };
   const m = new THREE.MeshLambertMaterial({ color: 0x2b5a68 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { uNoise: { value: noise }, uSky: { value: FOG }, uSun: ENV.uSunD, uSunC: ENV.uSunC, uNight: ENV.uNight });
+    Object.assign(s.uniforms, u, { uNoise: { value: noise }, uSky: { value: FOG }, uSun: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint, uNight: ENV.uNight });
     s.vertexShader = 'varying vec3 vW;' + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = 'varying vec3 vW;uniform float uT;uniform vec2 uO;uniform sampler2D uNoise;uniform vec3 uSky,uSun,uSunC;uniform float uNight;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+    s.fragmentShader = 'varying vec3 vW;uniform float uT;uniform vec2 uO;uniform sampler2D uNoise;uniform vec3 uSky,uSun,uSunC;uniform float uNight,uGlint;' + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
       vec2 p=vW.xz+uO;vec2 a=texture2D(uNoise,p*.006+vec2(uT*.006,0.)).gg-.5+texture2D(uNoise,p.yx*.017-vec2(0.,uT*.011)).gg-.5;float far=1./(1.+length(vW-cameraPosition)*.004);
       vec3 n=normalize(vec3(a.x*.5*far,1.,texture2D(uNoise,p*.011+uT*.008).g*.5*far-.25*far)),v=normalize(cameraPosition-vW);float f=.05+.75*pow(1.-max(dot(n,v),0.),4.);
-      outgoingLight=mix(outgoingLight*(.85+a.x*.5),uSky,f)+uSunC*pow(max(dot(reflect(-v,n),uSun),0.),90.)*mix(.75,.25,uNight);
+      outgoingLight=mix(outgoingLight*(.85+a.x*.5),uSky,f)+uSunC*uGlint*pow(max(dot(reflect(-v,n),uSun),0.),90.)*mix(.75,.25,uNight);
       #include <opaque_fragment>`);
   };
   const w = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), m); w.position.y = SEA; w.frustumCulled = false; w.renderOrder = -1;
