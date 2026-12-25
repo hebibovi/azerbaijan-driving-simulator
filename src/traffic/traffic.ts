@@ -81,8 +81,8 @@ export class Traffic {
     }
   }
   /** Hand this frame's cars to the renderer. */
-  draw(cam: THREE.Camera, ox: number, oz: number, player: Parameters<Fleet['draw']>[2]) {
-    this.poses.length = 0; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi }); this.fleet.draw(this.poses, cam, player);
+  draw(cam: THREE.Camera, ox: number, oz: number) {
+    this.poses.length = 0; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi }); this.fleet.draw(this.poses, cam);
   }
   clear() { for (const a of this.agents) a.on = false; this.fill = 3; }
   dispose() { this.fleet.dispose(); }

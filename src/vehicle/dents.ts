@@ -26,5 +26,5 @@ export function dentGloss(s: THREE.WebGLProgramParametersWithUniforms, U: DentUn
   dentVertex(s, U); s.fragmentShader = SHAPE + NOISE + s.fragmentShader.replace('float specularStrength=rfl;', (glass ? CRACK : SCRATCH) + 'float specularStrength=rfl;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP);
 }
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** How far the bumper behind a number plate has moved in, metres: the least of it over the plate's width, so the plate stays in front. */
-export function crush(d: number, y: number, inset: number) { let n = 9; for (let x = -0.26; x <= 0.27; x += 0.13) n = Math.min(n, 0.13 + 0.17 * (1 + Math.sin(x * 2.6 + 1) * Math.sin(y * 6.1))); return d * (1 - smooth(0.05, 0.75, inset)) * n; }
+/** How far the body behind a number plate or a pair of lamps has moved in, metres: the least of it over the places `wide`, so nothing sinks into it. */
+export function crush(d: number, y: number, inset: number, wide = [-0.26, -0.13, 0, 0.13, 0.26]) { let n = 9; for (const x of wide) n = Math.min(n, 0.13 + 0.17 * (1 + Math.sin(x * 2.6 + 1) * Math.sin(y * 6.1))); return d * (1 - smooth(0.05, 0.75, inset)) * n; }

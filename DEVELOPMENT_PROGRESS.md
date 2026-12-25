@@ -30,7 +30,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (vehicle damage, 2026-12-25)
 
-- Unit: 151 of 151 pass. Browser: 30 of 30 pass. Not run on a real 8 GB laptop or phone.
+- Unit: 166 of 166 pass. Browser: 34 of 34 pass, with upgrades, fuel, controls and damage together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Visual update
@@ -62,6 +62,26 @@ Low now draws about 60% more triangles than before the update, still inside the 
 High was cut from 1,700 m to 1,500 m view distance to stay inside the 300k triangle and 150 call budget (up to 291k and 149 at the places checked after the visual update).
 
 `benchmarks/results.jsonl` holds every run. The development container has no GPU, so frames were drawn by SwiftShader on the CPU: **its FPS says nothing about a laptop GPU**. Useful figures are main-thread time, draw calls, triangles and memory. For a real number, open the game on the laptop and use Pause > Performance test.
+
+## Vehicle controls (2026-12-25)
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| W S A D, arrows | gas, brake or reverse, steering | H, I | headlights, high beams |
+| Space | handbrake | L, K, J | indicator left, right, hazard lights |
+| Z | automatic or manual gearbox | V | wipers: off, slow, fast |
+| Q, F | gear down, up (manual) | B | horn (was H) |
+| X | neutral | C, R, M, N, T, E, G, P or F3, Esc | as before |
+
+- Code: `src/game/bindings.ts` (actions, keys), `src/vehicle/signals.ts` (state and timing of lamps and wipers), `src/vehicle/lamps.ts` (drawing), gearbox in `src/vehicle/physics.ts`, `src/ui/Dash.tsx`, `src/ui/ControlSettings.tsx`.
+- Keys: two per action, changed in the menu or pause screen, saved in `prefs`. A key used elsewhere swaps places. Esc, Tab, Enter, Ctrl, Alt and browser keys cannot be used. Any number of keys can be held; some cheap keyboards block certain combinations in hardware.
+- Automatic: six gears, kickdown, no loss in the power band, so the garage figures are unchanged. Manual: rev limiter, weak pull in too high a gear, 0.18 s per shift, engine braking; harmful shifts are refused; the brake never reverses, R is a gear. The autopilot and the performance test always use the automatic.
+- Neutral: no drive, coasts further, rolls on slopes.
+- Headlights follow the daylight until H is pressed, and again after dusk or dawn. By day the lamps are visible but do not light the road. High beams reach about 170 m instead of 62 m.
+- Indicators go off after the corner. Brake lamps are off while S reverses; reversing lamps are on.
+- Wipers move on the windscreen and in the driver's view. There is no rain in the game yet, so they have nothing to clear.
+- Phones: the same row holds the switches, with horn, N and, in manual, minus and plus.
+- Cost: one draw call while a lamp burns, two while the wipers move.
 
 ## Vehicle upgrades (ADS Update 04, 2026-12-25)
 
@@ -116,7 +136,7 @@ Replaces the three-part condition (body, engine, suspension) that came with fuel
 
 - Uses the collisions the physics already had (three circles against walls and cars). A knock under 11 km/h leaves no mark; above that damage grows with the square of the closing speed. A head-on hit at 50 km/h costs 31% of the front, at about 82 km/h all of it. A corner hit is split between two zones by its angle. Hitting another car counts for 75% of the speed, because it gives way.
 - A wrecked car always drives. The autopilot held its route within 3.5 m with four zones wrecked.
-- Drawn from four numbers in the car's own shaders: crushed nose and tail, pushed-in doors, crumpled metal, scratches, star cracks in the glass, dead headlamps. The plates hang loose, bent wheels lean and wobble. No soft body, extra mesh, texture or draw call. The same damage always looks the same; the exact point of impact is not modelled. The shadow keeps the undamaged shape. On the Şahdağ, whose windows are painted on the body, glass does not crack.
+- Drawn from four numbers in the car's own shaders: crushed nose and tail, pushed-in doors, crumpled metal, scratches, star cracks in the glass, a dead left headlamp, and lamps that move in with the body. The plates hang loose, bent wheels lean and wobble. No soft body, extra mesh, texture or draw call. The same damage always looks the same; the exact point of impact is not modelled. The shadow keeps the undamaged shape. On the Şahdağ, whose windows are painted on the body, glass does not crack.
 - Shown in the garage too. The indicator by the speedometer is the car from above, each zone white, yellow (under 85%) or red (under 50%).
 - Saved in `service` with the next frame after a hit. Saves made before zones are converted: body and engine become the front, suspension the wheels. The performance test takes no damage.
 - Cost: draw calls, triangles, geometries and textures are the same for a whole and a damaged car; frame time in software rendering showed no difference (109 and 108 ms). Not measured on a real 8 GB laptop.

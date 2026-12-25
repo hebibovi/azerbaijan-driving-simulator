@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ENV, FOG } from '../world/daytime';
 import { gunzip } from '../world/pack';
+import { type LampSpots, type Pane, spots, windscreen, Wipers } from './lamps';
 import { drawPlate, PLATE_H, PLATE_W } from './plate';
 import { crush, dentGloss, dentUniforms, dentVertex, type DentUniforms } from './dents';
 import type { Zones } from './service';
@@ -251,8 +252,8 @@ function gloss(color: number, f0: number, shininess: number, F: Form | null, inS
         }`);
     }
     s.uniforms.uNight = inStudio ? { value: 0 } : ENV.uNight; s.uniforms.uSky = { value: FOG };
-    const part = custom && !F ? 'if(vK>.5){if(vK<1.5){if(uRim.a>=0.){diffuseColor.rgb=uRim.rgb;rfl=uRim.a;}}else if(vK<2.5){if(uLamp.a>=0.){diffuseColor.rgb=uLamp.rgb;rfl=.25;}if(uDmg.x>.5)diffuseColor.rgb*=.12;}else if(vK<3.5)diffuseColor.rgb*=uSeat*.5;}' : use === 'glass' ? 'diffuseColor=vec4(mix(vec3(.02,.028,.032),vec3(.003,.0036,.0042),uTint),mix(.08,1.,uTint));' : '';
-    if (custom && !F) { s.vertexShader = 'attribute float kind;varying float vK;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=kind;'); s.fragmentShader = 'varying float vK;uniform vec4 uRim,uLamp;uniform vec3 uSeat;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'if(vK>1.5&&vK<2.5&&uLamp.a>0.&&uDmg.x<=.5)totalEmissiveRadiance+=uLamp.rgb*uLamp.a;'); }
+    const part = custom && !F ? 'if(vK>.5){if(vK<1.5){if(uRim.a>=0.){diffuseColor.rgb=uRim.rgb;rfl=uRim.a;}}else if(vK<2.5){if(uLamp.a>=0.){diffuseColor.rgb=uLamp.rgb;rfl=.25;}if(uDmg.x>.5&&vDp.x<0.)diffuseColor.rgb*=.12;}else if(vK<3.5)diffuseColor.rgb*=uSeat*.5;}' : use === 'glass' ? 'diffuseColor=vec4(mix(vec3(.02,.028,.032),vec3(.003,.0036,.0042),uTint),mix(.08,1.,uTint));' : '';
+    if (custom && !F) { s.vertexShader = 'attribute float kind;varying float vK;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=kind;'); s.fragmentShader = 'varying float vK;uniform vec4 uRim,uLamp;uniform vec3 uSeat;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', 'if(vK>1.5&&vK<2.5&&uLamp.a>0.&&(uDmg.x<=.5||vDp.x>=0.))totalEmissiveRadiance+=uLamp.rgb*uLamp.a;'); }
     if (use === 'glass') s.fragmentShader = 'uniform float uTint;\n' + s.fragmentShader; const see = m.transparent ? '\n{float fr=.06+.5*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);diffuseColor.a+=(1.-diffuseColor.a)*fr;}' : '';   // glass turns into a mirror at a flat angle
     s.fragmentShader = 'uniform float uNight;uniform vec3 uSky;float rfl=1.;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor*=vColor;rfl=vColor.a;' + part).replace('#include <specularmap_fragment>', 'float specularStrength=rfl;').replace('#include <envmap_fragment>', THREE.ShaderChunk.envmap_fragment.replaceAll('envColor.xyz', '(envColor.xyz*mix(vec3(1.),uSky*1.6,uNight))').replaceAll('specularStrength * reflectivity', 'rfl*(reflectivity+(.62-reflectivity)*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.))') + see);
     if (D) dentGloss(s, D, use === 'glass');
@@ -367,12 +368,24 @@ export class CarModel {
     for (const [x, y, z] of (R ? R.wheels : [[0.8, WR * big, ZF], [0.8, WR * big, ZR]]).flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])) { const w = new THREE.Mesh(wheel, trimMat); w.position.set(x, y, z); w.scale.setScalar(this.stock.scale); w.scale.x *= Math.sign(x); w.rotation.order = 'YXZ'; this.wheels.push(w); this.root.add(w); }
     if (cast) { const m = new THREE.Mesh(caster(want, kind, S.paint, R ? R.wheels : [[0.8, WR * big, ZF, WR * big], [0.8, WR * big, ZR, WR * big]]), CASTER); m.castShadow = true; this.root.add(m); }
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, len * 1.24).rotateX(-Math.PI / 2).translate(0, 0, z0 + len / 2), keep(new THREE.MeshBasicMaterial({ map: blob(), transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }))); this.shadow.position.y = 0.03; this.shadow.renderOrder = -1; this.root.add(this.shadow); this.root.rotation.order = 'YXZ';
+    const lo0 = new THREE.Vector3(0, F.DECK(F.c0) + 0.05, F.c0 + 0.02), up = new THREE.Vector3(0, F.ROOF(F.c0 + 0.75), F.c0 + 0.75).sub(lo0); this.shapes = { trim: S.trim, tail: S.tail, glass: cut?.glass, screen: R ? null : { at: lo0.clone().add(new THREE.Vector3(0, 0.06, -0.06)), len: up.length() * 0.9, up: up.normalize() } };
     if (look) this.apply(look);
   }
   private plates(want: ModelRef, R: RealCar | undefined, g: THREE.BufferGeometry, mat: THREE.Material) {
     const kind = R ? (want as RealKind) : (FALLBACK[want as RealKind] ?? want); if (kind !== 'offroad' && !R) return;
     plateAt(kind as RealKind | 'offroad').forEach((q, i) => { const m = new THREE.Mesh(g, mat); m.position.copy(q.p); m.rotation.copy(q.r); m.name = i ? 'plate-rear' : 'plate-front'; this.body.add(m); this.tags.push({ m, z: q.p.z, tilt: q.r.z }); });
   }
+  /** Lamp places and wipers are only needed for the player's car on the road, so they are worked out when first asked for. */
+  private spotsAt: LampSpots | null = null; private pane: Pane | null = null; private wipers: Wipers | null = null; private shapes: { trim: THREE.BufferGeometry; tail?: THREE.BufferGeometry; glass?: THREE.BufferGeometry; screen: Pane | null };
+  get lampSpots() { return (this.moved ??= this.move(this.soundSpots)); }
+  private moved: LampSpots | null = null;
+  private move(a: LampSpots): LampSpots { const w = this.dents.uDmg.value, at = (p: THREE.Vector3) => { const f = p.z < 0, by = crush(f ? w.x : w.y, p.y, f ? p.z - this.ends[0] : this.ends[1] - p.z, [-p.x, p.x]); return new THREE.Vector3(p.x, p.y, p.z + (f ? by : -by)); }; return { front: at(a.front), rear: at(a.rear), turnF: at(a.turnF), turnR: at(a.turnR), dead: w.x > 0.5 }; }
+  private get soundSpots() {
+    if (this.spotsAt) return this.spotsAt; const { trim, tail } = this.shapes, K = trim.getAttribute('kind'), F: THREE.Vector3[] = [], B: THREE.Vector3[] = []; const p = trim.getAttribute('position'); for (let i = 0; i < p.count; i++) if (K.getX(i) === LAMP_PART && p.getZ(i) < -1.3) F.push(new THREE.Vector3().fromBufferAttribute(p, i));
+    const q = tail?.getAttribute('position'); if (q) for (let i = 0; i < q.count; i++) B.push(new THREE.Vector3().fromBufferAttribute(q, i)); return (this.spotsAt = spots(F, B, this.ends));
+  }
+  /** 0 parked and hidden, 1 fully swept */
+  wipe(k: number) { if (!this.wipers) { if (!k) return; this.pane = windscreen(this.shapes.glass) ?? this.shapes.screen; if (!this.pane) return; this.wipers = new Wipers(this.pane, 1.24); this.body.add(this.wipers.group); } this.wipers.set(k); }
   private plateT: THREE.CanvasTexture | null = null; private plateS = '';
   /** Drawn only when the text changes, not on every step of a slider. */
   private drawPlate() { const t = this.plateT, p = this.look?.plate; if (!t || !p || p === this.plateS) return; this.plateS = p; drawPlate(t.image as HTMLCanvasElement, p); t.needsUpdate = true; }
@@ -385,11 +398,11 @@ export class CarModel {
   }
   /** Show damage: dents, scratches, cracked glass, dead headlamps, a loose plate and bent wheels. Only numbers change, so it may be called often. */
   damage(c: Zones) {
-    const w = this.dents.uDmg.value; this.bent = 1 - c.wheels; if (w.x === 1 - c.front && w.y === 1 - c.rear && w.z === 1 - c.left && w.w === 1 - c.right) return; w.set(1 - c.front, 1 - c.rear, 1 - c.left, 1 - c.right);
+    const w = this.dents.uDmg.value; this.bent = 1 - c.wheels; if (w.x === 1 - c.front && w.y === 1 - c.rear && w.z === 1 - c.left && w.w === 1 - c.right) return; w.set(1 - c.front, 1 - c.rear, 1 - c.left, 1 - c.right); this.moved = null;
     for (const { m, z, tilt } of this.tags) { const f = z < 0, d = f ? w.x : w.y, by = crush(d, m.position.y, f ? z - this.ends[0] : this.ends[1] - z); m.position.z = f ? z + by : z - by; m.rotation.z = tilt + Math.max(0, d - 0.3) * 0.3; }
   }
   /** Meshes are shared between cars; only this car's own materials go. */
-  dispose() { this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
+  dispose() { this.wipers?.dispose(); this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
   /** `pitch` and `roll` are the slope of the road and carry the wheels; `dive` and `lean` move the body on its springs. Positive: nose up, right side up. */
   pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean, dive = 0, lean = 0) {
     this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); const b = this.bent; this.wheels.forEach((w, i) => { const k = b * BEND[i], s = i % 2 ? -1 : 1; w.rotation.set(-spin, (i < 2 ? -steer : 0) + k * 0.5 * Math.sin(spin), s * k); });   // a bent wheel leans in and wobbles as it turns

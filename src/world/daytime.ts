@@ -27,7 +27,7 @@ export const FOG = new THREE.Color(DAY.fog);
 /** Uniform objects shared by all world shaders, so a change of time costs nothing per material. */
 export const ENV = {
   uTop: { value: new THREE.Vector3(...DAY.top) }, uSunD: { value: new THREE.Vector3(...SUN).normalize() }, uSunC: { value: new THREE.Color(DAY.sun) }, uNight: { value: 0 }, uWarm: { value: 0 }, uTime: { value: 0 },
-  /** headlights of the player: position and strength, direction */ uHL: { value: new THREE.Vector4() }, uHD: { value: new THREE.Vector2(0, -1) },
+  /** headlights of the player: position and strength (1 low, 2 high beam), direction */ uHL: { value: new THREE.Vector4() }, uHD: { value: new THREE.Vector2(0, -1) },
 };
 export const light = { sun: new THREE.Color(DAY.sun), power: DAY.power, sky: new THREE.Color(DAY.sky), ground: new THREE.Color(DAY.ground), fill: DAY.fill, exposure: DAY.exposure, dir: new THREE.Vector3(...SUN) };
 /** Below this the street and car lamps are off. */
@@ -42,6 +42,6 @@ export function setHour(hour: number) {
 
 /** Lamp light added on top of the normal lighting. `w` is the position in scene space, `n` how much the surface faces a car. */
 export const NIGHT_GLSL = `uniform float uNight;uniform vec4 uHL;uniform vec2 uHD;
-vec3 beam(vec3 w){vec2 d=w.xz-uHL.xy;float f=dot(d,uHD),s=dot(d,vec2(-uHD.y,uHD.x)),k=1.2+f*.2;
- float b=smoothstep(1.2,6.,f)*(1.-smoothstep(16.,62.,f))*(exp(-pow((s-.65)/k,2.))+exp(-pow((s+.65)/k,2.)));
- return vec3(1.,.94,.82)*uHL.w*b*(1.-smoothstep(1.,5.,w.y-uHL.z))*3.2;}`;
+vec3 beam(vec3 w){vec2 d=w.xz-uHL.xy;float f=dot(d,uHD),s=dot(d,vec2(-uHD.y,uHD.x)),k=1.2+f*.2,hi=step(1.5,uHL.w);
+ float b=smoothstep(1.2,6.,f)*(1.-smoothstep(mix(16.,45.,hi),mix(62.,170.,hi),f))*(exp(-pow((s-.65)/k,2.))+exp(-pow((s+.65)/k,2.)));
+ return vec3(1.,.94,.82)*min(uHL.w,1.)*b*(1.-smoothstep(1.+hi*2.,5.+hi*8.,w.y-uHL.z))*(3.2+hi*1.3);}`;
