@@ -41,7 +41,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 308 of 308 pass. Browser: 47 of 47 pass, with the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 308 of 308 pass. Browser: 50 of 50 pass, with the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)
