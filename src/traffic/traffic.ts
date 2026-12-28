@@ -144,8 +144,12 @@ export class Traffic {
     const hx = Math.sin(yaw), hz = -Math.cos(yaw); let best = Infinity; for (const j of junctionsNear(x, z, 130)) for (const q of j.stops) { if (Math.cos(q.h - yaw) < 0.8) continue; const dx = q.x - x, dz = q.z - z, f = dx * hx + dz * hz; if (f < 0.5 || f > 90 || Math.abs(dx * -hz + dz * hx) > q.hw + 1 || light(q.junction, q.phase, this.time) === 'green') continue; best = Math.min(best, f); } return best;
   }
   /** Hand this frame's cars to the renderer. */
-  draw(cam: THREE.Camera, ox: number, oz: number) {
-    this.poses.length = 0; const on = this.time % 0.8 < 0.45; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi, blink: on ? a.blink : 0 }); for (const p of this.parked) if (p.y === p.y) this.poses.push({ kind: p.kind, x: p.x - ox, y: p.y + 0.02, z: p.z - oz, yaw: p.yaw, pitch: 0, spin: 0, steer: 0, color: p.color, brake: false, taxi: false, blink: 0 }); this.fleet?.draw(this.poses, cam);
+  /** Cars near a point with their headlights towards it, nearest first. */
+  lights(x: number, z: number, r: number, n: number) { return this.agents.filter((a) => a.on).map((a) => ({ x: a.x + Math.sin(a.yaw) * 2.2, y: a.y, z: a.z - Math.cos(a.yaw) * 2.2, dx: Math.sin(a.yaw), dz: -Math.cos(a.yaw), d: Math.hypot(a.x - x, a.z - z) })).filter((a) => a.d < r).sort((a, b) => a.d - b.d).slice(0, n); }
+  /** The rear axles of the nearest moving cars. */
+  wakes(x: number, z: number, r: number, n: number) { return this.agents.filter((a) => a.on && a.v > 5 && Math.hypot(a.x - x, a.z - z) < r).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n).map((a) => ({ x: a.x - Math.sin(a.yaw) * 1.45, y: a.y, z: a.z + Math.cos(a.yaw) * 1.45, yaw: a.yaw, v: a.v })); }
+  draw(cam: THREE.Camera, ox: number, oz: number, still: Pose[] = []) {
+    this.poses.length = 0; const on = this.time % 0.8 < 0.45; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi, blink: on ? a.blink : 0 }); for (const p of this.parked) if (p.y === p.y) this.poses.push({ kind: p.kind, x: p.x - ox, y: p.y + 0.02, z: p.z - oz, yaw: p.yaw, pitch: 0, spin: 0, steer: 0, color: p.color, brake: false, taxi: false, blink: 0 }); for (const p of still) this.poses.push(p); this.fleet?.draw(this.poses, cam);
   }
   dispose() { this.fleet?.dispose(); }
 }

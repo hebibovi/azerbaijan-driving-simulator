@@ -12,7 +12,7 @@ export class PlayerLamps {
   points: THREE.Points; private mat: THREE.ShaderMaterial; private n = 0;
   constructor(uH: THREE.IUniform, uFog: THREE.IUniform) {
     const b = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['tint', 4]] as const) b.setAttribute(k, new THREE.BufferAttribute(new Float32Array(MAX * s), s).setUsage(THREE.DynamicDrawUsage));
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH, uFog },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uH, uFog },
       vertexShader: 'attribute vec4 tint;uniform float uH;varying vec4 vC;varying float vD;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vD=-p.z;vC=tint;gl_Position=projectionMatrix*p;gl_Position.z-=.0006*gl_Position.w;gl_PointSize=clamp(tint.a*uH/max(vD,1.),2.,100.);}',
       fragmentShader: 'uniform float uFog;varying vec4 vC;varying float vD;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d),c=smoothstep(.62,1.,a),g=a*a*.55+c;gl_FragColor=vec4(vC.rgb*g+c*.25*vC.rgb.r,c)*exp(-vD*uFog*.7);\n#include <colorspace_fragment>\n}' });
     this.points = new THREE.Points(b, this.mat); this.points.frustumCulled = false; this.points.renderOrder = 7; this.points.visible = false;

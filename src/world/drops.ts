@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENV, FOG } from './daytime';
+import { ENV, FOG, LAMP_GLSL, NIGHT_GLSL } from './daytime';
 import type { Weather } from './weather';
 
 /** Falling rain and snow in a box that travels with the camera. The card moves every drop; the processor only sets a few numbers per frame. One draw call each. */
@@ -13,9 +13,9 @@ export class Drops {
     const base = () => ({ uOff: { value: new THREE.Vector3() }, uAt: { value: new THREE.Vector3() }, uNight: ENV.uNight, uFog: { value: FOG } }), seed = new Float32Array(n * 6), end = new Float32Array(n * 2), one = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { const s = [Math.random(), Math.random(), Math.random()]; seed.set([...s, ...s], i * 6); end[i * 2 + 1] = 1; one.set(s, i * 3); }
     const a = new THREE.BufferGeometry(), b = new THREE.BufferGeometry(); a.setAttribute('position', new THREE.BufferAttribute(seed, 3)); a.setAttribute('end', new THREE.BufferAttribute(end, 1)); b.setAttribute('position', new THREE.BufferAttribute(one, 3));
-    const rm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base(), uTail: { value: new THREE.Vector3() } },
-      vertexShader: `attribute float end;uniform vec3 uTail;varying float vA;${COMMON}void main(){vec3 p=at(position);vA=edge(p)*(1.-end*.8)*smoothstep(1.3,3.,distance(p,cameraPosition));gl_Position=projectionMatrix*viewMatrix*vec4(p+uTail*end,1.);}`,
-      fragmentShader: 'uniform float uNight;uniform vec3 uFog;varying float vA;void main(){gl_FragColor=vec4(mix(uFog*1.15+.12,vec3(.3,.34,.42),uNight),vA*.42);\n#include <colorspace_fragment>\n}' });
+    const rm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base(), uTail: { value: new THREE.Vector3() }, uLamp: ENV.uLamp, uHL: ENV.uHL, uHD: ENV.uHD, uLampAt: ENV.uLampAt },
+      vertexShader: `${NIGHT_GLSL}${LAMP_GLSL}attribute float end;uniform vec3 uTail;varying float vA;varying vec3 vL;${COMMON}void main(){vec3 p=at(position);vL=(lampLight(p)*1.7+beam(p)*.55)*uNight;vA=edge(p)*(1.-end*.8)*smoothstep(1.3,3.,distance(p,cameraPosition));gl_Position=projectionMatrix*viewMatrix*vec4(p+uTail*end,1.);}`,
+      fragmentShader: 'uniform float uNight;uniform vec3 uFog;varying float vA;varying vec3 vL;void main(){gl_FragColor=vec4(mix(uFog*1.15+.12,vec3(.1,.12,.16),uNight)+vL,vA*(.42+.3*min(1.,vL.g)));\n#include <colorspace_fragment>\n}' });
     const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base(), uT: { value: 0 }, uH },
       vertexShader: `uniform float uT,uH;varying float vA;${COMMON}void main(){vec3 p=at(position+vec3(sin(uT*.8+position.y*40.),0.,cos(uT*.7+position.x*40.))*.02);vec4 q=viewMatrix*vec4(p,1.);vA=edge(p)*smoothstep(1.,2.4,-q.z);gl_Position=projectionMatrix*q;gl_PointSize=clamp((.035+.03*fract(position.x*91.))*uH/max(-q.z,1.),1.5,14.);}`,
       fragmentShader: 'uniform float uNight;varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(mix(vec3(.93,.95,.98),vec3(.42,.46,.55),uNight),smoothstep(1.,.35,d)*vA*.85);\n#include <colorspace_fragment>\n}' });

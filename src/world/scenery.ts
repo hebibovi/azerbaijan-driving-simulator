@@ -65,7 +65,7 @@ export function water(noise: THREE.Texture) {
       outgoingLight=mix(outgoingLight*(.8+a.x*.7),mix(uSky,uTop,.45),f)+uSunC*uGlint*pow(max(dot(reflect(-v,n),uSun),0.),90.)*mix(.75,.25,uNight);
       #include <opaque_fragment>`);
   };
-  const w = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), m); w.position.y = SEA; w.frustumCulled = false; w.renderOrder = -1;
+  const w = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000, 24, 24).rotateX(-Math.PI / 2), m); w.position.y = SEA; w.frustumCulled = false; w.renderOrder = -1;
   return { mesh: w, u };
 }
 /** Baku TV Tower (310 m, position from OpenStreetMap) - a simple lathe with beacon bulb. */

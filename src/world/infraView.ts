@@ -104,10 +104,11 @@ function material(map: THREE.Texture, batched: boolean) {
       #ifdef USE_BATCHING_COLOR
       if(color.a>2.5){vec3 q=lightState(getBatchingColor(getIndirectIndex(gl_DrawID)).r,uClock);vLit=color.a<3.5?q.x:color.a<4.5?q.y:q.z;}
       #endif`).replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wi=vec4(transformed,1.);\n#ifdef USE_BATCHING\nwi=batchingMatrix*wi;\n#endif\nvWi=(modelMatrix*wi).xyz;');
-    s.fragmentShader = NIGHT_GLSL + 'varying vec3 vWi;varying float vLit;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor.rgb;').replace('#include <opaque_fragment>', `
-      if(vColor.a>2.5)outgoingLight=mix(outgoingLight*.6,vColor.a<3.5?vec3(1.4,.06,.03):vColor.a<4.5?vec3(1.4,.7,.04):vec3(.05,1.15,.35),vLit);
-      else if(uNight>.01){if(vColor.a>1.5)outgoingLight+=diffuseColor.rgb*(.1+min(1.1,beam(vec3(vWi.x,uHL.z,vWi.z)).r*1.6))*uNight;else outgoingLight+=diffuseColor.rgb*vColor.a*2.4*vec3(1.,.82,.55)*uLamp+diffuseColor.rgb*(beam(vWi)*.5+vec3(1.,.7,.42)*.05)*uNight;}
-      #include <opaque_fragment>`);
+    s.fragmentShader = NIGHT_GLSL + 'float gGlow=0.;varying vec3 vWi;varying float vLit;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=vColor.rgb;').replace('#include <opaque_fragment>', `
+      if(vColor.a>2.5)outgoingLight=mix(outgoingLight*.6,vColor.a<3.5?vec3(1.4,.06,.03):vColor.a<4.5?vec3(1.4,.7,.04):vec3(.05,1.15,.35),vLit),gGlow=vLit*.9;
+      else if(uNight>.01){if(vColor.a>1.5)outgoingLight+=diffuseColor.rgb*(.1+min(1.1,beam(vec3(vWi.x,uHL.z,vWi.z)).r*1.6))*uNight;else gGlow=vColor.a*uLamp*.8,outgoingLight+=diffuseColor.rgb*vColor.a*3.2*vec3(1.,.82,.55)*uLamp+diffuseColor.rgb*(beam(vWi)*.5+vec3(1.,.7,.42)*.05)*uNight;}
+      #include <opaque_fragment>
+      gl_FragColor.a+=gGlow;`);
   };
   return m;
 }
@@ -128,7 +129,7 @@ export class InfraView {
     const list: [string, THREE.BufferGeometry][] = []; for (const k of KINDS) { if (!LOD[k]) continue; const P = k === 'sign' ? [...SIGNS.keys(), ...Array.from({ length: 13 }, (_, i) => 33 + i)] : k === 'signal' ? [0, 1, 2] : [0]; for (const p of P) for (const far of [0, 1]) list.push([`${k}${p}/${far}`, geometry(k, p, !!far)]); }
     const nv = list.reduce((s, [, g]) => s + g.getAttribute('position').count, 0); this.mesh = new THREE.BatchedMesh(CAP, nv, 0, material(this.map, true));
     for (const [k, g] of list) { this.ids.set(k, this.mesh.addGeometry(g)); g.dispose(); } const g0 = this.ids.get('lamp0/0')!; for (let i = 0; i < CAP; i++) { const id = this.mesh.addInstance(g0); this.mesh.setVisibleAt(id, false); this.geoms.push(g0); } this.mesh.setColorAt(0, this.C.setRGB(0, 0, 0));
-    this.mesh.sortObjects = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5.5; this.group.add(this.mesh);
+    this.mesh.sortObjects = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5.5; this.mesh.layers.enable(1); this.group.add(this.mesh);
     this.sheet = new THREE.DataTexture(new Uint8Array(BW * 2 * BH * 3 * 4), BW * 2, BH * 3); this.sheet.colorSpace = THREE.SRGBColorSpace; this.sheet.generateMipmaps = true; this.sheet.minFilter = THREE.LinearMipmapLinearFilter; this.sheet.magFilter = THREE.LinearFilter; this.sheet.anisotropy = 8; this.sheet.needsUpdate = true;
     this.paper.width = BW; this.paper.height = BH; this.paperTex = new THREE.CanvasTexture(this.paper); this.paperTex.colorSpace = THREE.SRGBColorSpace; this.paperTex.flipY = false; this.paperTex.generateMipmaps = false;
     this.boards = new THREE.Mesh(new THREE.BufferGeometry(), material(this.sheet, false)); this.boards.visible = false; this.boards.renderOrder = -5.4; this.group.add(this.boards);

@@ -2,6 +2,7 @@
 import { onPad, stationsNear } from './stations';
 import { CHUNK, SEA, roadLanes, roadWidth, toWorld } from '../core/geo';
 import { type BoardAt, type ChunkInfra, K, KINDS, SOLID } from './infra';
+import { around, corners, infill, LOT, STAND } from './infill';
 import { OLD, OTHER_H, SITES, SPLIT, WALLS } from './landmarkData';
 import { EXTRA, FOOT } from './landmarks';
 import type { ChunkSrc, Far, Pack, Road } from './pack';
@@ -16,7 +17,7 @@ export interface Phys {
 }
 export interface ChunkMesh {
   cx: number; cz: number; lod: number; terrain: Geo; texN: number; tex: Uint8Array;
-  road: Geo | null; walk: Geo | null; conc: Geo | null; bld: Geo | null; trees: Float32Array; /** roadside objects, PROP numbers each (see infra.ts) */ props: Float32Array; boards: BoardAt[];
+  road: Geo | null; walk: Geo | null; conc: Geo | null; bld: Geo | null; trees: Float32Array; /** roadside objects, PROP numbers each (see infra.ts) */ props: Float32Array; boards: BoardAt[]; /** made-up houses and parked cars, LOT and STAND numbers each (see infill.ts) */ lots: Float32Array; parked: Float32Array;
   /** street light: lamp heads (x,y,z) and light on the ground: LN x LN pairs of lamp light and morning shade */ glow: Float32Array; lit: Uint8Array; phys: Phys; ms: number;
 }
 export interface MeshOpts { lod: number; trees: number; lamps: boolean; texN: number }
@@ -248,11 +249,11 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       }
       if (urban) {
         const gap = i ? qs[i] - qs[i - 1] : 0; sinceLamp += gap;
-        if (r.cls <= 4 && sinceLamp > 32 && x > 12 && z > 12 && x < CHUNK - 12 && z < CHUNK - 12 && e0 > 9 && e1 > 9 && d < 0.3) {
+        if (r.cls <= 5 && sinceLamp > 27 && x > 12 && z > 12 && x < CHUNK - 12 && z < CHUNK - 12 && e0 > 9 && e1 > 9 && d < 0.3) {
           sinceLamp = 0; const side = r.oneway ? 1 : (i & 1) ? 1 : -1;
           const px = x + rx * side * (hw + 0.8), pz = z + rz * side * (hw + 0.8), on = own ? own[(pz / 2 | 0) * GC + (px / 2 | 0)] : 0;
           // a made-up lamp gives way to a mapped one, to another carriageway and to a station
-          if ((!own || on === 0 || on === rid) && !real.some((q) => Math.hypot(q.x - px, q.z - pz) < 26) && clearView(px, pz) && !stationsNear(x + cx * CHUNK, z + cz * CHUNK, 40).some((q) => onPad(q, px + cx * CHUNK, pz + cz * CHUNK, 0.5))) {
+          if ((!own || on === 0 || on === rid) && !real.some((q) => Math.hypot(q.x - px, q.z - pz) < 22) && clearView(px, pz) && !stationsNear(x + cx * CHUNK, z + cz * CHUNK, 40).some((q) => onPad(q, px + cx * CHUNK, pz + cz * CHUNK, 0.5))) {
             glow.push(x + rx * side * (hw - 1.4), y(side * hw) + 8.2, z + rz * side * (hw - 1.4)); if (o.lamps) { props.push(K.lamp, px, y(side * hw), pz, Math.atan2(side * rx, -side * rz), 0, 0); ed.push(px - 0.05, pz, px + 0.05, pz, y(side * hw) + 4); }
           }
         }
@@ -318,6 +319,13 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       }
     }
   }
+  // the made-up houses throw their shadow like all others
+  const made = src && pack ? infill({ cx, cz, src, next: (a, b) => pack.chunks.get(cx + a + ',' + (cz + b)), infra: env.infra ?? null, cover: coverAt, at, old: (x, z) => abs0 && inOld(x, z) }) : { lots: [], cars: [] };
+  for (let i = 0; i < made.lots.length; i += LOT) {
+    const Q = corners(made.lots, i), L = Math.min(55, made.lots[i + 5]), ex = sx * L, ez = sz * L; fill(Q, 0, 4, 0, 0, 3); fill(Q, 0, 4, ex, ez, 1); early(Q, 0, 4, 0, 0); early(Q, 0, 4, -ex, ez);
+    for (let q = 0, j = 3; q < 4; j = q++) { tmp.set([Q[j * 2], Q[j * 2 + 1], Q[q * 2], Q[q * 2 + 1], Q[q * 2] + ex, Q[q * 2 + 1] + ez, Q[j * 2] + ex, Q[j * 2 + 1] + ez]); fill(tmp, 0, 4, 0, 0, 1); tmp[4] = Q[q * 2] - ex; tmp[6] = Q[j * 2] - ex; early(tmp, 0, 4, 0, 0); if (near) ed.push(Q[j * 2], Q[j * 2 + 1], Q[q * 2], Q[q * 2 + 1], made.lots[i + 1] + made.lots[i + 5]); }
+  }
+  for (let i = 0; near && i < made.cars.length; i += STAND) { const Q = around(made.cars, i); fill(Q, 0, 4, 0, 0, 17); for (let q = 0, j = 3; q < 4; j = q++) ed.push(Q[j * 2], Q[j * 2 + 1], Q[q * 2], Q[q * 2 + 1], made.cars[i + 1] + 1.4); }
   for (let i = 0; i < shade.length; i++) shade[i] = occ[i] & 1;
   for (let pass = 0; pass < 2; pass++) { // separable blur: soft edges and contact darkening
     const g = shade.slice();
@@ -368,10 +376,11 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     if (site) continue;       // has a model of its own (landmarkView.ts)
     if (!near && hh < 7 && Math.abs(ar) < 500) continue;       // mid LOD: small masses vanish into the ground tint
     const T4 = STYLE_TINT[st][tint & 3], vr = 0.92 + (tint >> 2) * 0.05, tc: RGB = [T4[0] * vr, T4[1] * vr, T4[2] * vr].map((v) => Math.min(255, v)) as RGB;
+    const bricks = !old && (st === 3 || st === 9 || st === 6 || st === 4) && (tint * 7 + b) % 5 < 2;
     const wall = (x0: number, z0: number, yb0: number, yt0: number, x1: number, z1: number, yb1: number, yt1: number, layer: number, u0: number, u1: number) => {
       let nx = (z1 - z0) * sg, nz = -(x1 - x0) * sg; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const k = bm.n;
       bm.pos.push(x0, yb0, z0, x1, yb1, z1, x1, yt1, z1, x0, yt0, z0);
-      for (let c = 0; c < 4; c++) { bm.nor.push(nx * 127, 0, nz * 127, layer); const f = c < 2 ? 0.72 : 1; bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, 255); }
+      for (let c = 0; c < 4; c++) { bm.nor.push(nx * 127, 0, nz * 127, layer); const f = c < 2 ? 0.72 : 1; bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, bricks ? 2 : 255); }
       bm.uv.push(u0, (yb0 - top) / 12.4, u1, (yb1 - top) / 12.4, u1, (yt1 - top) / 12.4, u0, (yt0 - top) / 12.4);
       sg > 0 ? bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2) : bm.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
@@ -402,7 +411,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       if (sh) { // one row of the shop layer, stretched down to the pavement
         wall(P[j * 2], P[j * 2 + 1], y0 - 0.6, shop, P[i * 2], P[i * 2 + 1], y0 - 0.6, shop, 10, 0, u); const row = (tint + i) & 3, u0 = ((tint >> 1) + j) & 3, w4 = Math.max(1, Math.round(L / 4.4)) / 4;
         bm.uv.splice(bm.uv.length - 8, 8, u0 / 4, row / 4, u0 / 4 + w4, row / 4, u0 / 4 + w4, (row + 1) / 4, u0 / 4, (row + 1) / 4);
-        for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; }
+        for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; bm.col[c + 3] = 255; }
       }
       if (cornice && L > 4) {
         let nx = (P[i * 2 + 1] - P[j * 2 + 1]) * sg / L, nz = -(P[i * 2] - P[j * 2]) * sg / L; const e = 0.45, X0 = P[j * 2] + nx * e, Z0 = P[j * 2 + 1] + nz * e, X1 = P[i * 2] + nx * e, Z1 = P[i * 2 + 1] + nz * e, t = top + parapet;
@@ -526,7 +535,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
   void SEA;
   return {
     cx, cz, lod: o.lod, terrain: { pos, nor, idx: new Uint32Array(idx) }, texN: TN, tex, road: road.geo(), walk: walk.geo(), conc: conc.geo(), bld: bm.geo(),
-    trees: new Float32Array(trees), props: new Float32Array(props), boards, glow: new Float32Array(glow), lit,
+    trees: new Float32Array(trees), props: new Float32Array(props), boards, lots: new Float32Array(made.lots), parked: new Float32Array(near ? made.cars : []), glow: new Float32Array(glow), lit,
     phys: { n, h, decks: new Float32Array(decks), edges: new Float32Array(ed), cellStart, cellIdx: new Uint32Array(cells.flat()), roads, cover: cg, cm }, ms: performance.now() - t0,
   };
 }
@@ -534,7 +543,7 @@ const L1 = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[2] - b[2]) / 
 export function transferables(m: ChunkMesh): ArrayBuffer[] {
   const s = new Set<ArrayBuffer>(), add = (g: Geo | null) => { if (g) for (const v of Object.values(g)) if (v) s.add((v as Float32Array).buffer as ArrayBuffer); };
   add(m.terrain); add(m.road); add(m.walk); add(m.conc); add(m.bld); const p = m.phys;
-  for (const a of [m.tex, m.trees, m.props, m.glow, p.h, p.decks, p.edges, p.cellStart, p.cellIdx]) s.add(a.buffer as ArrayBuffer);
+  for (const a of [m.tex, m.trees, m.props, m.lots, m.parked, m.glow, p.h, p.decks, p.edges, p.cellStart, p.cellIdx]) s.add(a.buffer as ArrayBuffer);
   s.add(m.lit.buffer as ArrayBuffer); if (p.cover) s.add(p.cover.buffer as ArrayBuffer);
   return [...s];
 }

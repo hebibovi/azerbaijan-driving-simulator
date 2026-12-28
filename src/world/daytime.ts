@@ -56,7 +56,7 @@ export const FOG = new THREE.Color(DAY.fog);
 /** Uniform objects shared by all world shaders, so a change of time costs nothing per material. */
 export const ENV = {
   uTop: { value: new THREE.Vector3(...DAY.top) }, /** where the light comes from: the sun, or the moon after dusk */ uSunD: { value: new THREE.Vector3(...SUN).normalize() }, uSunC: { value: new THREE.Color(DAY.sun) }, uNight: { value: 0 }, uWarm: { value: 0 }, uTime: { value: 0 },
-  /** weather: water and snow on the ground, clouds, and how far the haze climbs up the sky */ uWet: { value: 0 }, uCover: { value: 0 }, uCloud: { value: 0 }, uHaze: { value: 0 },
+  /** weather: water and snow on the ground, clouds, and how far the haze climbs up the sky */ uWet: { value: 0 }, uCover: { value: 0 }, uCloud: { value: 0 }, uHaze: { value: 0 }, /** rain falling now, 0..1 */ uRain: { value: 0 }, /** the four nearest street lamps, scene space, and how bright they are */ uLampAt: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 0)) },
   /** the sun and the moon in the sky */ uSunR: { value: new THREE.Vector3(...SUN).normalize() }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, /** share of uSunC that reaches the ground, 0 while neither is up */ uGlint: { value: 1 },
   /** street lamps, signs and windows: 0 off, 1 full. They come on at dusk, well before it is dark */ uLamp: { value: 0 },
   /** strength of the two baked sets of building shadows: afternoon (falling east), morning (falling west) */ uShade: { value: new THREE.Vector2(1, 0) },
@@ -87,6 +87,8 @@ export function setHour(hour: number, cloud = 0, fog = 0) {
 /** Snow lying at height `y`: the same line as snowShare() in weather.ts. */
 export const SNOW_GLSL = `uniform float uWet,uCover;const vec3 SNOW=vec3(.74,.78,.84);float snowAt(float y){return uCover*smoothstep(${SNOW_LINE[0]}.,${SNOW_LINE[1]}.,y);}\n`;
 /** Lamp light added on top of the normal lighting. `w` is the position in scene space, `n` how much the surface faces a car. */
+/** Light of the four nearest street lamps on something in the air. */
+export const LAMP_GLSL = 'uniform vec4 uLampAt[4];vec3 lampLight(vec3 w){float k=0.;for(int i=0;i<4;i++){vec3 d=w-uLampAt[i].xyz;float y=max(-d.y,0.),r=length(d.xz);k+=uLampAt[i].w*step(.05,y)*smoothstep(1.,.2,r/(y*.75+.3))/(1.+y*y*.05);}return vec3(1.,.68,.36)*k;}\n';
 export const NIGHT_GLSL = `uniform float uNight,uLamp;uniform vec4 uHL;uniform vec2 uHD;
 vec3 beam(vec3 w){vec2 d=w.xz-uHL.xy;float f=dot(d,uHD),s=dot(d,vec2(-uHD.y,uHD.x)),k=1.2+f*.2,hi=step(1.5,uHL.w);
  float b=smoothstep(1.2,6.,f)*(1.-smoothstep(mix(16.,45.,hi),mix(62.,170.,hi),f))*(exp(-pow((s-.65)/k,2.))+exp(-pow((s+.65)/k,2.)));

@@ -1,0 +1,23 @@
+/** How much the picture may cost. The game starts at the best step a profile allows and climbs down while the graphics card is too slow, before it gives up sharpness. */
+export interface Tier {
+  /** mirrored street: share of the screen's width, and drawn every n-th frame */ mirror: number; mirrorEvery: number; /** shaded corners */ ao: boolean; /** light around lamps */ bloom: boolean; /** visible beams: most lamps, steps per ray, 0 off */ beams: number; steps: number; /** blurred edges at speed */ blur: boolean; /** side of the cube around the car, one side drawn every n-th frame, 0 never again */ cube: number; cubeEvery: number; /** shadows drawn anew every n-th frame */ shadowEvery: number; /** metres: full street furniture and houses, simple ones beyond */ detail: number;
+}
+export const TIERS: Tier[] = [
+  { mirror: 0, mirrorEvery: 1, ao: false, bloom: true, beams: 0, steps: 0, blur: false, cube: 64, cubeEvery: 30, shadowEvery: 3, detail: 70 },
+  { mirror: 0.25, mirrorEvery: 2, ao: false, bloom: true, beams: 6, steps: 5, blur: false, cube: 64, cubeEvery: 12, shadowEvery: 2, detail: 110 },
+  { mirror: 0.33, mirrorEvery: 1, ao: true, bloom: true, beams: 12, steps: 6, blur: true, cube: 64, cubeEvery: 6, shadowEvery: 1, detail: 150 },
+  { mirror: 0.45, mirrorEvery: 1, ao: true, bloom: true, beams: 18, steps: 8, blur: true, cube: 128, cubeEvery: 3, shadowEvery: 1, detail: 210 },
+];
+/** Decides on the step from the measured frame times. Pure: unit-tested. */
+export class Ladder {
+  at: number; private wait = 0; private good = 0; private pause = 20; private rose = false; private since = 0;
+  constructor(public top: number) { this.at = top; }
+  /** `ms` median frame time, `fps` the aim, `dt` seconds since the last call. Returns true if the step changed. */
+  judge(ms: number, fps: number, dt: number) {
+    const T = 1000 / fps; this.wait -= dt; this.since += dt;
+    if (ms > T * 1.12) { this.good = 0; if (this.at === 0) return false; if (this.rose && this.since < 12) { this.wait = this.pause; this.pause = Math.min(300, this.pause * 2); } this.rose = false; this.at = Math.max(0, this.at - (ms > T * 2 ? 2 : 1)); this.since = 0; return true; }
+    if (this.at < this.top && this.wait <= 0 && ms <= T * 0.95) { if ((this.good += dt) >= 6) { this.good = 0; this.at++; this.rose = true; this.since = 0; return true; } } else this.good = 0;
+    return false;
+  }
+  reset() { const c = this.at !== this.top; this.at = this.top; this.wait = this.good = this.since = 0; this.pause = 20; this.rose = false; return c; }
+}

@@ -3,6 +3,7 @@ import { CHUNK, toWorld } from '../core/geo';
 import type { Ground } from './ground';
 import { SITES, type Site } from './landmarkData';
 import { EXTRA, model, outline } from './landmarks';
+import { AROUND, MIRROR } from './pbr';
 
 interface Item { s: Site; tall: boolean; reach: number; mesh: THREE.Mesh | null; /** stands on real ground, not on the coarse map of the far terrain */ firm: boolean }
 /** Well-known buildings: one mesh each, made when first needed and shown from much further away than ordinary buildings. */
@@ -25,7 +26,7 @@ export class LandmarkView {
   private place(it: Item, firm: boolean) {
     const { s } = it, G = this.ground, R = s.ring.length ? outline(s) : [[0, 0]]; let y = Infinity; for (const p of R) y = Math.min(y, G.terrain(s.x + p[0], s.z + p[1])); it.firm = firm;
     if (it.mesh && s.kind === 'wall') this.drop(it);
-    if (!it.mesh) { const k = model(s, (a, b) => G.terrain(s.x + a, s.z + b) - y), b = new THREE.BufferGeometry(), A = THREE.BufferAttribute, nor = new Int8Array(k.nor), ib = new THREE.InterleavedBuffer(nor, 4); b.setAttribute('position', new A(new Float32Array(k.pos), 3)); b.setAttribute('normal', s.kind === 'flame' ? new A(Float32Array.from({ length: k.n * 3 }, (_, i) => k.nor[((i / 3) | 0) * 4 + (i % 3)] / 127), 3) : new THREE.InterleavedBufferAttribute(ib, 3, 0, true)); b.setAttribute('layer', new THREE.InterleavedBufferAttribute(ib, 1, 3, false)); b.setAttribute('uv', new A(new Float32Array(k.uv), 2)); b.setAttribute('bcol', new A(new Uint8Array(k.col), 4, true)); b.setIndex(new A(k.n < 65536 ? new Uint16Array(k.idx) : new Uint32Array(k.idx), 1)); b.computeBoundingSphere(); it.mesh = new THREE.Mesh(b, s.kind === 'flame' ? this.flame : this.mat); it.mesh.renderOrder = -6; it.mesh.name = s.id; it.mesh.matrixAutoUpdate = false; this.group.add(it.mesh); }
+    if (!it.mesh) { const k = model(s, (a, b) => G.terrain(s.x + a, s.z + b) - y), b = new THREE.BufferGeometry(), A = THREE.BufferAttribute, nor = new Int8Array(k.nor), ib = new THREE.InterleavedBuffer(nor, 4); b.setAttribute('position', new A(new Float32Array(k.pos), 3)); b.setAttribute('normal', s.kind === 'flame' ? new A(Float32Array.from({ length: k.n * 3 }, (_, i) => k.nor[((i / 3) | 0) * 4 + (i % 3)] / 127), 3) : new THREE.InterleavedBufferAttribute(ib, 3, 0, true)); b.setAttribute('layer', new THREE.InterleavedBufferAttribute(ib, 1, 3, false)); b.setAttribute('uv', new A(new Float32Array(k.uv), 2)); b.setAttribute('bcol', new A(new Uint8Array(k.col), 4, true)); b.setIndex(new A(k.n < 65536 ? new Uint16Array(k.idx) : new Uint32Array(k.idx), 1)); b.computeBoundingSphere(); it.mesh = new THREE.Mesh(b, s.kind === 'flame' ? this.flame : this.mat); it.mesh.renderOrder = -6; it.mesh.layers.enable(MIRROR); it.mesh.layers.enable(AROUND); it.mesh.name = s.id; it.mesh.matrixAutoUpdate = false; this.group.add(it.mesh); }
     it.mesh.position.set(s.x, y, s.z); it.mesh.updateMatrix();
   }
   private drop(it: Item) { if (it.mesh) { this.group.remove(it.mesh); it.mesh.geometry.dispose(); it.mesh = null; } }
