@@ -354,6 +354,9 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     for (let i = 0; i < glow.length; i += 3) for (let v = Math.max(0, Math.ceil((glow[i + 2] - R) * q)); v <= Math.min(LN - 1, (glow[i + 2] + R) * q); v++) for (let u = Math.max(0, Math.ceil((glow[i] - R) * q)); u <= Math.min(LN - 1, (glow[i] + R) * q); u++) { const d = Math.hypot(u / q - glow[i], v / q - glow[i + 2]) / R; if (d < 1) lit[(v * LN + u) * 2] = Math.min(255, lit[(v * LN + u) * 2] + 215 * (1 - d) * (1 - d) * (1 + 2 * d)); }
   }
 
+  /** light of a shop window on the pavement in front of it */
+  const spill = (x: number, z: number) => { const q = (LN - 1) / CHUNK, R = 7; for (let v = Math.max(0, Math.ceil((z - R) * q)); v <= Math.min(LN - 1, (z + R) * q); v++) for (let u = Math.max(0, Math.ceil((x - R) * q)); u <= Math.min(LN - 1, (x + R) * q); u++) { const d = Math.hypot(u / q - x, v / q - z) / R, i = (v * LN + u) * 2; if (d < 1) lit[i] = Math.max(lit[i], Math.min(150, lit[i] + 60 * (1 - d))); } };
+
   // ---------------------------------------------------------------- buildings
   for (const e of EXTRA) { const [x, z] = toWorld(e.lon, e.lat), X = x - cx * CHUNK, Z = z - cz * CHUNK, f = FOOT[e.kind]; if (near && X >= 0 && Z >= 0 && X < CHUNK && Z < CHUNK) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, b = a + Math.PI / 4; ed.push(X + Math.cos(a) * f, Z + Math.sin(a) * f, X + Math.cos(b) * f, Z + Math.sin(b) * f, at(X, Z) + 8); } }
   if (near && env.pack?.region.key === 'a') for (let i = 0; i < WALLS.length; i += 5) { const [x0, z0, x1, z1] = [WALLS[i] - cx * CHUNK, WALLS[i + 1] - cz * CHUNK, WALLS[i + 2] - cx * CHUNK, WALLS[i + 3] - cz * CHUNK]; if (Math.max(x0, x1) >= 0 && Math.max(z0, z1) >= 0 && Math.min(x0, x1) < CHUNK && Math.min(z0, z1) < CHUNK) ed.push(x0, z0, x1, z1, Math.max(at(x0, z0), at(x1, z1)) + WALLS[i + 4]); }
@@ -408,6 +411,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
         const n = Math.max(1, Math.round(L / 4.4)), w = L / n; let at = 0, turn = (kin + i * 3) % 7; while (at < n) {
           const trade = street && st !== 1 ? turn % 3 !== 2 : street && turn % 3 === 0, len = Math.min(n - at, trade ? 1 + ((turn * 5 + kin) % 4) : street ? 1 + (turn % 2) : n), lay = trade ? ((turn + kin) % 3 ? 39 : 10) : 35, row = (kin + turn) & 3, u0 = (kin + at + i) & 3; at += len;
           wall(X0 + ux * w * (at - len), Z0 + uz * w * (at - len), y0 - 0.6, shop, X0 + ux * w * at, Z0 + uz * w * at, y0 - 0.6, shop, lay, 0, 0); bm.uv.splice(bm.uv.length - 8, 8, u0 / 4, row / 4, (u0 + len) / 4, row / 4, (u0 + len) / 4, (row + 1) / 4, u0 / 4, (row + 1) / 4); turn++;
+          if (trade) for (let k = at - len; k < at; k++) spill(X0 + ux * w * (k + 0.5) + nx * 2.5, Z0 + uz * w * (k + 0.5) + nz * 2.5);
           for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; }
         }
       }

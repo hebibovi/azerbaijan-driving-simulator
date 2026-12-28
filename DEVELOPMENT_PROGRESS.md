@@ -2,6 +2,13 @@
 
 Updated 2026-12-28.
 
+## Night lights (v1.15.0, 2026-12-28)
+
+- A wet road mirrors street lamps, traffic lights, the lamps of other cars and the player's tail lamps (`src/world/nightLights.ts`, `Shine`). Each lamp is worked out in the shader of the road and the pavement; the scene is not drawn twice. The nearest 6 / 10 / 20 lamps on Low / Medium / High, within 150 m. The player's car hides the lamps behind it; buildings and other cars do not.
+- Medium and High: light spills over around lamps, windows and signs (`Bloom`), only while the lamps are on. It switches itself off when the picture has to be made much less sharp to keep up. Low has a wider halo around lamps instead.
+- Shop signs are lit at night, shop windows light the pavement, and lamp light on the ground no longer burns out to white.
+- Cost with a software renderer: reflections about 10 % of a frame on a wet night, glow about 10 % at night; nothing by day. Not measured on a real integrated GPU.
+
 ## Fronts of ordinary buildings (v1.14.0, 2026-12-28)
 
 - Eight more pictures of fronts (`facadeTexture` in `materials.ts`): arched classic, plaster, stone-clad tower, tiled panels, offices, balconies, ground floor with entrance, quieter shops. The kind is chosen per building from its mapped type and height; which one a real building has is not known.

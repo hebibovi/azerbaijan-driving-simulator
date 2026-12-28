@@ -143,6 +143,7 @@ export class Traffic {
   red(x: number, z: number, yaw: number): number {
     const hx = Math.sin(yaw), hz = -Math.cos(yaw); let best = Infinity; for (const j of junctionsNear(x, z, 130)) for (const q of j.stops) { if (Math.cos(q.h - yaw) < 0.8) continue; const dx = q.x - x, dz = q.z - z, f = dx * hx + dz * hz; if (f < 0.5 || f > 90 || Math.abs(dx * -hz + dz * hx) > q.hw + 1 || light(q.junction, q.phase, this.time) === 'green') continue; best = Math.min(best, f); } return best;
   }
+  eachLamp(f: Parameters<Fleet['eachLamp']>[0]) { this.fleet?.eachLamp(f); }
   /** Hand this frame's cars to the renderer. */
   draw(cam: THREE.Camera, ox: number, oz: number) {
     this.poses.length = 0; const on = this.time % 0.8 < 0.45; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi, blink: on ? a.blink : 0 }); for (const p of this.parked) if (p.y === p.y) this.poses.push({ kind: p.kind, x: p.x - ox, y: p.y + 0.02, z: p.z - oz, yaw: p.yaw, pitch: 0, spin: 0, steer: 0, color: p.color, brake: false, taxi: false, blink: 0 }); this.fleet?.draw(this.poses, cam);

@@ -29,6 +29,9 @@ import { Far, gunzip, type Manifest } from '../world/pack';
 import { FarTerrain, sky, tvTower, water } from '../world/scenery';
 import { inService, nearestStation, onPad, type Station } from '../world/stations';
 import { InfraView } from '../world/infraView';
+import { KINDS as THINGS, PROP, signalBits } from '../world/infra';
+import { Bloom, REACH } from '../world/nightLights';
+import { light as signalLight } from '../traffic/signals';
 import { StationView } from '../world/stationView';
 import { TargetView } from '../world/targetView';
 import { Streamer } from '../world/streamer';
@@ -70,13 +73,14 @@ export class Game {
     const cars = loadCars(import.meta.env.BASE_URL, [vehicleOf(car).model]), man = JSON.parse(new TextDecoder().decode(await getBytes(BASE + 'manifest.json'))) as Manifest; if (man.fmt !== 1) throw new Error('data format ' + man.fmt);
     const far = await gunzip(await getBytes(`${BASE}far.bin?v=${man.version}`)); await cars; return { man, far };
   }
+  /** glow around lamps, Medium and High only */ bloom: Bloom | null = null;
   constructor(private host: HTMLElement, public data: { man: Manifest; far: Uint8Array }, id: ProfileId) {
     const P = (this.P = PROFILES[id]); this.canvas.id = 'view'; this.canvas.tabIndex = -1; host.prepend(this.canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: P.antialias, powerPreference: 'high-performance', alpha: false, stencil: false }); const R = this.renderer; R.info.autoReset = false; R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = 1.02; R.shadowMap.enabled = P.shadows > 0; R.shadowMap.type = THREE.PCFShadowMap;
     this.cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.45, P.farPlane); this.scene.fog = new THREE.FogExp2(0, P.id === 'low' ? 0.00058 : P.id === 'medium' ? 0.0004 : 0.00027);
     this.scene.fog.color = FOG; this.haze0 = (this.scene.fog as THREE.FogExp2).density; this.hemi = new THREE.HemisphereLight(); this.sun = new THREE.DirectionalLight(); this.scene.add(this.hemi, this.sun, this.sun.target);
     if (P.shadows) { this.sun.castShadow = true; this.sun.shadow.mapSize.set(P.shadows, P.shadows); const c = this.sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 220; this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05; this.sun.shadow.radius = 2; }
-    this.mats = new Materials(P); this.sky = sky(this.mats.clouds); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.mats.glow.uniforms.uFog.value = (this.scene.fog as THREE.FogExp2).density; this.scene.add(this.fx.group, this.sky, this.farT.mesh, this.water.mesh, this.tower);
+    if (P.id !== 'low') this.bloom = new Bloom(R); this.mats = new Materials(P); this.sky = sky(this.mats.clouds); this.far = new Far(data.far, data.man.far); this.farT = new FarTerrain(this.far, this.mats, P); this.water = water(this.mats.noise); this.mats.glow.uniforms.uFog.value = (this.scene.fog as THREE.FogExp2).density; this.scene.add(this.fx.group, this.sky, this.farT.mesh, this.water.mesh, this.tower);
     this.stream = new Streamer(BASE, data.man, data.far, this.far, this.mats, P); this.scene.add(this.stream.root); this.stations = new StationView(this.stream.ground, P.shadows > 0); this.scene.add(this.stations.group); this.infra = new InfraView(() => this.stream.slots.values(), this.renderer, P.id === 'low' ? 0.8 : 1); this.infra.onHit = () => { this.lesson?.post(); if (live()) this.bump(Math.max(1.2, Math.abs(this.car.speed) * 0.4)); if (!useStore.getState().mute) this.sound.hit(1.6); }; this.target = new TargetView(this.stream.ground); this.people = new People(this.stream.ground, P.people); this.scene.add(this.people.mesh!); this.marks = new LandmarkView(this.stream.ground, this.mats.bld, P.view, P.shadows > 0, this.mats.towers()); this.scene.add(this.marks.group); this.scene.add(this.infra.group, this.target.group);
     this.car = new Car(this.stream.ground, (x, z) => { const g = this.stream.ground; if (this.lesson?.lot(x, z)) { this.lastRoad = { street: '', limit: 0 }; return 0; } if (this.stations.near.some((q) => onPad(q, x, z))) { this.lastRoad = { street: '', limit: 0 }; return 0; } if (!g.get(Math.floor(x / CHUNK), Math.floor(z / CHUNK))) return 0; const r = g.nearestRoad(x, z, 9, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); this.lastRoad = r && r.dist < 4 ? { street: r.road.name, limit: r.road.speed } : { street: '', limit: 0 }; return r ? r.dist : 9; });
     const c0 = useStore.getState(), pick = vehicleOf(c0.car); this.carRef = pick.model; this.retune(); this.model = new CarModel(pick.model, { cast: P.shadows > 0, look: lookOf(c0.looks, pick) }); this.scene.add(this.model.root); this.traffic = new Traffic(this.stream.ground, { cast: P.shadows > 0, glow: this.mats.glow }); void loadCars(import.meta.env.BASE_URL, TRAFFIC_CARS); this.traffic.max = P.traffic; this.scene.add(this.traffic.group); let dirty = 0;
@@ -294,12 +298,28 @@ export class Game {
     const room = st.garage || (st.phase === 'loading' && !st.benching) ? this.room : null; if (!room) this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.copy(c);   // locked to the car: its shadow keeps the same texels, so the edge does not crawl
       this.sun.position.copy(light.dir).multiplyScalar(110).add(t); }
     if (s.impact > 1.5) this.sound.hit(s.impact); s.impact = 0; if (!st.mute) { this.sound.update(this.car.speed, ctl.throttle, s.slip, !s.onRoad, driving, this.car.rpm); this.sound.rainfall(driving ? this.weather.rain : 0); this.sound.setHorn(driving && !st.map && !this.benchS && this.input.on('horn')); }
-    if (!room) { this.cam.updateMatrixWorld(); this.traffic.draw(this.cam, O.x, O.z); this.drops.update(st.phase === 'paused' ? 0 : dt, this.weather, this.cam, O.x, O.z); }
+    if (!room) { this.cam.updateMatrixWorld(); this.traffic.draw(this.cam, O.x, O.z); this.mirrored(sig.lit, stop); this.drops.update(st.phase === 'paused' ? 0 : dt, this.weather, this.cam, O.x, O.z); }
     // the menu covers the whole screen: twice a second is enough to keep the streets ready for the start
     if (st.phase === 'menu' && !st.garage) { if (now - this.idleAt < 500) return this.telemetry(dt, driving, now); this.idleAt = now; }
-    const R = this.renderer; R.info.reset(); if (room) room.render(R, this.host.clientWidth || innerWidth, this.host.clientHeight || innerHeight, dt, now, this.input, this.stage); else R.render(this.scene, this.cam);
+    const R = this.renderer; R.info.reset(); if (room) room.render(R, this.host.clientWidth || innerWidth, this.host.clientHeight || innerHeight, dt, now, this.input, this.stage); else { R.render(this.scene, this.cam); if (this.sharp.scale < 0.8 && this.bloom) this.bloom.off = true; this.bloom?.render(); }
     if (this.benchS && driving) { const b = this.benchS; b.t += raw / 1000; b.f.push(raw); b.calls += R.info.render.calls; b.tris += R.info.render.triangles; b.n++; if (this.follow && this.follow.off > 40) this.resetCar(); }
     this.telemetry(dt, driving, now); if (this.benchS) this.benchS.js.push(performance.now() - c0);
+  }
+  /** Lamps the wet road mirrors: street lamps, other cars, traffic lights and the player's own tail lamps. */
+  private mirrored(lit: boolean, stop: boolean) {
+    const S = this.mats.shine; S.begin(); if (ENV.uWet.value > 0.01 && ENV.uLamp.value > 0.01) {
+      const m = this.cam.matrixWorld.elements, l = Math.hypot(m[8], m[10]) || 1, fx = -m[8] / l, fz = -m[10] / l, ex = m[12], ez = m[14], O = this.origin, add = (x: number, y: number, z: number, r: number, g: number, b: number) => S.add(ex, ez, fx, fz, x, y, z, r, g, b);
+      for (const s of this.stream.slots.values()) {
+        const X = s.cx * CHUNK - O.x, Z = s.cz * CHUNK - O.z; if (ex < X - REACH || ex > X + CHUNK + REACH || ez < Z - REACH || ez > Z + CHUNK + REACH) continue; const P = s.props;
+        if (s.glow) { const g = s.glow.geometry.getAttribute('position').array; for (let i = 0; i < g.length; i += 3) add(g[i] + X, g[i + 1], g[i + 2] + Z, 1.5, 0.93, 0.42); }
+        for (let i = 0; i < P.length; i += PROP) if (THINGS[P[i]] === 'signal') {
+          const x = P[i + 1] + X, z = P[i + 3] + Z, c = Math.cos(P[i + 4]), q = Math.sin(P[i + 4]); if ((x - ex) * q - (z - ez) * c < 0) continue;   // seen from behind
+          const b = signalBits(P[i + 5]), k = signalLight(b.junction, b.phase, this.traffic.time), h = k === 'red' ? 0.84 : k === 'yellow' ? 0.52 : 0.2, C = k === 'red' ? [1.5, 0.07, 0.04] : k === 'yellow' ? [1.5, 0.75, 0.05] : [0.06, 1.3, 0.4], a = b.arm ? 0.3 - (b.arm >= 8 ? 7.4 : 4.6) : 0;
+          add(x + c * a, P[i + 2] + (b.arm ? 4.85 : 2.35) + h, z + q * a, C[0], C[1], C[2]);
+        }
+      }
+      this.traffic.eachLamp(add); if ((lit || stop) && this.model.root.visible) { const v = new THREE.Vector3(), k = stop ? 1.3 : 0.55, at = this.model.lampSpots.rear; for (const s of [-1, 1]) { v.set(at.x * s, at.y, at.z); this.model.body.localToWorld(v); add(v.x, v.y, v.z, k, k * 0.05, k * 0.03); } }
+    } S.end();
   }
   private showTarget(now: number) { const g0 = this.gig?.stop, q = this.benchS ? null : this.mission, s: Pick<Stop, 'x' | 'z' | 'yaw'> | null = q ? q.m.stops[q.r.stop] : this.benchS ? null : this.journey?.stop ?? g0 ?? null, w = !q && s && s === g0 && g0.wait ? { kind: g0.wait, x: g0.px, z: g0.pz, yaw: Math.atan2(g0.px - g0.x, g0.pz - g0.z) } : null, k = s ? Math.floor(s.x / CHUNK) + ',' + Math.floor(s.z / CHUNK) : ''; this.target.update(s, !!s && this.stream.has(s.x, s.z), this.stream.slots.get(k)?.lod, !s || s.yaw === undefined || inBay(parked(s, this.car.s)), this.origin.x, this.origin.z, now, w); }
   private idleAt = 0;
@@ -336,5 +356,5 @@ export class Game {
     if (this.saveT > 5) { this.saveT = 0; if (driving && !this.benchS) this.save(); if (driving && this.nav.stage === 1 && (s.x < -28000 || s.x > 44000 || s.z < -28000 || s.z > 12000)) this.nav.more(); }
   }
   ready(r = 450) { const ok = !this.pendingSpawn && (!this.lesson || this.lesson.ready) && this.stream.loadedFraction(this.car.s.x, this.car.s.z, r) >= 1; if (ok && this.lesson) { this.traffic.rebuild(); this.race?.begin(); } return ok; }   // the examiner needs the roads from the first metre
-  dispose() { this.save(); this.people.dispose(); this.marks.dispose(); this.lesson?.dispose(); this.closeRoom(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.lamps.dispose(); this.inside.dispose(); this.drops.dispose(); this.screen.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.stations.dispose(); this.infra.dispose(); this.target.dispose(); this.fx.dispose(); this.traffic.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
+  dispose() { this.save(); this.bloom?.dispose(); this.people.dispose(); this.marks.dispose(); this.lesson?.dispose(); this.closeRoom(); this.dead = true; cancelAnimationFrame(this.raf); removeEventListener('resize', this.resize); removeEventListener('online', this.onOnline); document.removeEventListener('visibilitychange', this.onVis); this.input.dispose(); this.lamps.dispose(); this.inside.dispose(); this.drops.dispose(); this.screen.dispose(); this.sound.dispose(); this.nav.dispose(); this.stream.dispose(); this.stations.dispose(); this.infra.dispose(); this.target.dispose(); this.fx.dispose(); this.traffic.dispose(); this.mats.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.canvas.remove(); }
 }
