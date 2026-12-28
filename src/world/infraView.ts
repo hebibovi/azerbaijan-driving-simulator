@@ -93,7 +93,7 @@ function signSheet() {
     ring: () => { all(BLUE); for (let i = 0; i < 3; i++) { g.save(); g.rotate((i * 2 * Math.PI) / 3); g.lineWidth = 11; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, 0, 32, 0.25, 1.75, false); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(Math.cos(-0.35) * 32, Math.sin(-0.35) * 32); g.lineTo(18, 9); g.lineTo(47, 12); g.fill(); g.restore(); } }, lift: () => all('#fff'),
   };
   SIGNS.forEach((n, i) => at(i, F[n])); for (let v = 10; v <= 130; v += 10) at(15 + v / 10, () => { all(RED); disc(42, '#fff'); text(String(v), v > 99 ? 44 : 58, '#111', 4); });
-  at(32, () => all('#fff')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  at(32, () => all('#fff')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /** One material for every object: colours, sign sheet, night glow, signs that light up in the headlights, and the lenses of the traffic lights. */
 function material(map: THREE.Texture, batched: boolean) {
@@ -129,7 +129,7 @@ export class InfraView {
     const nv = list.reduce((s, [, g]) => s + g.getAttribute('position').count, 0); this.mesh = new THREE.BatchedMesh(CAP, nv, 0, material(this.map, true));
     for (const [k, g] of list) { this.ids.set(k, this.mesh.addGeometry(g)); g.dispose(); } const g0 = this.ids.get('lamp0/0')!; for (let i = 0; i < CAP; i++) { const id = this.mesh.addInstance(g0); this.mesh.setVisibleAt(id, false); this.geoms.push(g0); } this.mesh.setColorAt(0, this.C.setRGB(0, 0, 0));
     this.mesh.sortObjects = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = -5.5; this.group.add(this.mesh);
-    this.sheet = new THREE.DataTexture(new Uint8Array(BW * 2 * BH * 3 * 4), BW * 2, BH * 3); this.sheet.colorSpace = THREE.SRGBColorSpace; this.sheet.generateMipmaps = true; this.sheet.minFilter = THREE.LinearMipmapLinearFilter; this.sheet.magFilter = THREE.LinearFilter; this.sheet.anisotropy = 4; this.sheet.needsUpdate = true;
+    this.sheet = new THREE.DataTexture(new Uint8Array(BW * 2 * BH * 3 * 4), BW * 2, BH * 3); this.sheet.colorSpace = THREE.SRGBColorSpace; this.sheet.generateMipmaps = true; this.sheet.minFilter = THREE.LinearMipmapLinearFilter; this.sheet.magFilter = THREE.LinearFilter; this.sheet.anisotropy = 8; this.sheet.needsUpdate = true;
     this.paper.width = BW; this.paper.height = BH; this.paperTex = new THREE.CanvasTexture(this.paper); this.paperTex.colorSpace = THREE.SRGBColorSpace; this.paperTex.flipY = false; this.paperTex.generateMipmaps = false;
     this.boards = new THREE.Mesh(new THREE.BufferGeometry(), material(this.sheet, false)); this.boards.visible = false; this.boards.renderOrder = -5.4; this.group.add(this.boards);
   }

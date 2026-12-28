@@ -36,6 +36,13 @@ Main menu: Jobs, or the pause screen while driving. Seven trades: courier, food,
 - Hillside roads: the ground under a road is now level from side to side, with a bank beside it (`level` in `mesher.ts`), for the picture and the physics alike. In central Baku the sideways tilt fell from 5.5 to 1.8 degrees at the 90th percentile and from 17.8 to 6.2 at the 99th. Height along the road is almost unchanged. At the edge of a map pack (every few km) the old tilt remains over 40 m.
 - Cost on Low, five places in Baku: 73 to 97 draw calls, 140,000 to 203,000 triangles (before: 73 to 88 and 124,000 to 167,000). One frame at 1280 x 720 on a software renderer takes about 15% longer (140 against 122 ms). Not measured on a real integrated GPU.
 
+## Sharp picture (v1.11.1)
+
+- Cause of the blur: Low was drawn with at most 1280 x 720, and the adaptive resolution could take that down to 767 x 431 on a Full HD screen. After each step it judged old frame times again, and on High it could never go back up on a 60 Hz screen.
+- Now (`src/game/sharpness.ts`): sizes are pixel budgets. Full HD is drawn 1:1 on Medium and High and with 1600 x 900 on Low, all with smooth edges. Low stays at 1280 x 720 or more unless the game drops below 20 frames per second.
+- Only driving is judged, by the middle frame time; a size that was too slow is not tried again at once; if fewer pixels bring nothing, the full size returns.
+- The frame rate on a real weak graphics card has not been measured.
+
 ## Road Trip (v1.9.0, 2026-12-25)
 
 Main menu: Road Trip. Ten cities (Baku, Sumqayit, Ganja, Gabala, Shamakhi, Guba, Shaki, Lankaran, Gusar, Ismayilli), any of them as start and as destination: 90 trips.
@@ -100,7 +107,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 382 of 382 pass. Browser: 65 of 65 pass, with road trips, highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 416 of 416 pass. Browser: 73 of 73 pass, with road trips, highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)
