@@ -481,3 +481,10 @@ test('street scene: people and trees are drawn, no shader fails, by day and by n
   for (const h of [18.7, 23]) { await page.evaluate((h) => (window as any).__ads.onTime(h), h); await page.waitForTimeout(1200); }
   expect(bad).toEqual([]);
 });
+test('Baku landmarks: drawn near and far, by day and by night, without a shader error', async ({ page }) => {
+  const bad: string[] = []; page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL/i.test(m.text())) bad.push(m.text().slice(0, 200)); });
+  await page.goto('/'); await page.click('#free-drive'); await page.click('#start-drive'); await page.waitForSelector('.gauge', { timeout: 60000 });
+  await page.waitForFunction(() => { const g = (window as any).__ads; if (g.pendingSpawn) return false; const on = g.marks.group.children.filter((m: any) => m.visible).map((m: any) => m.name); return ['flame1', 'hilal', 'bayraq'].every((n) => on.includes(n)); }, null, { timeout: 60000 });
+  for (const h of [12, 23]) { await page.evaluate((h) => (window as any).__ads.onTime(h), h); await page.waitForTimeout(1200); }
+  expect(bad).toEqual([]);
+});

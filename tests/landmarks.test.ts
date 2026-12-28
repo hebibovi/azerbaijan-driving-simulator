@@ -1,0 +1,29 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { CHUNK, toWorld } from '../src/core/geo';
+import { SITES } from '../src/world/landmarkData';
+import { EXTRA, FOOT, KINDS, model } from '../src/world/landmarks';
+import { LandmarkView } from '../src/world/landmarkView';
+import { City } from './city';
+
+const extra = EXTRA.map((e) => { const [x, z] = toWorld(e.lon, e.lat); return { id: e.id, kind: e.kind, x, z, h: e.h, ring: [] as number[] }; }), all = [...SITES, ...extra];
+describe('well-known buildings', () => {
+  it('has the 28 mapped ones, each with a model, and every model is used', () => { expect(SITES.length).toBe(28); expect(new Set(all.map((s) => s.id)).size).toBe(30); expect(new Set(all.map((s) => s.kind))).toEqual(new Set(KINDS)); });
+  it('models are sound, light, stand in the ground and keep to the mapped place and height', () => {
+    let sum = 0; for (const s of all) { const k = model(s), n = k.n; sum += k.idx.length / 3; expect(k.idx.length / 3, s.id).toBeLessThan(9000); expect([k.pos, k.nor, k.uv, k.col].every((a) => a.every(Number.isFinite)), s.id).toBe(true); expect(k.idx.every((i) => i < n)).toBe(true); expect([k.nor.length, k.uv.length, k.col.length]).toEqual([n * 4, n * 2, n * 4]);
+      let lo = 0, hi = 0, far = 0; for (let i = 0; i < k.pos.length; i += 3) { lo = Math.min(lo, k.pos[i + 1]); hi = Math.max(hi, k.pos[i + 1]); if (k.pos[i + 1] < 3) far = Math.max(far, Math.hypot(k.pos[i], k.pos[i + 2])); } expect(lo, s.id).toBeLessThan(-1.9); if (s.h > 60) expect(hi / s.h, s.id).toBeLessThan(s.id === 'heydarm' ? 9 : 1.15);
+      if (s.ring.length) { let r = 0; for (let i = 0; i < s.ring.length; i += 2) r = Math.max(r, Math.hypot(s.ring[i], s.ring[i + 1])); expect(far - r, s.id).toBeLessThan(s.id === 'heydarm' ? 12 : 6); } }
+    expect(sum).toBeLessThan(80000);
+  });
+  it('the ordinary block is left out where a model stands, but a car still hits the walls', () => {
+    const c = new City(); for (const s of SITES.filter((q) => ['hokumet', 'carpet', 'heydar', 'sirk'].includes(q.id))) { c.need(s.x, s.z, 5); const m = c.meshes.get(Math.floor(s.x / CHUNK) + ',' + Math.floor(s.z / CHUNK))!, cx = m.cx * CHUNK, cz = m.cz * CHUNK, P = m.bld!.pos; let on = 0, hit = 0;
+      for (let i = 0; i < s.ring.length; i += 2) { const x = s.x + s.ring[i] - cx, z = s.z + s.ring[i + 1] - cz; for (let k = 0; k < P.length; k += 3) if (Math.hypot(P[k] - x, P[k + 2] - z) < 0.3) { on++; break; } for (let k = 0; k < m.phys.edges.length; k += 5) if (Math.hypot(m.phys.edges[k] - x, m.phys.edges[k + 1] - z) < 0.3) hit++; } expect(on, s.id).toBeLessThan(s.ring.length / 6) /* a neighbour may share a corner */; expect(hit, s.id).toBeGreaterThanOrEqual(s.ring.length / 2); }
+  });
+  it('the flag mast and the wheel stand on land, clear of the roads', () => { const c = new City(); for (const e of extra) { c.need(e.x, e.z, 40); expect(c.ground.terrain(e.x, e.z), e.id).toBeGreaterThan(-27.5); const r = c.ground.nearestRoad(e.x, e.z, 60); if (r) expect(r.dist, e.id).toBeGreaterThan(FOOT[e.kind] + 3); } });
+  it('shows towers from afar, small ones only near, and puts models down on the ground when it arrives', () => {
+    const c = new City(), v = new LandmarkView(c.ground, new THREE.MeshBasicMaterial(), 700, false), at = (id: string) => v.group.children.find((m) => m.name === id), s = SITES.find((q) => q.id === 'icra')!, w = SITES.find((q) => q.id === 'qala1')!;
+    v.update(s.x, s.z, true); expect(at('flame1')!.visible && at('hilal')!.visible && at('icra')!.visible).toBe(true); expect(at('carpet')?.visible ?? false).toBe(false); expect(at('qala1')).toBeUndefined();
+    c.need(s.x, s.z, 600); v.update(s.x, s.z, true); expect(at('qala1')!.visible).toBe(true); const y = Math.min(...Array.from({ length: w.ring.length / 2 }, (_, i) => c.ground.terrain(w.x + w.ring[i * 2], w.z + w.ring[i * 2 + 1]))); expect(Math.abs(at('qala1')!.position.y - y)).toBeLessThan(0.05);
+    v.update(s.x + 9000, s.z, true); expect(v.group.children.length).toBe(0); v.dispose();
+  });
+});

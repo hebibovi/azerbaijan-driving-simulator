@@ -2,6 +2,14 @@
 
 Updated 2026-12-28.
 
+## Well-known buildings of Baku (v1.11.0, 2026-12-28)
+
+- 28 mapped buildings and pieces of wall now have a model of their own, plus the State Flag and the Baku Eye wheel: Government House, Flame Towers, Heydar Aliyev Center, Crescent hotel and tower, SOCAR, four more towers, Carpet Museum, Deniz Mall, circus, Philharmonic, Ismailiyya, opera, city hall, Lutheran church, six mosques, two pieces of the Old City wall.
+- Place and outline come from the map packs (OpenStreetMap, Overture Maps): `tools/find_landmarks.ts` writes `src/world/landmarkData.ts`. Shapes are built by code in `src/world/landmarks.ts` and drawn by `src/world/landmarkView.ts`; the ordinary block is left out in `mesher.ts`, its walls still stop the car.
+- The shapes are simplified and made from general knowledge, not from surveys or photographs of record: details, colours and the heights of domes, minarets and spires are approximate. Flag mast 195 m, flag 72 x 36 m, from press reports that differ a little.
+- Towers can be seen from 5 km, small buildings from the normal view distance. About 70,000 triangles for all of them together, one draw call each. Floodlit at night.
+- Not done: the double gate, the rest of the Old City wall (not in the map data as buildings) and the Shirvanshahs' palace; ordinary buildings keep their general facades.
+
 ## Jobs (v1.10.0, 2026-12-28)
 
 Main menu: Jobs, or the pause screen while driving. Seven trades: courier, food, cargo, taxi, repairs, rounds, medicine. Go to the place, stop beside the road, load or let the person in, drive to the next place, hand over, get paid.
