@@ -1,7 +1,9 @@
 // Pure geometry generation; runs in the chunk worker and in unit tests. No three.js, no DOM.
 import { onPad, stationsNear } from './stations';
-import { CHUNK, SEA, roadLanes, roadWidth } from '../core/geo';
+import { CHUNK, SEA, roadLanes, roadWidth, toWorld } from '../core/geo';
 import { type BoardAt, type ChunkInfra, K, KINDS, SOLID } from './infra';
+import { SITES } from './landmarkData';
+import { EXTRA, FOOT } from './landmarks';
 import type { ChunkSrc, Far, Pack, Road } from './pack';
 
 export const SUN: [number, number, number] = [-0.5, 0.72, 0.48];
@@ -95,6 +97,8 @@ const FLAT: RGB[] = [[158, 152, 142], [140, 138, 134], [172, 164, 150], [126, 12
 
 /** Buildings that get their own shape, by the centre of their mapped outline (metres). */
 const LANDMARKS: [string, number, number, number][] = [['maiden', -1083, 3768, 12], ['stadium', 5894, -3339, 40], ['crystal', 23, 6208, 40]];
+/** drawn by landmarkView.ts; walls, shade and room for trees still come from here */
+const isSite = (x: number, z: number, h: number) => SITES.some((s) => Math.abs(x - s.x) < 0.6 && Math.abs(z - s.z) < 0.6 && Math.abs(h - s.h) < 1);
 const landmark = (x: number, z: number) => LANDMARKS.find((l) => Math.hypot(x - l[1], z - l[2]) < l[3])?.[0] ?? '';
 export interface Env { pack: Pack | null; far: Far; /** roadside objects of this chunk */ infra?: ChunkInfra | null; cx: number; cz: number; neighbour: (cx: number, cz: number) => ChunkSrc | undefined }
 
@@ -345,6 +349,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
   }
 
   // ---------------------------------------------------------------- buildings
+  for (const e of EXTRA) { const [x, z] = toWorld(e.lon, e.lat), X = x - cx * CHUNK, Z = z - cz * CHUNK, f = FOOT[e.kind]; if (near && X >= 0 && Z >= 0 && X < CHUNK && Z < CHUNK) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, b = a + Math.PI / 4; ed.push(X + Math.cos(a) * f, Z + Math.sin(a) * f, X + Math.cos(b) * f, Z + Math.sin(b) * f, at(X, Z) + 8); } }
   const bm = new Mesh(), B = src?.bld;
   if (B) for (let b = 0; b < B.n; b++) {
     const code = B.code[b], st = code & 15, hip = (code >> 4) & 3, tint = code >> 6, a = B.start[b], m = B.start[b + 1] - a, P = B.pts.subarray(a * 2, (a + m) * 2), hh = B.h[b];
@@ -352,6 +357,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     for (let i = 0, j = m - 1; i < m; j = i++) { const g = at(P[i * 2], P[i * 2 + 1]); if (g < y0) y0 = g; if (g > y1) y1 = g; ar += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; mx += P[i * 2] / m; mz += P[i * 2 + 1] / m; }
     const top = Math.max(y0 + hh, y1 + 2.2), sg = ar > 0 ? 1 : -1;
     for (let i = 0, j = m - 1; i < m; j = i++) ed.push(P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1], top);
+    if (env.pack?.region.key === 'a' && isSite(cx * CHUNK + mx, cz * CHUNK + mz, hh)) continue;       // has a model of its own (landmarkView.ts)
     if (!near && hh < 7 && Math.abs(ar) < 500) continue;       // mid LOD: small masses vanish into the ground tint
     const T4 = STYLE_TINT[st][tint & 3], vr = 0.92 + (tint >> 2) * 0.05, tc: RGB = [T4[0] * vr, T4[1] * vr, T4[2] * vr].map((v) => Math.min(255, v)) as RGB;
     const wall = (x0: number, z0: number, yb0: number, yt0: number, x1: number, z1: number, yb1: number, yt1: number, layer: number, u0: number, u1: number) => {
@@ -365,24 +371,6 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       const k = bm.n; for (let i = 0; i < m; i++) { bm.pos.push(Q[i * 2], y, Q[i * 2 + 1]); bm.nor.push(0, 127, 0, layer); bm.col.push(c[0], c[1], c[2], 255); bm.uv.push(Q[i * 2] / 12, Q[i * 2 + 1] / 12); }
       const t = earclip(Q, m); for (let i = 0; i < t.length; i += 3) sg > 0 ? bm.idx.push(k + t[i], k + t[i + 2], k + t[i + 1]) : bm.idx.push(k + t[i], k + t[i + 1], k + t[i + 2]);
     };
-    if (st === 7 || st === 8) { // lofted landmarks from the real footprint
-      const K = near ? 14 : 8, prev = new Float32Array(P); let py0 = y0 - 1;
-      const lean = 7 * (tint & 1 ? 1 : -1);
-      for (let k = 1; k <= K; k++) {
-        const t = k / K, s_ = st === 7 ? (1 + 0.16 * Math.sin(Math.PI * Math.min(1, t * 1.5))) * Math.pow(Math.max(0, 1 - t * t * t), 0.62) + 0.01 : Math.max(0.02, 1 - t), yy = st === 7 ? y0 + hh * t : y0 + hh * Math.pow(Math.sin((t * Math.PI) / 2), 0.9) * (0.55 + 0.45 * t);
-        const ox = st === 7 ? lean * t * t : 14 * t * t, oz = st === 7 ? lean * 0.6 * t * t : -10 * t * t, cur = new Float32Array(m * 2);
-        for (let i = 0; i < m; i++) { cur[i * 2] = mx + (P[i * 2] - mx) * s_ + ox; cur[i * 2 + 1] = mz + (P[i * 2 + 1] - mz) * s_ + oz; }
-        for (let i = 0, j = m - 1; i < m; j = i++) {
-          const A = [prev[j * 2], py0, prev[j * 2 + 1]], C = [prev[i * 2], py0, prev[i * 2 + 1]], D = [cur[i * 2], yy, cur[i * 2 + 1]], E = [cur[j * 2], yy, cur[j * 2 + 1]], q = bm.n;
-          const e1 = [C[0] - A[0], 0, C[2] - A[2]], e2 = [(D[0] + E[0] - A[0] - C[0]) / 2, yy - py0, (D[2] + E[2] - A[2] - C[2]) / 2];
-          let N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const l = (Math.hypot(...N) || 1) * -sg; N = N.map((v) => (v / l) * 127);
-          bm.pos.push(...A, ...C, ...D, ...E); const u = i / 3; for (let c = 0; c < 4; c++) { bm.nor.push(N[0], N[1], N[2], st === 7 ? 12 : 15); bm.col.push(tc[0], tc[1], tc[2], 255); } bm.uv.push(u, py0 / 12, u + 0.33, py0 / 12, u + 0.33, yy / 12, u, yy / 12);
-          sg > 0 ? bm.idx.push(q, q + 2, q + 1, q, q + 3, q + 2) : bm.idx.push(q, q + 1, q + 2, q, q + 2, q + 3);
-        }
-        prev.set(cur); py0 = yy;
-      }
-      continue;
-    }
     const lm = env.pack?.region.key === 'a' ? landmark(cx * CHUNK + mx, cz * CHUNK + mz) : '';
     if (lm === 'maiden') { tc[0] = 205; tc[1] = 184; tc[2] = 146; for (let i = 0, j = m - 1; i < m; j = i++) wall(P[j * 2], P[j * 2 + 1], y0 - 0.6, top, P[i * 2], P[i * 2 + 1], y0 - 0.6, top, 13, 0, Math.hypot(P[i * 2] - P[j * 2], P[i * 2 + 1] - P[j * 2 + 1]) / 12); roof(P, top, [176, 158, 126]); continue; }
     if (lm === 'stadium' || lm === 'crystal') { // rings of the real outline: [outward scale, height]; the last ring is left open over a pitch, or closed

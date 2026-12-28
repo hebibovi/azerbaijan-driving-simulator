@@ -2,6 +2,14 @@
 
 Updated 2026-12-28.
 
+## Well-known buildings of Baku (v1.11.0, 2026-12-28)
+
+- 28 mapped buildings and pieces of wall now have a model of their own, plus the State Flag and the Baku Eye wheel: Government House, Flame Towers, Heydar Aliyev Center, Crescent hotel and tower, SOCAR, four more towers, Carpet Museum, Deniz Mall, circus, Philharmonic, Ismailiyya, opera, city hall, Lutheran church, six mosques, two pieces of the Old City wall.
+- Place and outline come from the map packs (OpenStreetMap, Overture Maps): `tools/find_landmarks.ts` writes `src/world/landmarkData.ts`. Shapes are built by code in `src/world/landmarks.ts` and drawn by `src/world/landmarkView.ts`; the ordinary block is left out in `mesher.ts`, its walls still stop the car.
+- The shapes are simplified and made from general knowledge, not from surveys or photographs of record: details, colours and the heights of domes, minarets and spires are approximate. Flag mast 195 m, flag 72 x 36 m, from press reports that differ a little.
+- Towers can be seen from 5 km, small buildings from the normal view distance. About 70,000 triangles for all of them together, one draw call each. Floodlit at night.
+- Not done: the double gate, the rest of the Old City wall (not in the map data as buildings) and the Shirvanshahs' palace; ordinary buildings keep their general facades.
+
 ## Jobs (v1.10.0, 2026-12-28)
 
 Main menu: Jobs, or the pause screen while driving. Seven trades: courier, food, cargo, taxi, repairs, rounds, medicine. Go to the place, stop beside the road, load or let the person in, drive to the next place, hand over, get paid.
@@ -20,7 +28,7 @@ Main menu: Jobs, or the pause screen while driving. Seven trades: courier, food,
 - Hillside roads: the ground under a road is now level from side to side, with a bank beside it (`level` in `mesher.ts`), for the picture and the physics alike. In central Baku the sideways tilt fell from 5.5 to 1.8 degrees at the 90th percentile and from 17.8 to 6.2 at the 99th. Height along the road is almost unchanged. At the edge of a map pack (every few km) the old tilt remains over 40 m.
 - Cost on Low, five places in Baku: 73 to 97 draw calls, 140,000 to 203,000 triangles (before: 73 to 88 and 124,000 to 167,000). One frame at 1280 x 720 on a software renderer takes about 15% longer (140 against 122 ms). Not measured on a real integrated GPU.
 
-## Sharp picture (v1.10.1)
+## Sharp picture (v1.11.1)
 
 - Cause of the blur: Low was drawn with at most 1280 x 720, and the adaptive resolution could take that down to 767 x 431 on a Full HD screen. After each step it judged old frame times again, and on High it could never go back up on a 60 Hz screen.
 - Now (`src/game/sharpness.ts`): sizes are pixel budgets. Full HD is drawn 1:1 on Medium and High and with 1600 x 900 on Low, all with smooth edges. Low stays at 1280 x 720 or more unless the game drops below 20 frames per second.
@@ -91,7 +99,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 
 ## Tests (roadside, 2026-12-25)
 
-- Unit: 411 of 411 pass. Browser: 72 of 72 pass, with road trips, highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
+- Unit: 416 of 416 pass. Browser: 73 of 73 pass, with road trips, highway challenges, missions, the driving school, weather, the day and night cycle, roadside objects, traffic AI, upgrades, fuel, damage zones, controls and navigation together. Not run on a real 8 GB laptop or phone.
 - Autopilot soak (visual update, not repeated since): 3.9 km, no wall hits, resets or load errors.
 
 ## Weather (2026-12-25)

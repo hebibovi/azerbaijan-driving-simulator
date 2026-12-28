@@ -486,3 +486,10 @@ test('picture: drawn pixel for pixel where the settings promise it, and never fa
   await page.keyboard.press('Escape'); await page.locator('fieldset', { hasText: 'Adaptive resolution' }).locator('button', { hasText: 'Off' }).click(); await page.click('.pause .go'); await expect.poll(async () => { const [w, , cw] = await size(); return w === cw; }, { timeout: 20000 }).toBe(true);
   await page.setViewportSize({ width: 1920, height: 1080 }); await expect.poll(async () => (await size())[1], { timeout: 20000 }).toBeGreaterThanOrEqual(899); await page.setViewportSize({ width: 390, height: 844 }); await expect.poll(size, { timeout: 20000 }).toEqual([390, 844, 390, 844]); expect(errs).toEqual([]);
 });
+test('Baku landmarks: drawn near and far, by day and by night, without a shader error', async ({ page }) => {
+  const bad: string[] = []; page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL/i.test(m.text())) bad.push(m.text().slice(0, 200)); });
+  await page.goto('/'); await page.click('#free-drive'); await page.click('#start-drive'); await page.waitForSelector('.gauge', { timeout: 60000 });
+  await page.waitForFunction(() => { const g = (window as any).__ads; if (g.pendingSpawn) return false; const on = g.marks.group.children.filter((m: any) => m.visible).map((m: any) => m.name); return ['flame1', 'hilal', 'bayraq'].every((n) => on.includes(n)); }, null, { timeout: 60000 });
+  for (const h of [12, 23]) { await page.evaluate((h) => (window as any).__ads.onTime(h), h); await page.waitForTimeout(1200); }
+  expect(bad).toEqual([]);
+});
