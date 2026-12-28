@@ -2,23 +2,31 @@
 
 Updated 2026-12-28.
 
-## Cars and Flame Towers (v1.12.0, 2026-12-28)
+## Cars and Flame Towers (v1.13.0, 2026-12-28)
 
 - Why the cars looked like clay: the converted meshes kept their shading normals in 1/24 steps, partly from the wrong surface; the mirrored street was painted with hard-edged blocks; the traffic cars drawn beyond 38 m had been simplified until the panels tore; and the near traffic wheels had lost their shape.
 - `tools/car_mesh.py` works the normals out again from the panels, evens them out and stores them in 16 bits (all 29 files; `parseCar` reads both forms). All car files together grew from 6.7 to 10 MB; only the cars in use are loaded.
 - `tools/far_car.py` no longer needs Blender. Distant cars have about 5,000 triangles with whole panels (before: about 1,900); near traffic wheels come from the detailed models (900 to 1,800 triangles, before 500 to 900).
 - Paint mirrors a smooth sky and road; alloys, chrome and lamp reflectors are metal; tail lamps are a red cover over reflectors, brighter when braking.
 - Flame Towers: own shape (round skins meeting in one sharp edge) and own glass (`Materials.towers`): panes, frames, floor strips, reflections of sky, clouds, sun, town and bay worked out from the mirrored view, no second scene pass. The town in the glass is a pattern, not the real houses. At night the fire show runs along the floors.
-- Checked: 447 of 447 unit tests, 73 of 73 browser tests.
+- Checked: 450 of 450 unit tests, 73 of 73 browser tests.
 - Not done: speed on a real integrated GPU was not measured. The panel shapes of the cars are the same as before.
+
+## Old City (v1.12.0, 2026-12-28)
+
+- The double gate can be driven through: the mapped wall ran across its two passages and used to block the street. Openings, piers and collision are made to the mapped width.
+- Western wall, about 620 m, with towers and the gate by the metro station. It is not in the map data. Its line is derived: 6.5 m outside Kiçik Qala street, which runs along its foot; the mapped gate by the metro lies 3 m from it. Tower positions and wall height (9.4 m) are assumed.
+- Palace of the Shirvanshahs: dwelling, Divankhana and its gallery, mosque with minaret, royal tomb, tomb of Seyid Yahya Bakuvi, court wall and Murad gate, on their mapped outlines. New model of the Maiden Tower. Muhammad and Seyid Murtuza mosques, four caravanserais.
+- Houses inside the walls: stone fronts, at most four floors, no shop signs; paved ground. The map packs had guessed heights of up to 13 floors there.
+- Not done: many houses in the middle of the Old City are missing in the map data and were not made up. The sea wall no longer stands in reality and is left out.
 
 ## Well-known buildings of Baku (v1.11.0, 2026-12-28)
 
 - 28 mapped buildings and pieces of wall now have a model of their own, plus the State Flag and the Baku Eye wheel: Government House, Flame Towers, Heydar Aliyev Center, Crescent hotel and tower, SOCAR, four more towers, Carpet Museum, Deniz Mall, circus, Philharmonic, Ismailiyya, opera, city hall, Lutheran church, six mosques, two pieces of the Old City wall.
 - Place and outline come from the map packs (OpenStreetMap, Overture Maps): `tools/find_landmarks.ts` writes `src/world/landmarkData.ts`. Shapes are built by code in `src/world/landmarks.ts` and drawn by `src/world/landmarkView.ts`; the ordinary block is left out in `mesher.ts`, its walls still stop the car.
 - The shapes are simplified and made from general knowledge, not from surveys or photographs of record: details, colours and the heights of domes, minarets and spires are approximate. Flag mast 195 m, flag 72 x 36 m, from press reports that differ a little.
-- Towers can be seen from 5 km, small buildings from the normal view distance. About 80,000 triangles for all of them together, one draw call each. Floodlit at night.
-- Not done: the double gate, the rest of the Old City wall (not in the map data as buildings) and the Shirvanshahs' palace; ordinary buildings keep their general facades.
+- Towers can be seen from 5 km, small buildings from the normal view distance. About 100,000 triangles for all of them together, one draw call each. Floodlit at night.
+- Not done: ordinary buildings keep their general facades.
 
 ## Jobs (v1.10.0, 2026-12-28)
 

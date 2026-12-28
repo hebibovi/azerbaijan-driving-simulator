@@ -2,7 +2,7 @@
 import { onPad, stationsNear } from './stations';
 import { CHUNK, SEA, roadLanes, roadWidth, toWorld } from '../core/geo';
 import { type BoardAt, type ChunkInfra, K, KINDS, SOLID } from './infra';
-import { SITES } from './landmarkData';
+import { OLD, OTHER_H, SITES, SPLIT, WALLS } from './landmarkData';
 import { EXTRA, FOOT } from './landmarks';
 import type { ChunkSrc, Far, Pack, Road } from './pack';
 
@@ -96,9 +96,12 @@ const HIP: RGB[] = [[150, 78, 58], [134, 92, 72], [108, 112, 118], [92, 116, 104
 const FLAT: RGB[] = [[158, 152, 142], [140, 138, 134], [172, 164, 150], [126, 124, 122]];
 
 /** Buildings that get their own shape, by the centre of their mapped outline (metres). */
-const LANDMARKS: [string, number, number, number][] = [['maiden', -1083, 3768, 12], ['stadium', 5894, -3339, 40], ['crystal', 23, 6208, 40]];
+const LANDMARKS: [string, number, number, number][] = [['stadium', 5894, -3339, 40], ['crystal', 23, 6208, 40]];
 /** drawn by landmarkView.ts; walls, shade and room for trees still come from here */
-const isSite = (x: number, z: number, h: number) => SITES.some((s) => Math.abs(x - s.x) < 0.6 && Math.abs(z - s.z) < 0.6 && Math.abs(h - s.h) < 1);
+const isSite = (x: number, z: number, h: number) => SITES.some((s) => Math.abs(x - s.x) < 0.6 && Math.abs(z - s.z) < 0.6 && Math.abs(h - s.h) < 1) || isIn(OTHER_H, x, z, h);
+const isIn = (L: number[][], x: number, z: number, h: number) => L.some((s) => Math.abs(x - s[0]) < 0.6 && Math.abs(z - s[1]) < 0.6 && Math.abs(h - s[2]) < 1);
+/** inside the Old City? Its houses are of stone, at most four floors high, without shop signs; its lanes are paved */
+export const inOld = (x: number, z: number) => { if (x < -1540 || x > -1000 || z < 3470 || z > 4040) return false; let c = false; for (let i = 0, j = OLD.length - 2; i < OLD.length; j = i, i += 2) if (OLD[i + 1] > z !== OLD[j + 1] > z && x < ((OLD[j] - OLD[i]) * (z - OLD[i + 1])) / (OLD[j + 1] - OLD[i + 1]) + OLD[i]) c = !c; return c; };
 const landmark = (x: number, z: number) => LANDMARKS.find((l) => Math.hypot(x - l[1], z - l[2]) < l[3])?.[0] ?? '';
 export interface Env { pack: Pack | null; far: Far; /** roadside objects of this chunk */ infra?: ChunkInfra | null; cx: number; cz: number; neighbour: (cx: number, cz: number) => ChunkSrc | undefined }
 
@@ -301,12 +304,12 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k])); x <= Math.min(TN_ - 1, Math.round(xs[k + 1])); x++) occ_[y * TN_ + x] |= bit;
     }
   };
-  const sx = -SUN[0] / SUN[1], sz = -SUN[2] / SUN[1], tmp = new Float32Array(8), early = (P: ArrayLike<number>, a: number, m: number, dx: number, dz: number) => fill(P, a, m, dx, dz, 1, am, LN, pl);   // morning: the same sun height from the east, so the shadow is mirrored
+  const abs0 = env.pack?.region.key === 'a', sx = -SUN[0] / SUN[1], sz = -SUN[2] / SUN[1], tmp = new Float32Array(8), early = (P: ArrayLike<number>, a: number, m: number, dx: number, dz: number) => fill(P, a, m, dx, dz, 1, am, LN, pl);   // morning: the same sun height from the east, so the shadow is mirrored
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const c = di || dj ? env.neighbour(cx + di, cz + dj) : src; if (!c) continue;
     const B = c.bld, ox = di * CHUNK, oz = dj * CHUNK;
     for (let b = 0; b < B.n; b++) {
-      const a = B.start[b], m = B.start[b + 1] - a, L = Math.min(55, B.h[b]), x = B.pts[a * 2] + ox, z = B.pts[a * 2 + 1] + oz;
+      const a = B.start[b], m = B.start[b + 1] - a, L = Math.min(55, B.h[b] > 13 && c === src && abs0 && inOld(B.pts[a * 2] + cx * CHUNK, B.pts[a * 2 + 1] + cz * CHUNK) ? 11 : B.h[b]), x = B.pts[a * 2] + ox, z = B.pts[a * 2 + 1] + oz;
       if ((di || dj) && (x < -90 || z < -90 || x > CHUNK + 90 || z > CHUNK + 90)) continue;
       const ex = sx * L, ez = sz * L; fill(B.pts, a, m, ox, oz, 3); fill(B.pts, a, m, ox + ex, oz + ez, 1); early(B.pts, a, m, ox, oz); early(B.pts, a, m, ox - ex, oz + ez);
       for (let i = 0, j = m - 1; i < m; j = i++) {
@@ -329,6 +332,9 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     if (![1, 8].includes(coverAt(p[i], p[i + 1]))) continue; const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(L * px)), W = (hw + (r.cls <= 4 ? 11 : 6)) * px, R = Math.ceil(W);
     for (let c = 0; c <= k; c++) { const X = (p[i] + ((p[i + 2] - p[i]) * c) / k) * px, Y = (p[i + 1] + ((p[i + 3] - p[i + 1]) * c) / k) * px; for (let v = Math.max(0, Math.round(Y) - R); v <= Math.min(TN - 1, Math.round(Y) + R); v++) for (let u = Math.max(0, Math.round(X) - R); u <= Math.min(TN - 1, Math.round(X) + R); u++) { const q = Math.min(1, W - Math.hypot(u - X, v - Y)); if (q > pave[v * TN + u]) pave[v * TN + u] = q; } }
   }
+  // the Old City is paved from wall to wall
+  if (near && env.pack?.region.key === 'a' && cx >= -4 && cx <= -3 && cz >= 6 && cz <= 8) for (let y = 0; y < TN; y++) for (let x = 0; x < TN; x++) if (inOld(cx * CHUNK + x / px, cz * CHUNK + y / px)) pave[y * TN + x] = Math.max(pave[y * TN + x], 0.88);
+  if (near && env.pack?.region.key === 'a') for (let i = 0; i < WALLS.length; i += 5) { const L = Math.hypot(WALLS[i + 2] - WALLS[i], WALLS[i + 3] - WALLS[i + 1]); for (let q = 0; q <= L; q++) { const x = Math.round((WALLS[i] + ((WALLS[i + 2] - WALLS[i]) * q) / L - cx * CHUNK) * px), y = Math.round((WALLS[i + 1] + ((WALLS[i + 3] - WALLS[i + 1]) * q) / L - cz * CHUNK) * px), R = Math.ceil(1.6 * px); for (let v = Math.max(0, y - R); v <= Math.min(TN - 1, y + R); v++) for (let u = Math.max(0, x - R); u <= Math.min(TN - 1, x + R); u++) occ[v * TN + u] |= 4; } } // no trees in the walls
   if (env.infra) infrastructure(env.infra);
   const tex = new Uint8Array(TN * TN * 4), cs = pack ? pack.region.cstep : 62.5, cm = CHUNK / cs, cg = new Uint8Array((cm + 1) ** 2);
   for (let j = 0; j <= cm; j++) for (let i = 0; i <= cm; i++) cg[j * (cm + 1) + i] = coverAt(i * cs, j * cs);
@@ -350,14 +356,16 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
 
   // ---------------------------------------------------------------- buildings
   for (const e of EXTRA) { const [x, z] = toWorld(e.lon, e.lat), X = x - cx * CHUNK, Z = z - cz * CHUNK, f = FOOT[e.kind]; if (near && X >= 0 && Z >= 0 && X < CHUNK && Z < CHUNK) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, b = a + Math.PI / 4; ed.push(X + Math.cos(a) * f, Z + Math.sin(a) * f, X + Math.cos(b) * f, Z + Math.sin(b) * f, at(X, Z) + 8); } }
+  if (near && env.pack?.region.key === 'a') for (let i = 0; i < WALLS.length; i += 5) { const [x0, z0, x1, z1] = [WALLS[i] - cx * CHUNK, WALLS[i + 1] - cz * CHUNK, WALLS[i + 2] - cx * CHUNK, WALLS[i + 3] - cz * CHUNK]; if (Math.max(x0, x1) >= 0 && Math.max(z0, z1) >= 0 && Math.min(x0, x1) < CHUNK && Math.min(z0, z1) < CHUNK) ed.push(x0, z0, x1, z1, Math.max(at(x0, z0), at(x1, z1)) + WALLS[i + 4]); }
   const bm = new Mesh(), B = src?.bld;
   if (B) for (let b = 0; b < B.n; b++) {
-    const code = B.code[b], st = code & 15, hip = (code >> 4) & 3, tint = code >> 6, a = B.start[b], m = B.start[b + 1] - a, P = B.pts.subarray(a * 2, (a + m) * 2), hh = B.h[b];
+    const code = B.code[b], s0 = code & 15, hip = (code >> 4) & 3, tint = code >> 6, a = B.start[b], m = B.start[b + 1] - a, P = B.pts.subarray(a * 2, (a + m) * 2), h0 = B.h[b];
     let y0 = Infinity, y1 = -Infinity, ar = 0, mx = 0, mz = 0;
     for (let i = 0, j = m - 1; i < m; j = i++) { const g = at(P[i * 2], P[i * 2 + 1]); if (g < y0) y0 = g; if (g > y1) y1 = g; ar += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; mx += P[i * 2] / m; mz += P[i * 2 + 1] / m; }
+    const wx = cx * CHUNK + mx, wz = cz * CHUNK + mz, abs = env.pack?.region.key === 'a', site = abs && isSite(wx, wz, h0), old = abs && !site && inOld(wx, wz), st = old && s0 !== 3 ? 5 : s0, hh = old && h0 > 13 ? 8 + (tint % 4) * 1.5 : h0; if (abs && isIn(SPLIT, wx, wz, h0)) continue;
     const top = Math.max(y0 + hh, y1 + 2.2), sg = ar > 0 ? 1 : -1;
     for (let i = 0, j = m - 1; i < m; j = i++) ed.push(P[j * 2], P[j * 2 + 1], P[i * 2], P[i * 2 + 1], top);
-    if (env.pack?.region.key === 'a' && isSite(cx * CHUNK + mx, cz * CHUNK + mz, hh)) continue;       // has a model of its own (landmarkView.ts)
+    if (site) continue;       // has a model of its own (landmarkView.ts)
     if (!near && hh < 7 && Math.abs(ar) < 500) continue;       // mid LOD: small masses vanish into the ground tint
     const T4 = STYLE_TINT[st][tint & 3], vr = 0.92 + (tint >> 2) * 0.05, tc: RGB = [T4[0] * vr, T4[1] * vr, T4[2] * vr].map((v) => Math.min(255, v)) as RGB;
     const wall = (x0: number, z0: number, yb0: number, yt0: number, x1: number, z1: number, yb1: number, yt1: number, layer: number, u0: number, u1: number) => {
@@ -372,7 +380,6 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       const t = earclip(Q, m); for (let i = 0; i < t.length; i += 3) sg > 0 ? bm.idx.push(k + t[i], k + t[i + 2], k + t[i + 1]) : bm.idx.push(k + t[i], k + t[i + 1], k + t[i + 2]);
     };
     const lm = env.pack?.region.key === 'a' ? landmark(cx * CHUNK + mx, cz * CHUNK + mz) : '';
-    if (lm === 'maiden') { tc[0] = 205; tc[1] = 184; tc[2] = 146; for (let i = 0, j = m - 1; i < m; j = i++) wall(P[j * 2], P[j * 2 + 1], y0 - 0.6, top, P[i * 2], P[i * 2 + 1], y0 - 0.6, top, 13, 0, Math.hypot(P[i * 2] - P[j * 2], P[i * 2 + 1] - P[j * 2 + 1]) / 12); roof(P, top, [176, 158, 126]); continue; }
     if (lm === 'stadium' || lm === 'crystal') { // rings of the real outline: [outward scale, height]; the last ring is left open over a pitch, or closed
       const st2 = lm === 'stadium', H2 = st2 ? 46 : 26, RG = st2 ? [[0.97, 0], [1, 0.3], [1.02, 0.86], [0.98, 1], [0.66, 0.9], [0.63, 0.86], [0.42, 0.04]] : [[1, 0], [0.95, 0.35], [1.04, 0.75], [0.9, 1], [0.45, 1.12], [0.02, 1.16]], yb = y0 - 1;
       for (let k = 1; k < RG.length; k++) for (let i = 0, j = m - 1; i < m; j = i++) {
@@ -386,13 +393,13 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     }
     const parapet = near && !hip && hh > 8 ? 0.7 : 0;
     // street level: shops and entrances under flats and offices, on ground that is level enough
-    const shop = near && !hip && hh > 9 && y1 - y0 < 1.6 && (st === 0 || st === 5 || st === 6 || st === 9 || (st === 1 && (tint & 1) === 1)) ? y1 + 3.7 : 0;
+    const shop = near && !hip && !old && hh > 9 && y1 - y0 < 1.6 && (st === 0 || st === 5 || st === 6 || st === 9 || (st === 1 && (tint & 1) === 1)) ? y1 + 3.7 : 0;
     const cornice = near && !hip && hh > 7 && (st === 0 || st === 5);
     for (let i = 0, j = m - 1; i < m; j = i++) {
       const L = Math.hypot(P[i * 2] - P[j * 2], P[i * 2 + 1] - P[j * 2 + 1]), u = L < 2.2 ? 0.02 : Math.max(1, Math.round(L / 3.2)) / 4;
-      const s0 = shop && L > 5, yb = s0 ? shop : y0 - 0.6;
+      const sh = shop && L > 5, yb = sh ? shop : y0 - 0.6;
       wall(P[j * 2], P[j * 2 + 1], yb, top + parapet, P[i * 2], P[i * 2 + 1], yb, top + parapet, st, 0, u);
-      if (s0) { // one row of the shop layer, stretched down to the pavement
+      if (sh) { // one row of the shop layer, stretched down to the pavement
         wall(P[j * 2], P[j * 2 + 1], y0 - 0.6, shop, P[i * 2], P[i * 2 + 1], y0 - 0.6, shop, 10, 0, u); const row = (tint + i) & 3, u0 = ((tint >> 1) + j) & 3, w4 = Math.max(1, Math.round(L / 4.4)) / 4;
         bm.uv.splice(bm.uv.length - 8, 8, u0 / 4, row / 4, u0 / 4 + w4, row / 4, u0 / 4 + w4, (row + 1) / 4, u0 / 4, (row + 1) / 4);
         for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; }
