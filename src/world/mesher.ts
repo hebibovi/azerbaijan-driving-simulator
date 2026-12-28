@@ -75,7 +75,7 @@ export function earclip(p: ArrayLike<number>, n: number): number[] {
 }
 
 // steppe, urban, grass, forest, crop, sand, industrial, water, plaza, rock, sea, scrub
-const COVER: [number, number, number][] = [[178, 160, 122], [158, 152, 138], [116, 134, 74], [84, 108, 60], [158, 148, 92], [208, 190, 148], [146, 140, 130], [62, 104, 120], [172, 166, 154], [140, 130, 116], [96, 116, 112], [142, 136, 96]];
+const COVER: [number, number, number][] = [[178, 160, 122], [158, 152, 138], [108, 122, 74], [82, 102, 60], [158, 148, 92], [208, 190, 148], [146, 140, 130], [62, 104, 120], [172, 166, 154], [140, 130, 116], [96, 116, 112], [142, 136, 96]];
 const TREED = [0.004, 0.26, 0.42, 1, 0.03, 0, 0, 0, 0.04, 0, 0, 0.08];
 type RGB = [number, number, number];
 const STYLE_TINT: RGB[][] = [
@@ -113,7 +113,33 @@ export function terrainOf(env: Env, sub = 0) {
   const line = (src: Float32Array, o: number, st: number, i: number) => { const f = (i - PAD) / k, c = Math.floor(f + 1e-6), t = Math.max(0, f - c), g = (q: number) => (q < 0 ? 2 * src[o] - src[o + st] : q > cw - 1 ? 2 * src[o + (cw - 1) * st] - src[o + (cw - 2) * st] : src[o + q * st]); return cub(g(c), g(c + 1), g(c + 2), g(c + 3), t); };
   for (let j = 0; j < cw; j++) for (let i = 0; i < w; i++) T[j * w + i] = line(C, j * cw, 1, i);
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) H[j * w + i] = line(T, i, w, j);
+  if (pack) level(H, w, step, PAD, pack, cx, cz, X, Z);
   return { n, w, step, H, pad: PAD, /* valid a little beyond the border too */ at: (x: number, z: number) => gridHeight(H, w, 0, step, x + PAD * step, z + PAD * step) };
+}
+
+/** Metres of slope between a road's level bed and the untouched hillside. */
+const BANK = 14;
+/** A road on a hillside is cut into it: across its width the ground takes the height of the middle of the road, beside it a bank leads back to the
+ *  hillside. Along the road nothing changes. The roads of the chunks around count too, so chunks agree at their borders; at the border of a pack,
+ *  whose neighbour may not be loaded, the bed fades out. */
+function level(H: Float32Array, w: number, step: number, PAD: number, pack: Pack, cx: number, cz: number, X: number, Z: number) {
+  const B = H.slice(), sum = new Float32Array(w * w), wt = new Float32Array(w * w), most = new Float32Array(w * w), size = pack.tn * pack.region.tstep;
+  // the smooth hillside itself, straight from the survey points, so that it can be asked beyond this chunk
+  const cs = pack.region.tstep, pw = pack.tn + 3, K = pack.heights, Ox = X - pack.x0, Oz = Z - pack.z0, top = pw - 1, cub = (a: number, b: number, c: number, d: number, t: number) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  const at = (x: number, z: number) => { const f = Math.min(top - 1, Math.max(0, (x + Ox) / cs + 1)), g = Math.min(top - 1, Math.max(0, (z + Oz) / cs + 1)), i = Math.floor(f), j = Math.floor(g), row = (v: number) => { const o = Math.min(top, Math.max(0, v)) * pw; return cub(K[o + Math.max(0, i - 1)], K[o + i], K[o + i + 1], K[o + Math.min(top, i + 2)], f - i); }; return cub(row(j - 1), row(j), row(j + 1), row(j + 2), g - j); };
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const r of pack.chunks.get(cx + di + ',' + (cz + dj))?.roads ?? []) {
+    if (r.cls > 7) continue; const hw = roadWidth(r.cls, r.oneway, r.link) / 2 + (r.cls <= 4 ? 2.6 : 1.4), R = hw + step * 0.75, far = R + BANK, P = r.pts, ox = di * CHUNK, oz = dj * CHUNK;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      if (r.bridge && r.bridge[i / 2] && r.bridge[i / 2 + 1]) continue; const ax = P[i] + ox, az = P[i + 1] + oz, bx = P[i + 2] + ox - ax, bz = P[i + 3] + oz - az, l2 = bx * bx + bz * bz; if (l2 < 1e-4) continue;
+      const u0 = Math.max(0, Math.ceil((Math.min(ax, ax + bx) - far) / step + PAD)), u1 = Math.min(w - 1, Math.floor((Math.max(ax, ax + bx) + far) / step + PAD)), v0 = Math.max(0, Math.ceil((Math.min(az, az + bz) - far) / step + PAD)), v1 = Math.min(w - 1, Math.floor((Math.max(az, az + bz) + far) / step + PAD));
+      for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
+        const x = (u - PAD) * step, z = (v - PAD) * step, t = Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / l2)), qx = ax + bx * t, qz = az + bz * t, d = Math.hypot(x - qx, z - qz); if (d >= far) continue;
+        const e = Math.max(0, d - hw), k = Math.max(0, 1 - Math.max(0, d - R) / BANK), g = k * k * (3 - 2 * k), m = g / (0.02 + e * e * e * 0.05 + d * d * 0.0004), q = v * w + u;
+        sum[q] += m * at(qx, qz); wt[q] += m; if (g > most[q]) most[q] = g;
+      }
+    }
+  }
+  for (let v = 0; v < w; v++) for (let u = 0; u < w; u++) { const q = v * w + u; if (!wt[q]) continue; const x = X + (u - PAD) * step - pack.x0, z = Z + (v - PAD) * step - pack.z0, edge = Math.min(1, Math.max(0, Math.min(x, z, size - x, size - z) / 40)); H[q] = B[q] + (sum[q] / wt[q] - B[q]) * most[q] * edge; }
 }
 
 export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
@@ -164,8 +190,8 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     return pack.cover[Math.min(pack.cn - 1, Math.max(0, j)) * pack.cn + Math.min(pack.cn - 1, Math.max(0, i))];
   };
   // which road covers each 2 m cell, so kerbs are not drawn where carriageways run into each other
-  const GC = CHUNK / 2, own = near ? new Uint16Array(GC * GC) : null;
-  if (own) roads.forEach((r, id) => { const hw = roadWidth(r.cls, r.oneway, r.link) / 2, P = r.pts; for (let i = 0; i + 3 < P.length; i += 2) { const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], L = Math.hypot(dx, dz) || 1, k = Math.ceil(L / 1.6); for (let c = 0; c <= k; c++) for (let o = -hw; o <= hw + 0.01; o += Math.min(1.6, hw)) { const u = (P[i] + (dx * c) / k - (dz / L) * o) / 2 | 0, v = (P[i + 1] + (dz * c) / k + (dx / L) * o) / 2 | 0; if (u < 0 || v < 0 || u >= GC || v >= GC) continue; const q = v * GC + u; own[q] = own[q] === 0 || own[q] === id + 1 ? id + 1 : 65535; } } });
+  const GC = CHUNK / 2, plan = new Uint16Array(GC * GC), own = near ? plan : null, rows: number[] = [];
+  roads.forEach((r, id) => { const hw = roadWidth(r.cls, r.oneway, r.link) / 2, P = r.pts; for (let i = 0; i + 3 < P.length; i += 2) { const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], L = Math.hypot(dx, dz) || 1, k = Math.ceil(L / 1.6); for (let c = 0; c <= k; c++) for (let o = -hw; o <= hw + 0.01; o += Math.min(1.6, hw)) { const u = (P[i] + (dx * c) / k - (dz / L) * o) / 2 | 0, v = (P[i + 1] + (dz * c) / k + (dx / L) * o) / 2 | 0; if (u < 0 || v < 0 || u >= GC || v >= GC) continue; const q = v * GC + u; plan[q] = plan[q] === 0 || plan[q] === id + 1 ? id + 1 : 65535; } } });
   // a lamp must not stand in a sign or hide a board or a light from the drivers it is for
   const posts = (env.infra?.items ?? []).filter((q) => q.kind === K.sign || q.kind === K.signal || q.kind === K.stop), clearView = (x: number, z: number) => !posts.some((q) => Math.hypot(q.x - x, q.z - z) < 3) && !(env.infra?.boards ?? []).some((q) => { const dx = q.x - x, dz = q.z - z, f = dx * Math.sin(q.yaw) - dz * Math.cos(q.yaw), s = dx * Math.cos(q.yaw) + dz * Math.sin(q.yaw); return f > -3 && f < 45 && Math.abs(s) < 3.5; });
   let rid = 0;
@@ -189,7 +215,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     const ext = (i: number, j: number) => { if (!edge0(q[i * 2]) && !edge0(q[i * 2 + 1])) return; const dx = q[i * 2] - q[j * 2], dz = q[i * 2 + 1] - q[j * 2 + 1], l = Math.hypot(dx, dz) || 1; q[i * 2] += (dx / l) * 0.8; q[i * 2 + 1] += (dz / l) * 0.8; };
     if (q.length >= 4) { ext(0, 1); ext(q.length / 2 - 1, q.length / 2 - 2); }
     const N = q.length / 2, urban = !r.unpaved && r.cls >= 1 && r.cls <= 6 && !r.link && [1, 8, 2].includes(coverAt(q[N - (N % 2)] ?? q[0], q[N - (N % 2) + 1] ?? q[1]));
-    let lastRow = 0; let lastW = 0; const sw = hw + (r.cls <= 4 ? 2.6 : 1.4); let pl: number[] | null = null, pr: number[] | null = null, py = 0, sinceLamp = 12;
+    let sinceTree = 5, treeSide = 1; let lastRow = 0; let lastW = 0; const sw = hw + (r.cls <= 4 ? 2.6 : 1.4); let pl: number[] | null = null, pr: number[] | null = null, py = 0, sinceLamp = 12;
     for (let i = 0; i < N; i++) {
       const x = q[i * 2], z = q[i * 2 + 1];
       let dx0 = 0, dz0 = 0, dx1 = 0, dz1 = 0;
@@ -208,6 +234,10 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       if (near && urban) {
         for (const u of [-sw, -hw, hw, sw]) { walk.pos.push(x + rx * u, y(u) - 0.03, z + rz * u); walk.a4.push(u, qs[i], sw, 0); }
         { const b = walk.n - 4, a = lastW; if (i) for (let q = 0; q < 3; q++) walk.idx.push(a + q, a + q + 1, b + q, a + q + 1, b + q + 1, b + q); lastW = b; }
+      }
+      if (urban && r.cls <= 5) { // where a row of street trees could stand: along the outer edge of the pavement, in turns left and right
+        sinceTree += i ? qs[i] - qs[i - 1] : 0;
+        if (sinceTree > 8.5 && e0 > 15 && e1 > 15 && d < 0.05) { sinceTree = 0; treeSide = -treeSide; const o_ = treeSide * (hw + (r.cls <= 4 ? 2.2 : 1.5)), px = x + rx * o_, pz = z + rz * o_, on = px > 0 && pz > 0 && px < CHUNK && pz < CHUNK ? plan[(pz / 2 | 0) * GC + (px / 2 | 0)] : 0; if ((on === 0 || on === rid) && clearView(px, pz) && !real.some((q) => Math.hypot(q.x - px, q.z - pz) < 2.5)) rows.push(px, pz, r.pts.length * 7 + Math.round(r.pts[0])); }
       }
       if (urban) {
         const gap = i ? qs[i] - qs[i - 1] : 0; sinceLamp += gap;
@@ -290,6 +320,11 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(L * px)), R = Math.ceil((hw + 1.2) * px);
     for (let c = 0; c <= k; c++) { const x = Math.round((p[i] + ((p[i + 2] - p[i]) * c) / k) * px), y = Math.round((p[i + 1] + ((p[i + 3] - p[i + 1]) * c) / k) * px); for (let v = Math.max(0, y - R); v <= Math.min(TN - 1, y + R); v++) for (let u = Math.max(0, x - R); u <= Math.min(TN - 1, x + R); u++) occ[v * TN + u] |= 4; }
   }
+  // paving reaches from the pavement to the house fronts along town streets
+  const pave = new Float32Array(near ? TN * TN : 0); if (near) for (const { r, p, hw } of lines) if (r.cls >= 1 && r.cls <= 6 && !r.link && !r.unpaved) for (let i = 0; i < p.length - 2; i += 2) {
+    if (![1, 8].includes(coverAt(p[i], p[i + 1]))) continue; const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), k = Math.max(1, Math.ceil(L * px)), W = (hw + (r.cls <= 4 ? 11 : 6)) * px, R = Math.ceil(W);
+    for (let c = 0; c <= k; c++) { const X = (p[i] + ((p[i + 2] - p[i]) * c) / k) * px, Y = (p[i + 1] + ((p[i + 3] - p[i + 1]) * c) / k) * px; for (let v = Math.max(0, Math.round(Y) - R); v <= Math.min(TN - 1, Math.round(Y) + R); v++) for (let u = Math.max(0, Math.round(X) - R); u <= Math.min(TN - 1, Math.round(X) + R); u++) { const q = Math.min(1, W - Math.hypot(u - X, v - Y)); if (q > pave[v * TN + u]) pave[v * TN + u] = q; } }
+  }
   if (env.infra) infrastructure(env.infra);
   const tex = new Uint8Array(TN * TN * 4), cs = pack ? pack.region.cstep : 62.5, cm = CHUNK / cs, cg = new Uint8Array((cm + 1) ** 2);
   for (let j = 0; j <= cm; j++) for (let i = 0; i <= cm; i++) cg[j * (cm + 1) + i] = coverAt(i * cs, j * cs);
@@ -298,6 +333,7 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     const fx = Math.min(cm - 1e-4, (x / (TN - 1)) * cm), fy = Math.min(cm - 1e-4, (y / (TN - 1)) * cm), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * (cm + 1) + i;
     const A = COVER[cg[k]], B = COVER[cg[k + 1]], C = COVER[cg[k + cm + 1]], D = COVER[cg[k + cm + 2]], n1 = hash(wx, wz), n2 = Math.sin(wx * 0.021 + Math.sin(wz * 0.017) * 2) * Math.sin(wz * 0.019 + Math.sin(wx * 0.013) * 2), g = 0.93 + n1 * 0.1 + n2 * 0.06, t = (y * TN + x) * 4;
     for (let c = 0; c < 3; c++) tex[t + c] = Math.min(255, ((A[c] * (1 - u) + B[c] * u) * (1 - v) + (C[c] * (1 - u) + D[c] * u) * v) * g);
+    if (near && pave[y * TN + x] > 0) { const q = pave[y * TN + x], v = g * 0.5 + 0.5; tex[t] += (150 * v - tex[t]) * q; tex[t + 1] += (146 * v - tex[t + 1]) * q; tex[t + 2] += (140 * v - tex[t + 2]) * q; }
     if (occ[y * TN + x] & 8) { const v = 96 * g; tex[t] = v; tex[t + 1] = v; tex[t + 2] = v * 1.02; }
     tex[t + 3] = 255 - shade[y * TN + x] * 118;
   }
@@ -403,16 +439,23 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
   const cellStart = new Uint32Array(CELLS * CELLS + 1); cells.forEach((c, i) => (cellStart[i + 1] = cellStart[i] + c.length));
 
   // ---------------------------------------------------------------- vegetation
+  /** soft shadow of a tree on the ground */
+  function spot(x: number, z: number, s: number, kind: number) {
+    const R = (kind === 0 ? 2.6 : 1.5) * s * px, X = (x + sx * 2.6 * s) * px, Z = (z + sz * 2.6 * s) * px;   // soft ground shadow
+      for (let v = Math.max(0, Math.floor(Z - R)); v <= Math.min(TN - 1, Math.ceil(Z + R)); v++) for (let u = Math.max(0, Math.floor(X - R)); u <= Math.min(TN - 1, Math.ceil(X + R)); u++) { const d = Math.hypot(u - X, v - Z) / R, i = (v * TN + u) * 4 + 3; if (d < 1.2) tex[i] = Math.max(120, tex[i] - 95 * Math.min(1, 1.2 - d)); }
+  }
   const trees: number[] = [];
+  if (o.trees > 0) for (let i = 0; i < rows.length; i += 3) { // a street has one kind of tree: broad crowns, or palms by the sea
+    const x = rows[i], z = rows[i + 1], y = at(x, z), h = Math.abs(rows[i + 2]) % 7, cell = (a: number, b: number) => occ[Math.min(TN - 1, Math.max(0, Math.round((z + b) * px))) * TN + Math.min(TN - 1, Math.max(0, Math.round((x + a) * px)))] & 10; if (y < SEA + 1 || x < 2 || z < 2 || x > CHUNK - 2 || z > CHUNK - 2 || cell(0, 0) || cell(1.7, 0) || cell(-1.7, 0) || cell(0, 1.7) || cell(0, -1.7) || rng.n() > 0.35 + o.trees) continue; if (stationsNear(x + cx * CHUNK, z + cz * CHUNK, 60).some((q) => onPad(q, x + cx * CHUNK, z + cz * CHUNK, 3))) continue;
+    const kind = pack?.region.key === 'a' && y < SEA + 9 && h < 4 ? 2 : 0, s = (kind === 0 ? 1.1 : 0.95) + rng.n() * 0.35; trees.push(x, y - 0.05, z, s, kind); if (near) spot(x, z, s, kind);
+  }
   if (o.trees > 0) {
     const pads = stationsNear((cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, 390), free = (x: number, z: number) => !pads.some((q) => onPad(q, x + cx * CHUNK, z + cz * CHUNK, 2.5)) && x > 3 && z > 3 && x < CHUNK - 3 && z < CHUNK - 3 && !(occ[Math.round(z * px) * TN + Math.round(x * px)] & 30);
     // kinds: 0 broadleaf, 1 cypress, 2 palm (seafront only), 3 bush
     const add = (x: number, z: number, bush = false) => {
       const y = at(x, z); if (y < SEA + 1.3 || !free(x, z)) return; const k = rng.n(), coast = near && pack?.region.key === 'a' && y < SEA + 9;
       const kind = bush ? 3 : coast && k > 0.55 ? 2 : k < 0.28 ? 1 : 0, s = 0.75 + rng.n() * 0.6; trees.push(x, y - 0.1, z, s, kind);
-      if (!near || kind === 3) return; const R = (kind === 0 ? 2.6 : 1.5) * s * px, X = (x + sx * 2.6 * s) * px, Z = (z + sz * 2.6 * s) * px;   // soft ground shadow
-      for (let v = Math.max(0, Math.floor(Z - R)); v <= Math.min(TN - 1, Math.ceil(Z + R)); v++) for (let u = Math.max(0, Math.floor(X - R)); u <= Math.min(TN - 1, Math.ceil(X + R)); u++) { const d = Math.hypot(u - X, v - Z) / R, i = (v * TN + u) * 4 + 3; if (d < 1.2) tex[i] = Math.max(120, tex[i] - 95 * Math.min(1, 1.2 - d)); }
-    };
+      if (near && kind !== 3) spot(x, z, s, kind); };
     for (const { r, p, hw } of lines) if (r.cls >= 1 && r.cls <= 6 && !r.link && near) { let acc = 0;
       for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L = Math.hypot(dx, dz) || 1; acc += L; if (acc < 9 / o.trees) continue; acc = 0; if (![1, 2, 8, 3].includes(coverAt(p[i], p[i + 1]))) continue; const sd = rng.n() < 0.5 ? 1 : -1; add(p[i] - (dz / L) * sd * (hw + 3.4), p[i + 1] + (dx / L) * sd * (hw + 3.4)); } }
     const tries = Math.round(620 * o.trees * (near ? 1 : 0.35));

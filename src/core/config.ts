@@ -2,12 +2,12 @@ export type ProfileId = 'low' | 'medium' | 'high';
 export interface Profile {
   id: ProfileId; /** pixels at full sharpness, and the fewest while the game is playable */ maxPx: number; minPx: number; targetFps: number;
   /** metres */ view: number; near: number; farPlane: number;
-  trees: number; lamps: boolean; texN: number; facade: number; aniso: number; shadows: 0 | 1024 | 2048; traffic: number; antialias: boolean; farCells: number; /** falling drops or flakes at the heaviest: Low only hints at them */ drops: number;
+  trees: number; lamps: boolean; texN: number; facade: number; aniso: number; shadows: 0 | 1024 | 2048; traffic: number; /** on the pavements at the busiest hour */ people: number; antialias: boolean; farCells: number; /** falling drops or flakes at the heaviest: Low only hints at them */ drops: number;
 }
 export const PROFILES: Record<ProfileId, Profile> = {
-  low: { id: 'low', maxPx: 1600 * 900, minPx: 1280 * 720, targetFps: 30, view: 950, near: 320, farPlane: 14000, trees: 0.6, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 0, traffic: 4, antialias: true, farCells: 48, drops: 140 },
-  medium: { id: 'medium', maxPx: 1920 * 1080, minPx: 1440 * 810, targetFps: 40, view: 1150, near: 420, farPlane: 20000, trees: 0.7, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 1024, traffic: 6, antialias: true, farCells: 64, drops: 1000 },
-  high: { id: 'high', maxPx: 2560 * 1440, minPx: 1600 * 900, targetFps: 55, view: 1340, near: 500, farPlane: 28000, trees: 0.65, lamps: true, texN: 256, facade: 512, aniso: 16, shadows: 2048, traffic: 22, antialias: true, farCells: 80, drops: 2400 },
+  low: { id: 'low', maxPx: 1600 * 900, minPx: 1280 * 720, targetFps: 30, view: 950, near: 320, farPlane: 14000, trees: 0.6, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 0, traffic: 4, people: 16, antialias: true, farCells: 48, drops: 140 },
+  medium: { id: 'medium', maxPx: 1920 * 1080, minPx: 1440 * 810, targetFps: 40, view: 1150, near: 420, farPlane: 20000, trees: 0.7, lamps: true, texN: 256, facade: 512, aniso: 8, shadows: 1024, traffic: 6, people: 26, antialias: true, farCells: 64, drops: 1000 },
+  high: { id: 'high', maxPx: 2560 * 1440, minPx: 1600 * 900, targetFps: 55, view: 1340, near: 500, farPlane: 28000, trees: 0.65, lamps: true, texN: 256, facade: 512, aniso: 16, shadows: 2048, traffic: 22, people: 48, antialias: true, farCells: 80, drops: 2400 },
 };
 export interface Caps { webgl2: boolean; renderer: string; software: boolean; memory: number | null; cores: number; maxTex: number; recommended: ProfileId; reason: string }
 
