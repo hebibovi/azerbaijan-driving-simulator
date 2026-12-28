@@ -9,7 +9,8 @@ import { type ChunkMesh, type Geo, LN } from './mesher';
 import type { ToWorker } from './chunk.worker';
 import type { Far, Manifest } from './pack';
 
-interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; lit: THREE.Texture; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[] }
+/** more than ever stand within reach */ const NEAR_TREES = 400;
+interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; /** broad and narrow trees of a near block, with their full matrices */ trees: { im: THREE.InstancedMesh; kind: number; m: Float32Array; hid: boolean }[]; lit: THREE.Texture; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[] }
 export interface StreamStats { chunks: number; pending: number; texMB: number; geoMB: number; built: number; hits: number; misses: number; errors: number; meshMs: number }
 
 /** Order and level of detail of chunks around a point. Pure: unit-tested. */
@@ -47,6 +48,17 @@ export class Streamer {
     if (q.gen === this.gen) this.ready.push(d.mesh!);
   }
   private night = false;
+  private close: THREE.InstancedMesh[] = []; private closeAt = { x: NaN, z: 0 };
+  /** Trees near the car get their full crown, all others the light one: the full crowns are drawn from one mesh per kind. */
+  private crowns(x: number, z: number) {
+    if (Math.hypot(x - this.closeAt.x, z - this.closeAt.z) < 12) return; this.closeAt = { x, z }; const R = this.profile.near / 4.5, X = Math.floor(x / CHUNK) * CHUNK, Z = Math.floor(z / CHUNK) * CHUNK, n = [0, 0], c = new THREE.Color();
+    if (!this.close.length) for (const k of [0, 1]) { const im = new THREE.InstancedMesh(this.treeGeo[k], this.mats.tree, NEAR_TREES); im.setColorAt(0, c); im.frustumCulled = false; im.castShadow = this.profile.shadows > 0; this.close.push(im); this.root.add(im); }
+    for (const s of this.slots.values()) for (const q of s.trees) {
+      const A = q.im.instanceMatrix.array as Float32Array, ox = s.cx * CHUNK, oz = s.cz * CHUNK, out = x < ox - R || z < oz - R || x > ox + CHUNK + R || z > oz + CHUNK + R; if (out && !q.hid) continue; q.hid = !out; A.set(q.m); q.im.instanceMatrix.needsUpdate = true; if (out) continue; const to = this.close[q.kind], B = to.instanceMatrix.array as Float32Array, C = to.instanceColor!.array, D = q.im.instanceColor!.array;
+      for (let i = 0; i < q.im.count && n[q.kind] < NEAR_TREES; i++) { const o = i * 16; if (Math.hypot(ox + q.m[o + 12] - x, oz + q.m[o + 14] - z) > R) continue; const k = n[q.kind]++, p = k * 16; for (let e = 0; e < 16; e++) B[p + e] = q.m[o + e]; B[p + 12] += ox - X; B[p + 14] += oz - Z; for (let e = 0; e < 3; e++) C[k * 3 + e] = D[i * 3 + e]; for (let e = 0; e < 12; e++) A[o + e] = 0; }
+    }
+    this.close.forEach((im, k) => { im.count = n[k]; im.visible = n[k] > 0; im.position.set(X, 0, Z); im.updateMatrix(); im.instanceMatrix.needsUpdate = true; im.instanceColor!.needsUpdate = true; });
+  }
   /** Show or hide the street-light dots after a change of time. */
   relight() { const on = lampsOn(); if (on === this.night) return; this.night = on; for (const s of this.slots.values()) if (s.glow) s.glow.visible = on; }
   /** Is everything needed to stand at this point loaded? */
@@ -55,7 +67,7 @@ export class Streamer {
   update(x: number, z: number, vx: number, vz: number, dt: number) {
     const { view, near } = this.profile, W = wanted(x, z, vx, vz, view, near), keep = new Set<string>(), now = performance.now();
     // finish at most one upload per frame to avoid hitches
-    const m = this.ready.shift(); if (m) this.install(m);
+    const m = this.ready.shift(); if (m) { this.install(m); this.closeAt.x = NaN; } this.crowns(x, z);
     for (const w of wanted(x, z, 0, 0, view + 220, near)) keep.add(w.key);
     // a failed chunk left behind is no longer needed: without this the network notice would stay for good
     if (this.retry.size) { const need = new Set(W.map((w) => w.key)); for (const k of this.retry.keys()) if (!keep.has(k) && !need.has(k)) this.retry.delete(k); if (!this.retry.size) this.onNet(true); }
@@ -85,7 +97,7 @@ export class Streamer {
   private install(m: ChunkMesh) {
     const key = chunkKey(m.cx, m.cz), prev = this.slots.get(key), g = new THREE.Group(), P = this.profile; g.position.set(m.cx * CHUNK, 0, m.cz * CHUNK);
     const tex = new THREE.DataTexture(m.tex as Uint8Array<ArrayBuffer>, m.texN, m.texN); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = P.aniso; tex.needsUpdate = true;
-    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RGFormat), glow: null, props: m.props, boards: m.boards };
+    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RGFormat), glow: null, trees: [], props: m.props, boards: m.boards };
     slot.lit.minFilter = slot.lit.magFilter = THREE.LinearFilter; slot.lit.needsUpdate = true; slot.texBytes += LN * LN * 2;
     const add = (geo: Geo | null, kind: 't' | 'r' | 'w' | 'c' | 'b', mat: THREE.Material, order: number) => { if (!geo) return null; slot.geoBytes += buf(geo); const q = new THREE.Mesh(this.geom(geo, kind), mat); q.renderOrder = order; q.receiveShadow = P.shadows > 0 && m.lod === 0 && kind !== 'b'; g.add(q); return q; };
     const own = <T extends THREE.Material>(q: T) => { slot.own.push(q); return q; };
@@ -97,9 +109,9 @@ export class Streamer {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     for (let t = 0; t < 4; t++) {
       const L: number[] = []; for (let i = 0; i < m.trees.length; i += 5) if (m.trees[i + 4] === t) L.push(i); if (!L.length) continue;
-      const im = new THREE.InstancedMesh(this.treeGeo[m.lod && t < 2 ? t + 4 : t], this.mats.tree, L.length);
+      const im = new THREE.InstancedMesh(this.treeGeo[t < 2 ? t + 4 : t], this.mats.tree, L.length);
       L.forEach((i, k) => { const s = m.trees[i + 3]; M.compose(new THREE.Vector3(m.trees[i], m.trees[i + 1], m.trees[i + 2]), q.setFromAxisAngle(up, i * 1.7), new THREE.Vector3(s, s * (0.9 + (i % 7) * 0.05), s)); im.setMatrixAt(k, M); const v = 0.78 + ((i * 37) % 45) / 100, h = ((i * 53) % 30) / 100; im.setColorAt(k, col.setRGB(v * (0.92 + h), v, v * 0.92)); });
-      im.computeBoundingSphere(); im.castShadow = P.shadows > 0 && m.lod === 0 && t < 3; g.add(im);
+      im.computeBoundingSphere(); im.castShadow = P.shadows > 0 && m.lod === 0 && t < 3; g.add(im); if (!m.lod && t < 2) slot.trees.push({ im, kind: t, m: new Float32Array(im.instanceMatrix.array), hid: false });
     }
     if (m.glow.length) { const n = m.glow.length / 3, tint = new Float32Array(n * 4); for (let i = 0; i < n; i++) tint.set([1, 0.62, 0.28, 1.9], i * 4); const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.glow, 3)); b.setAttribute('tint', new THREE.BufferAttribute(tint, 4)); b.computeBoundingSphere(); slot.glow = new THREE.Points(b, this.mats.glow); slot.glow.renderOrder = 6; slot.glow.visible = this.night; g.add(slot.glow); }
     if (prev) { // LOD swap: keep only the old buildings until the new ones have faded in
@@ -111,7 +123,7 @@ export class Streamer {
   private free(s: Slot) { this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit.dispose(); }
   private changed() { let t = 0, g = 0; for (const s of this.slots.values()) { t += s.texBytes; g += s.geoBytes; } this.stats.texMB = t / 1e6; this.stats.geoMB = g / 1e6; this.onChange(); }
   /** Drop everything and rebuild (profile change, context restore). */
-  reset(profile = this.profile, mats = this.mats) { this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }
+  reset(profile = this.profile, mats = this.mats) { for (const im of this.close) { this.root.remove(im); im.dispose(); } this.close = []; this.closeAt.x = NaN; this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }
   retryNow() { for (const r of this.retry.values()) r.at = 0; }
   dispose() { this.worker.terminate(); this.reset(); }
 }

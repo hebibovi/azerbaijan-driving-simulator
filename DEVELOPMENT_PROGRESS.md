@@ -1,6 +1,24 @@
 # Development progress
 
-Updated 2026-12-25.
+Updated 2026-12-28.
+
+## Jobs (v1.10.0, 2026-12-28)
+
+Main menu: Jobs, or the pause screen while driving. Seven trades: courier, food, cargo, taxi, repairs, rounds, medicine. Go to the place, stop beside the road, load or let the person in, drive to the next place, hand over, get paid.
+
+- 67 real places in and around Baku from Overture land use / OpenStreetMap (`tools/job_sites.json`). `tools/find_sites.ts` puts each on a road where a car can stop and works out all distances with the game's own road graph (`src/jobs/siteData.ts`). Places more than 400 m from such a road were left out.
+- Rules in `src/jobs/jobs.ts` (no drawing), connection to the game in `src/game/jobRun.ts`, screens in `src/ui/Jobs.tsx`, waiting goods and people in `src/world/waiting.ts`. Goods only come from places that would have them. The job under way and the history are in IndexedDB (`jobs`).
+- The orders themselves (who wants what) are made up; the places, roads and distances are real.
+- Not done: nobody has driven a job by hand, only scripts.
+
+## Picture (v1.10.0, 2026-12-28)
+
+- Colour: a film curve with deeper shade, cool shadows and warm lights, inside the normal shaders, no extra pass. New sun, sky and night values in `daytime.ts`.
+- Sky: clouds from one small texture made at the start, lit from the sun's side, with thin high clouds above. Deeper blue sea.
+- Streets: rows of trees along the pavements of town streets (palms near the sea), paving from the pavement to the house fronts, shade under the eaves. Tree positions are made up, not mapped. Full crowns only within 70 to 110 m of the car.
+- People (`src/world/people.ts`): 16 on Low, 26 on Medium, 48 on High, one draw call. Fewer at night and under cloud. They keep to the pavement and always step out of the way; they cannot be hit. None during races and lessons. They cast no shadow.
+- Hillside roads: the ground under a road is now level from side to side, with a bank beside it (`level` in `mesher.ts`), for the picture and the physics alike. In central Baku the sideways tilt fell from 5.5 to 1.8 degrees at the 90th percentile and from 17.8 to 6.2 at the 99th. Height along the road is almost unchanged. At the edge of a map pack (every few km) the old tilt remains over 40 m.
+- Cost on Low, five places in Baku: 73 to 97 draw calls, 140,000 to 203,000 triangles (before: 73 to 88 and 124,000 to 167,000). One frame at 1280 x 720 on a software renderer takes about 15% longer (140 against 122 ms). Not measured on a real integrated GPU.
 
 ## Road Trip (v1.9.0, 2026-12-25)
 

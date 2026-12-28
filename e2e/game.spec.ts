@@ -474,3 +474,10 @@ test('jobs: a repair is work on site, then the tools go back', async ({ page }) 
 test.describe('jobs on a phone', () => { for (const [w, h] of [[390, 844], [844, 390]]) test.describe(`${w}x${h}`, () => { test.use({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
   test('the panel covers no button and no gauge, and the board fits', async ({ page }) => { await boot(page); await jobGo(page, 'taxi'); const hits = await page.evaluate(() => { const a = document.querySelector('#job')!.getBoundingClientRect(); return [...document.querySelectorAll('.app button, .gauge, #minimap, .purse')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.left < a.right - 1 && b.right > a.left + 1 && b.top < a.bottom - 1 && b.bottom > a.top + 1; }).map((e) => e.id || e.className || e.textContent); }); expect(hits).toEqual([]); await page.evaluate(() => { __ads.gig!.end('gaveUp'); __ads.action('pause'); }); await page.click('#j-find'); expect(await page.evaluate(() => { const b = document.querySelector('#board')!; return b.scrollWidth - b.clientWidth; })).toBeLessThanOrEqual(0); });
 }); });
+test('street scene: people and trees are drawn, no shader fails, by day and by night', async ({ page }) => {
+  const bad: string[] = []; page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL/i.test(m.text())) bad.push(m.text().slice(0, 200)); });
+  await page.goto('/'); await page.click('#free-drive'); await page.click('#start-drive'); await page.waitForSelector('.gauge', { timeout: 60000 });
+  await page.waitForFunction(() => { const g = (window as any).__ads; g.onTime(12); return !g.pendingSpawn && g.people.all.filter((w: any) => w.on).length > 3 && g.people.mesh.visible && g.stream.close.some((m: any) => m.count > 0); }, null, { timeout: 60000 });
+  for (const h of [18.7, 23]) { await page.evaluate((h) => (window as any).__ads.onTime(h), h); await page.waitForTimeout(1200); }
+  expect(bad).toEqual([]);
+});

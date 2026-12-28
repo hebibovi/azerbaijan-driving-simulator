@@ -34,8 +34,8 @@ export const moonAt = (h: number) => sunAt(h + 12);
 
 type RGB = [number, number, number];
 interface Key { h: number; fog: number; top: RGB; sun: number; power: number; sky: number; ground: number; fill: number; night: number; warm: number; exposure: number }
-const NIGHT = { fog: 0x141a28, top: [0.004, 0.008, 0.022] as RGB, sun: 0x8fa6d6, power: 0.55, sky: 0x3d5078, ground: 0x24242b, fill: 1.5, night: 1, warm: 0, exposure: 1.15 };
-const DAY = { fog: 0xc3d3de, top: [0.13, 0.32, 0.62] as RGB, sun: 0xffedcf, power: 3.7, sky: 0xcfe0f0, ground: 0x8d7f68, fill: 1.75, night: 0, warm: 0, exposure: 1.02 };
+const NIGHT = { fog: 0x141a28, top: [0.004, 0.008, 0.022] as RGB, sun: 0x8fa6d6, power: 0.55, sky: 0x465a84, ground: 0x3a342f, fill: 2.1, night: 1, warm: 0, exposure: 1.15 };
+const DAY = { fog: 0xc6d3da, top: [0.085, 0.25, 0.58] as RGB, sun: 0xffe6bd, power: 4.1, sky: 0xc6daf2, ground: 0xa09078, fill: 1.95, night: 0, warm: 0, exposure: 1.02 };
 const KEYS: Key[] = [
   { h: 0, ...NIGHT }, { h: 4.8, ...NIGHT },
   { h: 5.6, fog: 0x565c7c, top: [0.02, 0.036, 0.1], sun: 0xa88fae, power: 0.4, sky: 0x6b769f, ground: 0x37353f, fill: 1.7, night: 0.86, warm: 0.55, exposure: 1.13 },
@@ -44,8 +44,8 @@ const KEYS: Key[] = [
   { h: 7.8, ...DAY, fog: 0xccd2d6, top: [0.115, 0.27, 0.54], sun: 0xffdcb0, power: 3.3, fill: 1.62, warm: 0.2 }, { h: 9.5, ...DAY, sun: 0xfff0da }, { h: 11, ...DAY }, { h: 15.5, ...DAY },
   { h: 17, ...DAY, fog: 0xd0cabb, sun: 0xffdca6, power: 3.5, fill: 1.62, warm: 0.2 },
   { h: 18, ...DAY, fog: 0xd9bd9e, top: [0.11, 0.24, 0.5], sun: 0xffc27d, power: 3.2, fill: 1.8, warm: 0.6 },
-  { h: 18.75, fog: 0xd08a62, top: [0.075, 0.13, 0.32], sun: 0xff8a45, power: 2.6, sky: 0xb79fb0, ground: 0x7a5d4c, fill: 2.1, night: 0.32, warm: 1, exposure: 1.08 },
-  { h: 19.2, fog: 0x9d655f, top: [0.042, 0.07, 0.19], sun: 0xff6f3c, power: 1.3, sky: 0x8a81a3, ground: 0x54454a, fill: 1.95, night: 0.64, warm: 1, exposure: 1.1 },
+  { h: 18.75, fog: 0xd59a74, top: [0.075, 0.13, 0.32], sun: 0xff9f62, power: 2.6, sky: 0xb79fb0, ground: 0x7a5d4c, fill: 2.1, night: 0.32, warm: 1, exposure: 1.08 },
+  { h: 19.2, fog: 0x9f7070, top: [0.042, 0.07, 0.19], sun: 0xff8a58, power: 1.3, sky: 0x8a81a3, ground: 0x54454a, fill: 1.95, night: 0.64, warm: 1, exposure: 1.1 },
   { h: 19.8, fog: 0x484062, top: [0.018, 0.03, 0.088], sun: 0x9a7fa0, power: 0.4, sky: 0x585c88, ground: 0x302b36, fill: 1.68, night: 0.9, warm: 0.5, exposure: 1.13 },
   { h: 20.8, ...NIGHT }, { h: 24, ...NIGHT },
 ];
@@ -63,6 +63,8 @@ export const ENV = {
   /** headlights of the player: position and strength (1 low, 2 high beam), direction */ uHL: { value: new THREE.Vector4() }, uHD: { value: new THREE.Vector2(0, -1) },
 };
 export const light = { sun: new THREE.Color(DAY.sun), power: DAY.power, sky: new THREE.Color(DAY.sky), ground: new THREE.Color(DAY.ground), fill: DAY.fill, exposure: DAY.exposure, dir: new THREE.Vector3(...SUN) };
+/** Share of the people that are out at an hour: few at night, most from morning to evening. */
+export const crowd = (h: number) => 0.12 + 0.88 * step(6, 8.5, h) * (1 - step(20, 23.5, h));
 /** Dark enough for headlights and street lamps. */
 export const lampsOn = () => ENV.uNight.value > 0.12;
 

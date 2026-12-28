@@ -92,9 +92,18 @@ function leafTexture() {
 
 const DITHER = `float bayer(vec2 p){ivec2 i=ivec2(p)&3;int v[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(v[i.y*4+i.x])+.5)/16.;}`;
 
+/** Clouds as a picture that repeats: r = how thick, g = the same, softer. Made once at the start; three samples of it replace a dozen sums per pixel of sky. */
+function cloudTexture() {
+  const n = 256, d = new Uint8Array(n * n * 2), F = new Float32Array(n * n), r = rng(23), sm = (t: number) => t * t * (3 - 2 * t);
+  for (let o = 0, c = 4, a = 0.52; o < 6; o++, c *= 2, a *= 0.5) { const L = Array.from({ length: c * c }, r), g = (i: number, j: number) => L[(j % c) * c + (i % c)]; for (let y = 0; y < n; y++) { const fy = (y / n) * c, j = fy | 0, v = sm(fy - j); for (let x = 0; x < n; x++) { const fx = (x / n) * c, i = fx | 0, u = sm(fx - i), q = (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v; F[y * n + x] += a * (o < 2 ? q : 1 - Math.abs(q * 2 - 1)); } } }
+  let lo = 1e9, hi = -1e9; for (const v of F) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (let i = 0; i < n * n; i++) { d[i * 2] = ((F[i] - lo) / (hi - lo)) * 255; } for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let s = 0; for (let b = -6; b <= 6; b += 3) for (let a = -6; a <= 6; a += 3) s += d[(((y + b + n) % n) * n + ((x + a + n) % n)) * 2]; d[(y * n + x) * 2 + 1] = s / 25; }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
 export class Materials {
   private fine: boolean;
-  noise = noiseTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
+  noise = noiseTexture(); clouds = cloudTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
   constructor(p: Profile) {
     this.fine = p.id !== 'low'; this.facade = facadeTexture(p.facade, p.aniso);
     this.bld = this.building(null);
@@ -127,6 +136,7 @@ export class Materials {
         if(ly<12.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
+        if(vWN.y<.45&&ly<12.5)bc*=1.-.34*smoothstep(-.035,-.002,vF.y);   // shade under the eaves
         if(vWN.y>.45)bc=mix(bc,SNOW,snowAt(vW.y)*.92);
         diffuseColor.rgb=bc;`).replace('#include <opaque_fragment>', `
         if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(1.-abs(dot(vd,wn)),3.);vec3 rf=reflect(vd,wn);vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
@@ -153,6 +163,8 @@ export class Materials {
         vec3 base=gt.rgb*(.72+.18*nz.r+.22*nz.g)*(.8+.4*n2);
         vec3 lawn=base*mix(vec3(1.),mix(vec3(.62,.72,.5),vec3(1.3,1.22,1.05),fn.r*.65+md.g*.35),.35+.65*near);
         vec3 dirt=base*(1.-near*.34*step(fn.b,.5))*(1.+near*.3*(fn.r-.5))*mix(vec3(.9,.92,.88),vec3(1.1,1.06,1.),md.g);
+        float pv=(1.-smoothstep(.13,.22,(gt.r-gt.b)/gt.r))*smoothstep(.17,.22,gt.r);
+        if(pv>.01){vec2 pq=vP/vec2(1.2,.6);pq.x+=.5*mod(floor(pq.y),2.);vec2 pt=abs(fract(pq)-.5),pi=floor(pq);float jt=smoothstep(.44,.49,max(pt.x,pt.y))*(1.-smoothstep(.05,.35,fw)),to=fract(sin(dot(pi,vec2(12.9,78.2)))*437.5)-.5;dirt=mix(dirt,gt.rgb*(.84+.16*nz.g+.08*nz.r)*(.86+.28*n2)*(1.+.16*to*(1.-smoothstep(.2,.9,fw)))*(1.-.3*jt),pv);}
         diffuseColor.rgb=mix(mix(dirt,lawn,gr)*(1.-.24*uWet),SNOW*(.88+.14*nz.g),snowAt(vWp.y)*(.8+.2*n2))*shade(gt.a,vG,uLit);`);
     };
     return m;
@@ -207,5 +219,5 @@ export class Materials {
     };
     return m;
   }
-  dispose() { this.facade.dispose(); this.noise.dispose(); this.leaves.dispose(); this.glow.dispose(); for (const m of [this.bld, this.conc, this.tree, this.terrainFar]) m.dispose(); }
+  dispose() { this.facade.dispose(); this.noise.dispose(); this.clouds.dispose(); this.leaves.dispose(); this.glow.dispose(); for (const m of [this.bld, this.conc, this.tree, this.terrainFar]) m.dispose(); }
 }
