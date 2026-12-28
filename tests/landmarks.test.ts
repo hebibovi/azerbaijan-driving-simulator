@@ -41,3 +41,11 @@ describe('the Old City', () => {
     for (const [a, b, , , t] of walls) if (a < -1060 /* houses across the edge keep their height */ && inOld(a, b) && Math.hypot(a + 1083, b - 3768) > 25) expect(t - G.terrain(a, b), `${a} ${b}`).toBeLessThan(24);
   });
 });
+describe('fronts of ordinary buildings', () => {
+  const c = new City(), [X, Z] = toWorld(49.8465, 40.3795); c.need(X, Z, 300, 512); const G = c.ground;
+  const quads = [...c.meshes.values()].flatMap((m) => { const b = m.bld!, o: { layer: number; x: number; y0: number; z: number; nx: number; nz: number; v: number[]; h: number }[] = []; for (let i = 0; i + 3 < b.pos.length / 3; i++) { const l = b.nor![i * 4 + 3]; if (l < 31.5 && l !== 10) continue; if (b.nor![i * 4 + 1] === 0) { const p = i * 3; o.push({ layer: l, x: (b.pos[p] + b.pos[p + 3]) / 2 + m.cx * CHUNK, z: (b.pos[p + 2] + b.pos[p + 5]) / 2 + m.cz * CHUNK, y0: b.pos[p + 1], h: b.pos[p + 7] - b.pos[p + 1], nx: b.nor![i * 4] / 127, nz: b.nor![i * 4 + 2] / 127, v: [b.uv![i * 2 + 1], b.uv![i * 2 + 5]] }); i += 3; } } return o; });
+  const of = (...l: number[]) => quads.filter((q) => l.includes(q.layer));
+  it('come in many kinds, with balconies and entrances', () => { expect(new Set(quads.map((q) => q.layer)).size).toBeGreaterThanOrEqual(8); expect(of(34).length).toBeGreaterThan(100); expect(of(35).length).toBeGreaterThan(50); expect(quads.every((q) => Number.isFinite(q.x + q.z + q.h) && q.layer < 40)).toBe(true); });
+  it('shops look on a street', () => { const shops = of(10, 39); expect(shops.length).toBeGreaterThan(30); let far = 0; for (const s of shops) { const r = G.nearestRoad(s.x + s.nx * 6, s.z + s.nz * 6, 40, (q) => q.cls >= 1 && q.cls <= 6); if (!r) far++; } expect(far / shops.length).toBeLessThan(0.05); });
+  it('balconies hang clear above the ground and show whole floors', () => { for (const q of of(34)) { if (G.get(Math.floor(q.x / CHUNK), Math.floor(q.z / CHUNK))) expect(q.y0 - G.terrain(q.x, q.z)).toBeGreaterThan(1.9); const f = Math.abs(q.v[0]) * 4; expect(Math.abs(f - Math.round(f))).toBeLessThan(0.12); } });
+});

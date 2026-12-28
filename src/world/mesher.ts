@@ -81,13 +81,13 @@ const COVER: [number, number, number][] = [[178, 160, 122], [158, 152, 138], [10
 const TREED = [0.004, 0.26, 0.42, 1, 0.03, 0, 0, 0, 0.04, 0, 0, 0.08];
 type RGB = [number, number, number];
 const STYLE_TINT: RGB[][] = [
-  [[226, 206, 168], [214, 190, 150], [234, 218, 186], [205, 184, 148]],     // classic limestone
-  [[206, 200, 188], [190, 186, 178], [214, 198, 172], [184, 192, 196]],     // panel
-  [[150, 180, 200], [130, 160, 178], [168, 190, 200], [120, 140, 156]],     // glass
-  [[228, 214, 188], [216, 196, 166], [236, 228, 210], [206, 186, 160]],     // house
-  [[176, 180, 182], [160, 168, 174], [190, 182, 168], [150, 160, 150]],     // industrial
-  [[214, 196, 160], [222, 206, 176], [200, 180, 146], [230, 216, 190]],     // stone
-  [[226, 216, 198], [206, 190, 164], [236, 232, 224], [190, 172, 150]],     // modern
+  [[224, 211, 184], [212, 196, 166], [232, 222, 200], [206, 194, 172]],     // classic limestone
+  [[208, 203, 193], [194, 191, 184], [212, 200, 180], [188, 194, 197]],     // panel
+  [[150, 176, 194], [134, 158, 174], [168, 186, 196], [124, 142, 156]],     // glass
+  [[228, 218, 198], [216, 202, 178], [236, 230, 216], [208, 194, 174]],     // house
+  [[176, 180, 182], [160, 168, 174], [190, 184, 172], [152, 160, 152]],     // industrial
+  [[214, 200, 172], [222, 210, 186], [202, 188, 162], [230, 220, 200]],     // stone
+  [[226, 219, 205], [208, 197, 178], [234, 231, 224], [192, 180, 163]],     // modern
   [[120, 168, 206], [120, 168, 206], [120, 168, 206], [120, 168, 206]],     // flame
   [[244, 244, 242], [244, 244, 242], [244, 244, 242], [244, 244, 242]],     // dome
   [[220, 208, 186], [200, 196, 190], [226, 214, 196], [188, 176, 160]],     // shop
@@ -368,11 +368,12 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     if (site) continue;       // has a model of its own (landmarkView.ts)
     if (!near && hh < 7 && Math.abs(ar) < 500) continue;       // mid LOD: small masses vanish into the ground tint
     const T4 = STYLE_TINT[st][tint & 3], vr = 0.92 + (tint >> 2) * 0.05, tc: RGB = [T4[0] * vr, T4[1] * vr, T4[2] * vr].map((v) => Math.min(255, v)) as RGB;
+    let fh = 3.1; // height of a floor in the picture of the front
     const wall = (x0: number, z0: number, yb0: number, yt0: number, x1: number, z1: number, yb1: number, yt1: number, layer: number, u0: number, u1: number) => {
       let nx = (z1 - z0) * sg, nz = -(x1 - x0) * sg; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const k = bm.n;
       bm.pos.push(x0, yb0, z0, x1, yb1, z1, x1, yt1, z1, x0, yt0, z0);
       for (let c = 0; c < 4; c++) { bm.nor.push(nx * 127, 0, nz * 127, layer); const f = c < 2 ? 0.72 : 1; bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, 255); }
-      bm.uv.push(u0, (yb0 - top) / 12.4, u1, (yb1 - top) / 12.4, u1, (yt1 - top) / 12.4, u0, (yt0 - top) / 12.4);
+      const v = fh * 4; bm.uv.push(u0, (yb0 - top) / v, u1, (yb1 - top) / v, u1, (yt1 - top) / v, u0, (yt0 - top) / v);
       sg > 0 ? bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2) : bm.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
     const roof = (Q: ArrayLike<number>, y: number, c: RGB, layer = 15) => {
@@ -391,21 +392,34 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
       if (st2) roof(P.map((v, i) => (i % 2 ? mz + (v - mz) * 0.43 : mx + (v - mx) * 0.43)), yb + 2.2, [74, 128, 56]);
       continue;
     }
+    /** which face of its kind this building has: texture layer (32 and up: see `building` in materials.ts) */
+    const kin = (tint * 7 + m * 5 + Math.round(Math.abs(ar))) >>> 0, face = old || !near && st !== 6 && st !== 1 ? st : st === 0 ? [0, 32, 38, 0, 32][kin % 5] : st === 1 ? (kin % 5 < 2 ? 36 : 1) : st === 2 ? (kin % 3 ? 2 : 37) : st === 6 ? (hh > 17 ? [33, 6, 33, 33, 37][kin % 5] : [6, 33, 37][kin % 3]) : st, stacks = near && !old && hh > 9 && (face === 1 || face === 36 || ((face === 33 || face === 6) && kin % 4 > 0) || (face === 0 && kin % 3 === 0));
     const parapet = near && !hip && hh > 8 ? 0.7 : 0;
     // street level: shops and entrances under flats and offices, on ground that is level enough
-    const shop = near && !hip && !old && hh > 9 && y1 - y0 < 1.6 && (st === 0 || st === 5 || st === 6 || st === 9 || (st === 1 && (tint & 1) === 1)) ? y1 + 3.7 : 0;
-    const cornice = near && !hip && hh > 7 && (st === 0 || st === 5);
+    const shop = near && !hip && !old && face !== 37 && hh > 9 && y1 - y0 < 1.6 && (st === 0 || st === 1 || st === 5 || st === 6 || st === 9) ? y1 + 3.7 : 0;
+    { const H = top - (shop || y1), n = Math.max(1, Math.round(H / 3.1)); if (st !== 4) fh = Math.min(4, Math.max(2.5, H / n)); } // whole floors: no window is cut by the ground
+    const cornice = near && !hip && hh > 7 && (st === 0 || st === 5 || face === 33);
     for (let i = 0, j = m - 1; i < m; j = i++) {
       const L = Math.hypot(P[i * 2] - P[j * 2], P[i * 2 + 1] - P[j * 2 + 1]), u = L < 2.2 ? 0.02 : Math.max(1, Math.round(L / 3.2)) / 4;
-      const sh = shop && L > 5, yb = sh ? shop : y0 - 0.6;
-      wall(P[j * 2], P[j * 2 + 1], yb, top + parapet, P[i * 2], P[i * 2 + 1], yb, top + parapet, st, 0, u);
-      if (sh) { // one row of the shop layer, stretched down to the pavement
-        wall(P[j * 2], P[j * 2 + 1], y0 - 0.6, shop, P[i * 2], P[i * 2 + 1], y0 - 0.6, shop, 10, 0, u); const row = (tint + i) & 3, u0 = ((tint >> 1) + j) & 3, w4 = Math.max(1, Math.round(L / 4.4)) / 4;
-        bm.uv.splice(bm.uv.length - 8, 8, u0 / 4, row / 4, u0 / 4 + w4, row / 4, u0 / 4 + w4, (row + 1) / 4, u0 / 4, (row + 1) / 4);
-        for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; }
+      const X0 = P[j * 2], Z0 = P[j * 2 + 1], X1 = P[i * 2], Z1 = P[i * 2 + 1], ux = (X1 - X0) / (L || 1), uz = (Z1 - Z0) / (L || 1), nx = uz * sg, nz = -ux * sg, sh = shop && L > 5, yb = sh ? shop : y0 - 0.6;
+      wall(X0, Z0, yb, top + parapet, X1, Z1, yb, top + parapet, face, 0, u);
+      if (sh) { // street level. Shops, in groups, only where the wall looks on a town street; elsewhere flats with an entrance
+        let street = false; for (const f of [0.25, 0.5, 0.75]) for (let d = 1.5; d < 9 && !street; d += 1.5) { const q = Math.round((Z0 + uz * L * f + nz * d) * px), t = Math.round((X0 + ux * L * f + nx * d) * px); if (q >= 0 && t >= 0 && q < TN && t < TN && pave[q * TN + t] > 0) street = true; }
+        const n = Math.max(1, Math.round(L / 4.4)), w = L / n; let at = 0, turn = (kin + i * 3) % 7; while (at < n) {
+          const trade = street && st !== 1 ? turn % 3 !== 2 : street && turn % 3 === 0, len = Math.min(n - at, trade ? 1 + ((turn * 5 + kin) % 4) : street ? 1 + (turn % 2) : n), lay = trade ? ((turn + kin) % 3 ? 39 : 10) : 35, row = (kin + turn) & 3, u0 = (kin + at + i) & 3; at += len;
+          wall(X0 + ux * w * (at - len), Z0 + uz * w * (at - len), y0 - 0.6, shop, X0 + ux * w * at, Z0 + uz * w * at, y0 - 0.6, shop, lay, 0, 0); bm.uv.splice(bm.uv.length - 8, 8, u0 / 4, row / 4, (u0 + len) / 4, row / 4, (u0 + len) / 4, (row + 1) / 4, u0 / 4, (row + 1) / 4); turn++;
+          for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; }
+        }
+      }
+      if (stacks && L > 10) { // balconies one above the other stand out from the wall
+        const n = Math.max(1, Math.round(L / 3.2)), w = L / n, D = 1.15, hi = top - 0.25, every = 3 + (kin % 3); for (let k = 1 + (kin >> 2) % 2; k < n - 1; k += every) {
+          const G = Math.max(y1, ...[0, 0.5, 1].map((e) => at(X0 + ux * w * (k + e) + nx * D, Z0 + uz * w * (k + e) + nz * D))), lo = top - Math.floor((top - Math.max(G + 2.2, yb)) / fh + 0.01) * fh; if (hi - lo < 5.8) continue; // clear of the ground, also on a slope
+          const a0 = X0 + ux * w * k, b0 = Z0 + uz * w * k, a1 = a0 + ux * w, b1 = b0 + uz * w, uu = ((k + kin) & 3) / 4; wall(a0 + nx * D, b0 + nz * D, lo, hi, a1 + nx * D, b1 + nz * D, lo, hi, 34, uu, uu + 0.25); wall(a0, b0, lo, hi, a0 + nx * D, b0 + nz * D, lo, hi, 34, uu, uu + 0.02); wall(a1 + nx * D, b1 + nz * D, lo, hi, a1, b1, lo, hi, 34, uu, uu + 0.02);
+          for (const [y, ny, f] of [[hi, 127, 0.92], [lo, -127, 0.45]]) { const q = bm.n; bm.pos.push(a0, y, b0, a1, y, b1, a1 + nx * D, y, b1 + nz * D, a0 + nx * D, y, b0 + nz * D); for (let c = 0; c < 4; c++) { bm.nor.push(0, ny, 0, 15); bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, 255); bm.uv.push(0.3, 0.3); } (sg > 0) === (ny > 0) ? bm.idx.push(q, q + 1, q + 2, q, q + 2, q + 3) : bm.idx.push(q, q + 2, q + 1, q, q + 3, q + 2); }
+        }
       }
       if (cornice && L > 4) {
-        let nx = (P[i * 2 + 1] - P[j * 2 + 1]) * sg / L, nz = -(P[i * 2] - P[j * 2]) * sg / L; const e = 0.45, X0 = P[j * 2] + nx * e, Z0 = P[j * 2 + 1] + nz * e, X1 = P[i * 2] + nx * e, Z1 = P[i * 2 + 1] + nz * e, t = top + parapet;
+        const e = 0.45, X0 = P[j * 2] + nx * e, Z0 = P[j * 2 + 1] + nz * e, X1 = P[i * 2] + nx * e, Z1 = P[i * 2 + 1] + nz * e, t = top + parapet;
         const strip = (q: number[][], n: number[], f: number) => { const k = bm.n; for (const v of q) { bm.pos.push(...v); bm.nor.push(n[0], n[1], n[2], 15); bm.col.push(...tc.map((c) => Math.min(255, c * f)), 255); bm.uv.push(0.3, 0.3); } sg > 0 ? bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2) : bm.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
         strip([[X0, t - 0.55, Z0], [X1, t - 0.55, Z1], [X1, t + 0.05, Z1], [X0, t + 0.05, Z0]], [nx * 127, 0, nz * 127], 1.08);
         strip([[P[j * 2], t - 0.7, P[j * 2 + 1]], [P[i * 2], t - 0.7, P[i * 2 + 1]], [X1, t - 0.55, Z1], [X0, t - 0.55, Z0]], [nx * 60, -100, nz * 60], 0.6);

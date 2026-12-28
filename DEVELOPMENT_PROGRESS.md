@@ -2,6 +2,13 @@
 
 Updated 2026-12-28.
 
+## Fronts of ordinary buildings (v1.13.0, 2026-12-28)
+
+- Eight more pictures of fronts (`facadeTexture` in `materials.ts`): arched classic, plaster, stone-clad tower, tiled panels, offices, balconies, ground floor with entrance, quieter shops. The kind is chosen per building from its mapped type and height; which one a real building has is not known.
+- Stacks of balconies stand out from the wall as real shapes (`mesher.ts`), near the car only.
+- Shops only where a wall looks on a town street, in groups, with entrances and barred windows between them. Names are general words, not real shops.
+- Floors are fitted to the height of the building, so the ground no longer cuts windows in half. Less yellow stone, less blue glass, dimmer shop windows at night.
+
 ## Old City (v1.12.0, 2026-12-28)
 
 - The double gate can be driven through: the mapped wall ran across its two passages and used to block the street. Openings, piers and collision are made to the mapped width.
@@ -16,7 +23,6 @@ Updated 2026-12-28.
 - Place and outline come from the map packs (OpenStreetMap, Overture Maps): `tools/find_landmarks.ts` writes `src/world/landmarkData.ts`. Shapes are built by code in `src/world/landmarks.ts` and drawn by `src/world/landmarkView.ts`; the ordinary block is left out in `mesher.ts`, its walls still stop the car.
 - The shapes are simplified and made from general knowledge, not from surveys or photographs of record: details, colours and the heights of domes, minarets and spires are approximate. Flag mast 195 m, flag 72 x 36 m, from press reports that differ a little.
 - Towers can be seen from 5 km, small buildings from the normal view distance. About 70,000 triangles for all of them together, one draw call each. Floodlit at night.
-- Not done: ordinary buildings keep their general facades.
 
 ## Jobs (v1.10.0, 2026-12-28)
 
