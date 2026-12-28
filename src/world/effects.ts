@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ENV, FOG, LAMP_GLSL, NIGHT_GLSL } from './daytime';
 
-const PUFFS = 90, MARKS = 700, SPRAY = 420;
+const PUFFS = 90, MARKS = 700, SPRAY = 700;
 /** The rear axle of a car on a wet road: place, direction and speed. */
 export interface Wake { x: number; y: number; z: number; yaw: number; v: number }
 /** Tyre smoke and skid marks, one draw call each. Positions are kept relative to `base`, which moves with the scene origin. */
@@ -21,13 +21,13 @@ export class Effects {
   private mist: THREE.Points;
   private makeMist() { const b = new THREE.BufferGeometry(), D = THREE.DynamicDrawUsage; b.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPRAY * 3), 3).setUsage(D)); b.setAttribute('age', new THREE.BufferAttribute(new Float32Array(SPRAY * 2).fill(1), 2).setUsage(D));
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: this.mat.uniforms.uH, uFog: { value: FOG }, uNight: ENV.uNight, uLamp: ENV.uLamp, uHL: ENV.uHL, uHD: ENV.uHD, uLampAt: ENV.uLampAt },
-      vertexShader: NIGHT_GLSL + LAMP_GLSL + 'attribute vec2 age;uniform float uH;varying float vA;varying vec3 vL;void main(){vec4 w=modelMatrix*vec4(position,1.),p=viewMatrix*w;float drop=step(.5,age.y);vA=(1.-age.x)*min(1.,age.x*14.+.25)*mix(.13,.5,drop)*fract(age.y*2.);vL=lampLight(w.xyz)+beam(w.xyz)*.35*uNight;gl_Position=projectionMatrix*p;gl_PointSize=age.x>=1.?0.:clamp(mix(.22+age.x*1.35,.03,drop)*uH/max(-p.z,.6),1.,200.);}',
+      vertexShader: NIGHT_GLSL + LAMP_GLSL + 'attribute vec2 age;uniform float uH;varying float vA;varying vec3 vL;void main(){vec4 w=modelMatrix*vec4(position,1.),p=viewMatrix*w;float drop=step(.5,age.y);vA=(1.-age.x)*min(1.,age.x*14.+.25)*mix(.085,.5,drop)*fract(age.y*2.);vL=lampLight(w.xyz)+beam(w.xyz)*.35*uNight;gl_Position=projectionMatrix*p;gl_PointSize=age.x>=1.?0.:clamp(mix(.16+age.x*1.1,.025,drop)*uH/max(-p.z,.6),1.,200.);}',
       fragmentShader: 'uniform vec3 uFog;uniform float uNight;varying float vA;varying vec3 vL;void main(){float d=length(gl_PointCoord-.5)*2.,a=smoothstep(1.,.05,d)*vA;if(a<.004)discard;gl_FragColor=vec4(uFog*mix(1.05,1.5,uNight)+vL,a);\n#include <colorspace_fragment>\n}' });
     const p = new THREE.Points(b, m); p.frustumCulled = false; p.renderOrder = 8.5; p.visible = false; this.group.add(p); return p; }
   private wv = new Float32Array(SPRAY * 3); private wl = new Float32Array(SPRAY); private wk = new Float32Array(SPRAY); private wi = 0; private left = 0; private due = 0;
   splash(dt: number, from: Wake[], wet: number) {
     if (dt <= 0) return; const P = this.mist.geometry.getAttribute('position') as THREE.BufferAttribute, A = this.mist.geometry.getAttribute('age') as THREE.BufferAttribute; if (from.length) this.due += dt; const share = 1 / Math.max(1, from.length * 0.6);
-    for (const w of from) { const v = Math.abs(w.v), k = Math.min(1, v / 24) * wet, fx = Math.sin(w.yaw), fz = -Math.cos(w.yaw), n = 260 * k * share * this.due + Math.random(); for (let q = 1; q < n; q++) {
+    for (const w of from) { const v = Math.abs(w.v), k = Math.min(1, v / 24) * wet, fx = Math.sin(w.yaw), fz = -Math.cos(w.yaw), n = 440 * k * share * this.due + Math.random(); for (let q = 1; q < n; q++) {
       const i = this.wi++ % SPRAY, side = Math.random() < 0.5 ? -0.74 : 0.74, off = side + (Math.random() - 0.5) * 0.24, drop = Math.random() < 0.45, up = (drop ? 1.2 + Math.random() * 2.2 : 0.5 + Math.random() * 1.1) * (0.35 + 0.65 * k), out = (Math.random() - 0.3) * Math.sign(side) * (drop ? 1.6 : 0.8), back = w.v * (drop ? 0.55 : 0.32) * (0.7 + Math.random() * 0.5), t = Math.random() * dt * w.v;
       P.setXYZ(i, w.x - fz * off - fx * t - this.base.x, w.y + 0.08 + Math.random() * 0.22, w.z + fx * off - fz * t - this.base.z); this.wv.set([fx * back - fz * out, up, fz * back + fx * out], i * 3); this.wl[i] = 1; this.wk[i] = drop ? 1.9 : 1.1; A.setY(i, (drop ? 0.5 : 0) + 0.49 * k); } this.left = 1.4; }
     if (this.due > 0.004) this.due = 0; if (!(this.mist.visible = this.left > 0)) return; this.left -= dt;

@@ -2,6 +2,17 @@
 
 Updated 2026-12-28.
 
+## Street visuals (v1.14.0, 2026-12-28)
+
+- Made-up houses, parked cars and lamps fill the empty ground along town streets (`src/world/infill.ts`, in the chunk worker; drawn instanced by `infillView.ts`): eight kinds, own size, colour and windows each, a simple shape far away. They are invented, not mapped. They keep off roads, mapped buildings, stations, parks, landmarks, the Old City and every place a task needs. They stop the car like other walls.
+- Surfaces: colour, normal and roughness pictures for asphalt, paving, brick, stone, plaster, concrete, gravel, grass and car dirt (`tools/pbr_textures.py`, computed, nothing licensed). Metalness is a value per part, not a picture.
+- Reflections: a live HDR cube of the street around the car instead of a stock HDRI; a planar mirror for the road (`src/game/mirrors.ts`), sharp in puddles and blurred on wet asphalt. New weather "after rain", now the one a game starts with; the grip is that of a dry road.
+- `src/game/post.ts`: bloom only from surfaces marked as light, beams of street lamps and headlights, shaded corners, ACES with cool shadows and warm light, blur towards the edges at speed. Light haze that grows with the distance.
+- Camera on a soft spring, wider view with speed, slight shake; the shake, the blur and most of the widening are off when the system asks for reduced motion.
+- Spray behind wheels, rain lit by lamps and headlights, more traffic and people.
+- Speed: four steps of effects (`src/game/tiers.ts`); the game climbs down while a frame takes too long, before it lowers the resolution. Ground is drawn after roads, so nothing hidden is shaded.
+- Not done: speed on a real graphics card was not measured, so 60 frames per second on an ordinary laptop is the aim, not a result. The new picture costs clearly more than v1.13.0.
+
 ## Cars and Flame Towers (v1.13.0, 2026-12-28)
 
 - Why the cars looked like clay: the converted meshes kept their shading normals in 1/24 steps, partly from the wrong surface; the mirrored street was painted with hard-edged blocks; the traffic cars drawn beyond 38 m had been simplified until the panels tore; and the near traffic wheels had lost their shape.

@@ -32,3 +32,5 @@ Map data © OpenStreetMap contributors and Overture Maps Foundation.
 Job places: Overture Maps 2026-12-16.0 land use, from OpenStreetMap (ODbL).
 
 Filling station positions: AllThePlaces (CC0), from the station finders of Azpetrol and LUKOIL, via Overture Maps 2026-12-16.0.
+
+Surface pictures (`public/data/pbr-*.webp`): computed by `tools/pbr_textures.py`, no outside material.

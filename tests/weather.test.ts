@@ -26,9 +26,9 @@ describe('weather changes', () => {
     run(high, 5, 'snow', BAKU); expect(high.now).toBe('rain'); expect(high.grip()).toBeGreaterThan(0.7);   // down the valley
   });
   it('by itself it visits every kind, holds each for minutes, never snows by the sea and always does in the mountains', () => {
-    for (const [y, seen] of [[BAKU, ['sunny', 'cloudy', 'rain', 'fog']], [SHEKI, ['sunny', 'cloudy', 'snow', 'fog']]] as const) { const w = new Weather(rng(9)), got = new Set<string>(); let k = w.kind, held = 0, least = 1e9; for (let i = 0; i < 6 * 3600 * 4; i++) { w.update(0.25, 'auto', y); got.add(w.kind); held += 0.25; if (w.kind !== k) { k = w.kind; least = Math.min(least, held); held = 0; } } expect([...got].sort()).toEqual([...seen].sort()); expect(least).toBeGreaterThan(149); }
+    for (const [y, seen] of [[BAKU, ['wet', 'sunny', 'cloudy', 'rain', 'fog']], [SHEKI, ['wet', 'sunny', 'cloudy', 'snow', 'fog']]] as const) { const w = new Weather(rng(9)), got = new Set<string>(); let k = w.kind, held = 0, least = 1e9; for (let i = 0; i < 6 * 3600 * 4; i++) { w.update(0.25, 'auto', y); got.add(w.kind); held += 0.25; if (w.kind !== k) { k = w.kind; least = Math.min(least, held); held = 0; } } expect([...got].sort()).toEqual([...seen].sort()); expect(least).toBeGreaterThan(149); }
   });
-  it('waits while the game is paused', () => { const w = new Weather(rng(2)); for (let i = 0; i < 9999; i++) w.update(1, 'auto', BAKU, true); expect(w.kind).toBe('sunny'); });
+  it('waits while the game is paused', () => { const w = new Weather(rng(2)); for (let i = 0; i < 9999; i++) w.update(1, 'auto', BAKU, true); expect(w.kind).toBe('wet'); });
   it('fog cuts the sight to about 200 m, rain and snow less, clouds hardly', () => { const see = (k: Kind, y = BAKU) => 3 / (0.00058 + at(k, y).haze); expect(see('fog')).toBeGreaterThan(150); expect(see('fog')).toBeLessThan(260); expect(see('snow', SHEKI)).toBeLessThan(700); expect(see('rain')).toBeLessThan(1500); expect(see('cloudy')).toBeGreaterThan(4000); expect(see('sunny')).toBeGreaterThan(see('cloudy')); });
 });
 describe('driving in the weather', () => {
@@ -39,13 +39,13 @@ describe('driving in the weather', () => {
     expect(turn('rain')).toBeLessThan(turn('sunny') * 0.9); expect(turn('snow', SHEKI)).toBeLessThan(turn('rain') * 0.75); expect(go('rain')).toBeLessThan(go('sunny')); expect(go('snow', SHEKI)).toBeLessThan(go('rain')); expect(go('snow', SHEKI)).toBeGreaterThan(5);
     const hill = { height: (_x: number, z: number) => -z * 0.15, walls: (flat as { walls: unknown }).walls } as never, c = new Car(hill), w = at('snow', SHEKI); c.place(0, 0, 0); for (let i = 0; i < 6 / DT; i++) { c.mu = w.grip(c.speed); c.step(C({ throttle: 1 })); } expect(c.speed).toBeGreaterThan(4);
   });
-  it('heavy rain bites more at speed; the dry road is exactly as before', () => { const w = at('rain'); expect(w.grip(33)).toBeLessThan(w.grip(10) - 0.08); for (const k of ['sunny', 'cloudy', 'fog'] as const) expect(at(k).grip(50)).toBe(1); });
+  it('heavy rain bites more at speed; the dry road is exactly as before', () => { const w = at('rain'); expect(w.grip(33)).toBeLessThan(w.grip(10) - 0.08); for (const k of ['wet', 'sunny', 'cloudy', 'fog'] as const) expect(at(k).grip(50)).toBe(1); expect(at('wet').damp).toBeGreaterThan(0.95); });
   it('grip never leaves a sensible range', () => { for (let wet = 0; wet <= 1; wet += 0.25) for (let cover = 0; cover <= 1; cover += 0.25) for (const y of [0, 480, 900]) for (const v of [0, 20, 60]) { const w = at('rain', y); w.wet = wet; w.cover = cover; expect(w.grip(v)).toBeGreaterThan(0.38); expect(w.grip(v)).toBeLessThanOrEqual(1); } });
 });
 describe('wipers and lamps follow the weather', () => {
   it('wipers start with the rain, obey the player, and are automatic again next time', () => {
     const s = new Signals(), up = (r: 0 | 1 | 2) => s.update(DT, false, 0, 0, r); up(0); expect(s.wipers).toBe(0); up(1); expect(s.wipers).toBe(1); up(2); expect(s.wipers).toBe(2); s.wipe(); up(2); expect(s.wipers).toBe(0); up(1); expect(s.wipers).toBe(0); up(0); up(1); expect(s.wipers).toBe(1); up(0); expect(s.wipers).toBe(0); s.wipe(); expect(s.wipers).toBe(1);
   });
-  it('speed and headlights suit it', () => { expect(KINDS.map((k) => at(k, k === 'snow' ? SHEKI : BAKU)).map((w) => [w.wipe, w.dim])).toEqual([[0, false], [0, false], [2, true], [0, true], [1, true]]); });
+  it('speed and headlights suit it', () => { expect(KINDS.map((k) => at(k, k === 'snow' ? SHEKI : BAKU)).map((w) => [w.wipe, w.dim])).toEqual([[0, false], [0, false], [0, false], [2, true], [0, true], [1, true]]); });
 });
-it('Low has only a hint of drops, the others up to thousands', () => { expect(PROFILES.low.drops).toBeLessThanOrEqual(150); expect(PROFILES.medium.drops).toBeGreaterThan(500); expect(PROFILES.high.drops).toBeGreaterThan(PROFILES.medium.drops); });
+it('Low has a few hundred drops, the others up to thousands', () => { expect(PROFILES.low.drops).toBeLessThanOrEqual(450); expect(PROFILES.medium.drops).toBeGreaterThan(500); expect(PROFILES.high.drops).toBeGreaterThan(PROFILES.medium.drops); });

@@ -8,6 +8,7 @@ const NU = { uNight: ENV.uNight, uLamp: ENV.uLamp, uShade: ENV.uShade, uHL: ENV.
 /** Shared 1 x 1 black light map for chunks without street lamps. */
 const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01)outgoingLight+=diffuseColor.rgb*(beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7*uLamp+.05*uNight));\n#include <opaque_fragment>';
 /** building shadows: afternoon ones in the alpha of the ground picture, morning ones in the light map */
+type Defined = THREE.Material & { defines?: Record<string, string> };
 const SHADE = 'uniform vec2 uShade;float shade(float a,vec2 g,sampler2D l){return max(.5,1.-(1.-a)*uShade.x-texture2D(l,g).g*.46*uShade.y);}\n';
 /** Wet ground. Puddles are smooth and mirror the street itself (the picture RoadMirror draws); the wet asphalt between them is rougher, so its reflection is dim and drawn out; what is dry does not mirror.
  *  `n` normal, `R` roughness of the dry surface, `pu` 0 damp .. 1 puddle, `k` how wet. */
@@ -16,17 +17,28 @@ float puddle(vec2 p,sampler2D noise,float low){float a=texture2D(noise,p*.021).g
 vec3 wetGround(vec3 dry,vec3 w,vec3 n,float R,float pu,float k,vec2 p,sampler2D noise){
  vec3 v=w-cameraPosition;float d=length(v);v/=d;float still=1.-smoothstep(30.,90.,d);
  n=normalize(mix(n,vec3(0.,1.,0.),pu*.94));
+ #ifndef PLAIN
  if(uRain>.02&&still>0.){vec2 r=texture2D(noise,p*.9+vec2(uT*.7,-uT*.5)).rg-texture2D(noise,p*.9-vec2(uT*.6,uT*.8)).gr;n.xz+=r*.05*uRain*still*pu;}
+ #endif
  float rough=mix(mix(R,.34,.75*k),.015,pu),c=clamp(dot(-v,n),0.,1.);float F=(.02+(1.-rough*.72)*pow(1.-c,4.6))*k*mix(.8,1.,pu);
  vec3 r=reflect(v,n);r.y=max(abs(r.y),.01);vec3 s=mix(mix(uSky*.86,uTop*1.35,clamp(r.y*1.7,0.,1.)),around(r,rough),uEnvK*.8);
+ #ifndef PLAIN
  if(uMirK>0.&&(uMirM*vec4(w,1.)).w>.05){float off=abs(dot(uMirP,vec4(w,1.))),m=1.-smoothstep(.3+d*.006,1.3+d*.012,off);
   if(m>0.){vec4 q=uMirM*vec4(w,1.);vec2 u=q.xy/q.w+n.xz*vec2(.11,.16)*(.3+.7*still);float l=rough*7.5,e=rough*.075;
+   #ifdef LITE
+   vec3 t=textureLod(uMir,u,l+.5).rgb*.6+textureLod(uMir,u+vec2(0.,e*1.6),l+1.).rgb*.4;
+   #else
    vec3 t=textureLod(uMir,u,l).rgb*.4+(textureLod(uMir,u+vec2(0.,e),l).rgb+textureLod(uMir,u-vec2(0.,e),l).rgb)*.22+textureLod(uMir,u+vec2(0.,e*2.3),l+.6).rgb*.16;
+   #endif
    vec2 b=smoothstep(vec2(-.02),vec2(.03),u)*smoothstep(vec2(1.02),vec2(.97),u);s=mix(s,t,m*b.x*b.y);}}
  s+=uSunC*uGlint*ggx(n,-v,uSunD,max(rough,.09))*.05;
+ #endif
+ #ifdef PLAIN
+ F*=.6;
+ #endif
  return mix(dry,min(s,vec3(30.)),clamp(F,0.,1.));}
 `;
-const WETU = { uMir: SURF.uMir, uMirM: SURF.uMirM, uMirP: SURF.uMirP, uMirK: SURF.uMirK, uRain: ENV.uRain, uT: ENV.uTime, uSky: { value: FOG }, uTop: ENV.uTop, uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint }, PBRU = { uPc: SURF.uPc, uPn: SURF.uPn, uEnvC: SURF.uEnvC, uEnvK: SURF.uEnvK };
+const WETU = { uMir: SURF.uMir, uMirM: SURF.uMirM, uMirP: SURF.uMirP, uMirK: SURF.uMirK, uRain: ENV.uRain, uT: ENV.uTime, uSky: { value: FOG }, uTop: ENV.uTop, uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint }, PBRU = { uPc: SURF.uPc, uPn: SURF.uPn, uEnvC: SURF.uEnvC, uEnvK: SURF.uEnvK, uFine: SURF.uFine };
 const GROUND_OUT = 'if(uWet>.01)outgoingLight=wetGround(outgoingLight,vWp,wN,gR,gPu,gK*(1.-snowAt(vWp.y)),vP,uNoise);\n' + GROUND_LIT;
 /** average colour of the tiles, so that a wall keeps the tint it had while it gets the grain of the material */
 const MEAN = 'const vec3 mPav=vec3(.312,.271,.217),mSto=vec3(.62,.505,.316),mPla=vec3(.677,.637,.56),mCon=vec3(.476,.456,.413),mGra=vec3(.326,.249,.158),mGrs=vec3(.066,.082,.02);\n';
@@ -123,7 +135,9 @@ function cloudTexture() {
 
 export class Materials {
   noise = noiseTexture(); clouds = cloudTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
+  /** Low and Medium: fewer looks at the pictures per pixel, the same materials */ private defs: Record<string, string>;
   constructor(p: Profile) {
+    this.defs = p.id === 'high' ? {} : { LITE: '' };
     [this.facade, this.relief] = facadeTexture(p.facade, p.aniso);
     this.bld = this.building(null);
     this.conc = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -186,27 +200,39 @@ export class Materials {
     return m;
   }
   /** `made`: the made-up houses of infillView.ts, whose size, colour and rows of windows come per copy */
+  /** Flat colours for cards that cannot keep up; the shaders are built again once. */
+  plain(on: boolean, all: THREE.Object3D) { if (on === 'PLAIN' in this.defs) return; if (on) this.defs.PLAIN = ''; else delete this.defs.PLAIN; all.traverse((o) => { const m = (o as THREE.Mesh).material as Defined | undefined; if (m?.defines === this.defs) m.needsUpdate = true; }); }
   building(fade: { value: number } | null, made = '') {
-    const m = new THREE.MeshLambertMaterial(), fac = this.facade, rel = this.relief;
+    const m = new THREE.MeshLambertMaterial(), fac = this.facade, rel = this.relief; (m as Defined).defines = this.defs;
     m.customProgramCacheKey = () => (made ? 'bm' : fade ? 'bf' : 'b');
     m.onBeforeCompile = (s) => {
       s.uniforms.uFac = { value: fac }; s.uniforms.uRel = { value: rel }; Object.assign(s.uniforms, PBRU, { uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint }); s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; Object.assign(s.uniforms, NU, WX, { uTop: ENV.uTop, uT: this.time }); if (fade) s.uniforms.uFade = fade;
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying float vM;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vM=bcol.a*255.;vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + SNOW_GLSL + PBR_GLSL + MEAN + 'uniform vec3 uTop,uSunD,uSunC;uniform float uT,uGlint;uniform mediump sampler2DArray uFac,uRel;varying float vM;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
-        float glass=0.,gR=.85;vec3 wN=normalize(vWN),bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.;if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}
-        if(ly<12.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
+        float glass=0.,gR=.85;vec3 wN=normalize(vWN),bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.;vec4 f=vec4(0.);if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}
+        if(ly<12.5){f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
         if(vWN.y<.45&&ly<12.5)bc*=1.-.34*smoothstep(-.035,-.002,vF.y);   // shade under the eaves
         if(vWN.y>.45)bc=mix(bc,SNOW,snowAt(vW.y)*.92);
         { // the material of the wall: brick, sawn limestone, plaster or concrete, with its grain and joints
           float tl=vM<8.5?floor(vM+.5):ly<.5||(ly>4.5&&ly<5.5)?3.:ly<1.5?5.:ly<2.5?-1.:ly<3.5?4.:ly<4.5?-1.:ly<12.5?4.:ly<14.5?-1.:5.,far=length(vW-cameraPosition),nk=1.-smoothstep(70.,170.,far),keep=step(0.,tl)*(1.-glass);
-          vec2 mu=vF*12.6/(tl>4.5?5.:tl>3.5?4.:tl>2.5?2.:1.9);vec3 a=pc(mu,max(tl,0.)),st=pn(mu,max(tl,0.));
-          if(tl>1.5&&tl<2.5){float pt=ly<12.5?dot(texture(uFac,vec3(vF,ly)).rgb,vec3(.33)):.9;bc=mix(bc,a*1.35*mix(vec3(1.),vB.rgb*1.5,.35)*smoothstep(.0,.85,pt),keep);}
+          vec2 mu=vF*12.6/(tl>4.5?5.:tl>3.5?4.:tl>2.5?2.:1.9);vec2 m1=dFdx(mu),m2=dFdy(mu),q1=dFdx(vF),q2=dFdy(vF);vec3 a=vec3(1.),st=vec3(0.,0.,.8);if(keep>.01){a=pcg(mu,tl,m1,m2);
+          #ifdef LITE
+          if(uFine>.5&&far<45.)
+          #else
+          if(nk>.01)
+          #endif
+          st=png(mu,tl,m1,m2);}
+          if(tl>1.5&&tl<2.5){float pt=ly<12.5?dot(f.rgb,vec3(.33)):.9;bc=mix(bc,a*1.35*mix(vec3(1.),vB.rgb*1.5,.35)*smoothstep(.0,.85,pt),keep);}
           else bc=mix(bc,bc*a/(tl>4.5?mCon:tl>3.5?mPla:mSto),keep*(.3+.5*nk));
           gR=mix(st.b,.06,glass);vec3 T=wN.y>.45?vec3(1.,0.,0.):normalize(vec3(-wN.z,0.,wN.x)+1e-5),Bt=wN.y>.45?vec3(0.,0.,1.):vec3(0.,1.,0.);
-          vec2 sl=st.xy*keep*(tl>3.5&&tl<4.5?.3:.75);if(ly<12.5)sl+=(texture(uRel,vec3(vF,ly)).rg*2.-1.)*.75;wN=bump(wN,T,Bt,sl*nk);
+          vec2 sl=st.xy*keep*(tl>3.5&&tl<4.5?.3:.75);
+          #ifndef PLAIN
+          if(uFine>.5&&ly<12.5&&nk>.01)sl+=(textureGrad(uRel,vec3(vF,ly),q1,q2).rg*2.-1.)*.75;
+          #endif
+          wN=bump(wN,T,Bt,sl*nk);
         }
         diffuseColor.rgb=bc;`).replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);').replace('#include <opaque_fragment>', `
         if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(clamp(1.-abs(dot(vd,normalize(wn))),0.,1.),3.);vec3 rf=reflect(vd,normalize(wn));vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));sk=mix(sk,around(rf,.12),uEnvK*.7*(1.-smoothstep(90.,260.,length(vW-cameraPosition))));sk+=uSunC*uGlint*ggx(wn,-vd,uSunD,.12)*.03*(1.-uNight);outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
@@ -224,27 +250,38 @@ export class Materials {
   }
   /** ground colour + baked shade for one chunk */
   terrain(tex: THREE.Texture, n: number, lit: THREE.Texture) {
-    const m = new THREE.MeshLambertMaterial({ map: tex }), noise = this.noise;
+    const m = new THREE.MeshLambertMaterial({ map: tex }), noise = this.noise; (m as Defined).defines = this.defs;
     m.customProgramCacheKey = () => 't';
     m.onBeforeCompile = (s) => {
       s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, WETU, PBRU, { uLit: { value: lit } });
       s.vertexShader = 'uniform float uN;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <uv_vertex>', 'vP=position.xz;vG=(.5+position.xz/500.*(uN-1.))/uN;');
       s.fragmentShader = NIGHT_GLSL + SHADE + SNOW_GLSL + PBR_GLSL + WET_GLSL + MEAN + 'vec3 wN;float gR=.9,gPu=0.,gK=0.;uniform sampler2D uNoise,uLit;varying vec2 vG;varying vec2 vP;varying vec3 vWp;' + '\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', 'if(gW>.01)normal=normalize(normal+(viewMatrix*vec4(gSl.x,0.,gSl.y,0.)).xyz*gW);wN=inverseTransformDirection(normal,viewMatrix);').replace('#include <opaque_fragment>', GROUND_OUT).replace('#include <map_fragment>', `vec2 gSl=vec2(0.);float gW=0.;vec4 gt=texture2D(map,vG);vec3 nz=texture2D(uNoise,vP*.21).rgb;float n2=texture2D(uNoise,vP*.013).g;
-        float fw=fwidth(vP.x)+fwidth(vP.y),near=1.-smoothstep(.04,.5,fw),gr=smoothstep(.0,.05,gt.g-gt.r*1.02);vec3 fn=texture2D(uNoise,vP*1.3).rgb,md=texture2D(uNoise,vP.yx*.057).rgb;
+        vec2 gx=dFdx(vP),gy=dFdy(vP);
+        float fw=fwidth(vP.x)+fwidth(vP.y),near=1.-smoothstep(.04,.5,fw),gr=smoothstep(.0,.05,gt.g-gt.r*1.02);
+        #ifdef LITE
+        vec3 fn=nz,md=vec3(n2);
+        #else
+        vec3 fn=texture2D(uNoise,vP*1.3).rgb,md=texture2D(uNoise,vP.yx*.057).rgb;
+        #endif
         vec3 base=gt.rgb*(.72+.18*nz.r+.22*nz.g)*(.8+.4*n2);
         vec3 lawn=base*mix(vec3(1.),mix(vec3(.62,.72,.5),vec3(1.3,1.22,1.05),fn.r*.65+md.g*.35),.35+.65*near);
         vec3 dirt=base*(1.-near*.34*step(fn.b,.5))*(1.+near*.3*(fn.r-.5))*mix(vec3(.9,.92,.88),vec3(1.1,1.06,1.),md.g);
         float pv=(1.-smoothstep(.13,.22,(gt.r-gt.b)/gt.r))*smoothstep(.17,.22,gt.r);
         if(pv>.01){vec2 pq=vP/vec2(1.2,.6);pq.x+=.5*mod(floor(pq.y),2.);vec2 pt=abs(fract(pq)-.5),pi=floor(pq);float jt=0.,to=fract(sin(dot(pi,vec2(12.9,78.2)))*437.5)-.5;dirt=mix(dirt,gt.rgb*(.86+.28*n2)*(1.+.12*to*(1.-smoothstep(.2,.9,fw))),pv);}
-        vec2 g1=vP/3.125,g2=vP/2.;vec3 tg=pc(g1,6.)/mGra,tl=pc(g2,7.)/mGrs,tp=pc(g1,1.)/mPav;float nr=1.-smoothstep(.06,.7,fw);
-        dirt*=mix(vec3(1.),mix(tg,tp,pv),.25+.7*nr);lawn*=mix(vec3(1.),min(tl,vec3(2.6)),.2+.55*nr);
-        vec3 s6=pn(g1,pv>.5?1.:6.),s7=pn(g2,7.);gSl=mix(s6.xy,s7.xy*.6,gr);gW=nr;gR=mix(s6.b,.95,gr);gK=mix(.3*uWet,uWet,pv)*(1.-.85*gr);gPu=puddle(vP,uNoise,-.03)*(1.-gr)*(.45+.55*pv);
+        vec2 g1=vP/3.125,g2=vP/2.;float nr=1.-smoothstep(.06,.7,fw);vec3 s6=vec3(0.,0.,.8),s7=vec3(0.,0.,.95);gR=.85;
+        if(gr<.97){float hard=step(.5,pv);vec3 tg=pcg(g1,hard>.5?1.:6.,gx/3.125,gy/3.125)/(hard>.5?mPav:mGra);dirt*=mix(vec3(1.),tg,(.25+.7*nr)*mix(1.,abs(pv*2.-1.),.6));if(uFine>.5&&nr>.02&&uWet+pv>.1)s6=png(g1,hard>.5?1.:6.,gx/3.125,gy/3.125);}
+        if(gr>.03){lawn*=mix(vec3(1.),min(pcg(g2,7.,gx*.5,gy*.5)/mGrs,vec3(2.6)),.2+.55*nr);
+          #ifndef LITE
+          if(uFine>.5&&nr>.02)s7=png(g2,7.,gx*.5,gy*.5);
+          #endif
+        }
+        gSl=mix(s6.xy,s7.xy*.6,gr);gW=nr;gR=mix(s6.b,.95,gr);gK=mix(.3*uWet,uWet,pv)*(1.-.85*gr);if(uWet>.15&&gr<.97)gPu=puddle(vP,uNoise,-.03)*(1.-gr)*(.45+.55*pv);
         diffuseColor.rgb=mix(mix(dirt,lawn,gr)*(1.-(.24+.18*pv+.2*gPu)*uWet),SNOW*(.88+.14*nz.g),snowAt(vWp.y)*(.8+.2*n2))*shade(gt.a,vG,uLit);`);
     };
     return m;
   }
   road(tex: THREE.Texture, n: number, walk: boolean, lit: THREE.Texture) {
-    const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: walk ? -1 : -2, polygonOffsetUnits: walk ? -2 : -6, depthWrite: !walk }), noise = this.noise;
+    const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: walk ? -1 : -2, polygonOffsetUnits: walk ? -2 : -6 }), noise = this.noise; (m as Defined).defines = this.defs;
     m.customProgramCacheKey = () => (walk ? 'w' : 'r');
     m.onBeforeCompile = (s) => {
       s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, WETU, PBRU, { uLit: { value: lit } });
@@ -257,7 +294,11 @@ export class Materials {
         diffuseColor.rgb=(pv*(.86+.18*nz.g+.1*(tone-.5)*(1.-smoothstep(.1,.6,fw)))-kerb*.03)*sh*(1.-(.3+.2*gPu)*uWet);diffuseColor.rgb=mix(diffuseColor.rgb,SNOW*(.88+.14*nz.g)*sh,snowAt(vWp.y)*.9);` : `
         float sh=shade(texture2D(map,vG).a,vG,uLit);vec3 nz=texture2D(uNoise,vP*.37).rgb;vec3 big=texture2D(uNoise,vP*.021).rgb;
         float u=vA.x,v=vA.y,hw=vA.z,ln=vA.w,d=min(vE.x,vE.y),fu=max(fwidth(u),1e-4),trk=0.;
-        vec2 aq=vP/3.125;float dirtR=step(ln,-.5);vec3 as=pc(aq,dirtR*6.),an=pn(aq,dirtR*6.),am=pc(vP.yx/7.8125+.37,0.);as=mix(as,am,.45*(1.-dirtR));as=mix(as,vec3(dot(as,vec3(.33))),.3)*1.75;float flat_=0.;
+        vec2 aq=vP/3.125;float dirtR=step(ln,-.5);vec3 as=pc(aq,dirtR*6.),an=pn(aq,dirtR*6.);
+        #ifndef LITE
+        as=mix(as,pc(vP.yx/7.8125+.37,0.),.45*(1.-dirtR));
+        #endif
+        as=mix(as,vec3(dot(as,vec3(.33))),.3)*1.75;float flat_=0.;
         vec3 c;
         if(ln<0.){c=pc(aq,6.)*(.85+.3*nz.g)*1.1*(1.-.18*smoothstep(.5,.0,abs(abs(u)-hw*.45)));}
         else if(ln>19.5){ // painted patches: 20 crossing, 21 stop line, 22 give way, 23 lane arrow, 24 parking bays

@@ -104,9 +104,9 @@ export class Streamer {
     slot.lit.minFilter = slot.lit.magFilter = THREE.LinearFilter; slot.lit.needsUpdate = true; slot.texBytes += LN * LN * 2;
     const add = (geo: Geo | null, kind: 't' | 'r' | 'w' | 'c' | 'b', mat: THREE.Material, order: number) => { if (!geo) return null; slot.geoBytes += buf(geo); const q = new THREE.Mesh(this.geom(geo, kind), mat); q.renderOrder = order; if (kind === 'b' || kind === 'c') q.layers.enable(MIRROR); if (kind !== 'w') q.layers.enable(AROUND); q.receiveShadow = P.shadows > 0 && m.lod === 0 && kind !== 'b'; g.add(q); return q; };
     const own = <T extends THREE.Material>(q: T) => { slot.own.push(q); return q; };
-    add(m.terrain, 't', own(this.mats.terrain(tex, m.texN, slot.lit)), -4);
-    if (m.walk) add(m.walk, 'w', own(this.mats.road(tex, m.texN, true, slot.lit)), -3);
-    if (m.road) add(m.road, 'r', own(this.mats.road(tex, m.texN, false, slot.lit)), -2);
+    add(m.terrain, 't', own(this.mats.terrain(tex, m.texN, slot.lit)), -4);   // last of the three: what lies under a road is never shaded
+    if (m.walk) add(m.walk, 'w', own(this.mats.road(tex, m.texN, true, slot.lit)), -4.5);
+    if (m.road) add(m.road, 'r', own(this.mats.road(tex, m.texN, false, slot.lit)), -4.6);
     add(m.conc, 'c', this.mats.conc, -5);
     slot.fade = { value: 0 }; slot.bld = add(m.bld, 'b', m.bld ? own(this.mats.building(slot.fade)) : this.mats.bld, -6); // buildings first: what they hide is then never shaded
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
@@ -116,7 +116,7 @@ export class Streamer {
       L.forEach((i, k) => { const s = m.trees[i + 3]; M.compose(new THREE.Vector3(m.trees[i], m.trees[i + 1], m.trees[i + 2]), q.setFromAxisAngle(up, i * 1.7), new THREE.Vector3(s, s * (0.9 + (i % 7) * 0.05), s)); im.setMatrixAt(k, M); const v = 0.78 + ((i * 37) % 45) / 100, h = ((i * 53) % 30) / 100; im.setColorAt(k, col.setRGB(v * (0.92 + h), v, v * 0.92)); });
       im.layers.enable(MIRROR); if (m.lod === 0) im.layers.enable(AROUND); im.computeBoundingSphere(); im.castShadow = P.shadows > 0 && m.lod === 0 && t < 3; g.add(im); if (!m.lod && t < 2) slot.trees.push({ im, kind: t, m: new Float32Array(im.instanceMatrix.array), hid: false });
     }
-    if (m.glow.length) { const n = m.glow.length / 3, tint = new Float32Array(n * 4); for (let i = 0; i < n; i++) tint.set([1, 0.62, 0.28, 1.9], i * 4); const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.glow, 3)); b.setAttribute('tint', new THREE.BufferAttribute(tint, 4)); b.computeBoundingSphere(); slot.glow = new THREE.Points(b, this.mats.glow); slot.glow.renderOrder = 6; slot.glow.layers.enable(MIRROR); slot.glow.visible = this.night; g.add(slot.glow); }
+    if (m.glow.length) { const n = m.glow.length / 3, tint = new Float32Array(n * 4); for (let i = 0; i < n; i++) tint.set([1, 0.66, 0.34, 1.15], i * 4); const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.glow, 3)); b.setAttribute('tint', new THREE.BufferAttribute(tint, 4)); b.computeBoundingSphere(); slot.glow = new THREE.Points(b, this.mats.glow); slot.glow.renderOrder = 6; slot.glow.layers.enable(MIRROR); slot.glow.visible = this.night; g.add(slot.glow); }
     if (prev) { // LOD swap: keep only the old buildings until the new ones have faded in
       if (prev.old) { this.free(prev.old); prev.old = null; }
       prev.group.children.filter((c) => c !== prev.bld).forEach((c) => (c.visible = false)); slot.old = prev;

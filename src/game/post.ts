@@ -35,7 +35,7 @@ export class Post {
       if(e>.01){float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));for(int i=1;i<7;i++)c+=texture2D(uT,vU-q*e*.085*(float(i)-j)/6.).rgb;c/=7.;}   // streaks run away from the middle, where the car stays sharp
       c*=texture2D(uAo,vU).r;c+=texture2D(uAir,vU).rgb;c+=texture2D(uGl,vU).rgb*uGlow;
       c=aces(c*uExp);float l=dot(c,vec3(.2126,.7152,.0722));
-      c=max(mix(vec3(l),c,1.1),0.);vec3 s=sqrt(c);s=mix(s,s*s*(3.-2.*s),.3);   // more contrast in the middle
+      c=max(mix(vec3(l),c,1.1),0.);vec3 s=sqrt(c);s=mix(s,s*s*(3.-2.*s),.3*smoothstep(.0,.35,l));s+=.017*exp(-s*9.);   // more contrast in the middle
       s=s*(1.-.018)+vec3(.012,.016,.024)*(1.-smoothstep(0.,.35,l));               // the darkest parts keep their detail
       c=s*s*mix(vec3(.9,1.,1.14),vec3(1.05,1.,.92),smoothstep(.02,.55,l));       // cool shadows, warm light
       c*=1.-.2*smoothstep(.35,1.,length(q*vec2(1.15,1.)))*(1.-.3*uNight);

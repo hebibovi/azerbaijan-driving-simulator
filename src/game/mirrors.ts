@@ -28,7 +28,7 @@ export class Surround {
   private rt: THREE.WebGLCubeRenderTarget[]; private cube: THREE.CubeCamera; private side = 0; private t = 0; private size = 0; private at = new THREE.Vector3();
   constructor() { this.rt = [0, 1].map(() => new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.cube = new THREE.CubeCamera(1.2, 900, this.rt[0]); this.cube.coordinateSystem = THREE.WebGLCoordinateSystem; this.cube.updateCoordinateSystem(); for (const c of this.cube.children) c.layers.set(AROUND); }
   render(R: THREE.WebGLRenderer, scene: THREE.Scene, x: number, y: number, z: number, T: Tier) {
-    const first = !SURF.uEnvK.value; if (this.size !== T.cube) { this.size = T.cube; this.side = 0; } if (!first && this.t++ % T.cubeEvery) return; const s = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false;
+    if (!T.cube) { SURF.uEnvK.value = 0; return; } const first = !SURF.uEnvK.value; if (this.size !== T.cube) { this.size = T.cube; this.side = 0; } if (!first && this.t++ % T.cubeEvery) return; const s = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false;
     do {
       if (this.side === 0) { this.at.set(x, y + 1.3, z); if (this.rt[1].width !== this.size) this.rt[1].setSize(this.size, this.size); } this.cube.position.copy(this.at); this.cube.updateMatrixWorld(true); const b = this.rt[1]; b.texture.generateMipmaps = this.side === 5; R.setRenderTarget(b, this.side); R.clear(); R.render(scene, this.cube.children[this.side] as THREE.PerspectiveCamera);
       if (++this.side === 6) { this.side = 0; this.rt.reverse(); SURF.uEnvC.value = this.rt[0].texture; SURF.uEnvK.value = 1; }
