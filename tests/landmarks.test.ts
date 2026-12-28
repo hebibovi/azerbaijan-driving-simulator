@@ -4,16 +4,17 @@ import { CHUNK, toWorld } from '../src/core/geo';
 import { SITES } from '../src/world/landmarkData';
 import { EXTRA, FOOT, KINDS, model } from '../src/world/landmarks';
 import { LandmarkView } from '../src/world/landmarkView';
+import { inOld } from '../src/world/mesher';
 import { City } from './city';
 
 const extra = EXTRA.map((e) => { const [x, z] = toWorld(e.lon, e.lat); return { id: e.id, kind: e.kind, x, z, h: e.h, ring: [] as number[] }; }), all = [...SITES, ...extra];
 describe('well-known buildings', () => {
-  it('has the 28 mapped ones, each with a model, and every model is used', () => { expect(SITES.length).toBe(28); expect(new Set(all.map((s) => s.id)).size).toBe(30); expect(new Set(all.map((s) => s.kind))).toEqual(new Set(KINDS)); });
+  it('has them all, each with a model, and every model is used', () => { expect(SITES.length).toBe(49); expect(new Set(all.map((s) => s.id)).size).toBe(51); expect(new Set(all.map((s) => s.kind))).toEqual(new Set(KINDS)); });
   it('models are sound, light, stand in the ground and keep to the mapped place and height', () => {
     let sum = 0; for (const s of all) { const k = model(s), n = k.n; sum += k.idx.length / 3; expect(k.idx.length / 3, s.id).toBeLessThan(9000); expect([k.pos, k.nor, k.uv, k.col].every((a) => a.every(Number.isFinite)), s.id).toBe(true); expect(k.idx.every((i) => i < n)).toBe(true); expect([k.nor.length, k.uv.length, k.col.length]).toEqual([n * 4, n * 2, n * 4]);
       let lo = 0, hi = 0, far = 0; for (let i = 0; i < k.pos.length; i += 3) { lo = Math.min(lo, k.pos[i + 1]); hi = Math.max(hi, k.pos[i + 1]); if (k.pos[i + 1] < 3) far = Math.max(far, Math.hypot(k.pos[i], k.pos[i + 2])); } expect(lo, s.id).toBeLessThan(-1.9); if (s.h > 60) expect(hi / s.h, s.id).toBeLessThan(s.id === 'heydarm' ? 9 : 1.15);
       if (s.ring.length) { let r = 0; for (let i = 0; i < s.ring.length; i += 2) r = Math.max(r, Math.hypot(s.ring[i], s.ring[i + 1])); expect(far - r, s.id).toBeLessThan(s.id === 'heydarm' ? 12 : 6); } }
-    expect(sum).toBeLessThan(80000);
+    expect(sum).toBeLessThan(100000);
   });
   it('the ordinary block is left out where a model stands, but a car still hits the walls', () => {
     const c = new City(); for (const s of SITES.filter((q) => ['hokumet', 'carpet', 'heydar', 'sirk'].includes(q.id))) { c.need(s.x, s.z, 5); const m = c.meshes.get(Math.floor(s.x / CHUNK) + ',' + Math.floor(s.z / CHUNK))!, cx = m.cx * CHUNK, cz = m.cz * CHUNK, P = m.bld!.pos; let on = 0, hit = 0;
@@ -25,5 +26,18 @@ describe('well-known buildings', () => {
     v.update(s.x, s.z, true); expect(at('flame1')!.visible && at('hilal')!.visible && at('icra')!.visible).toBe(true); expect(at('carpet')?.visible ?? false).toBe(false); expect(at('qala1')).toBeUndefined();
     c.need(s.x, s.z, 600); v.update(s.x, s.z, true); expect(at('qala1')!.visible).toBe(true); const y = Math.min(...Array.from({ length: w.ring.length / 2 }, (_, i) => c.ground.terrain(w.x + w.ring[i * 2], w.z + w.ring[i * 2 + 1]))); expect(Math.abs(at('qala1')!.position.y - y)).toBeLessThan(0.05);
     v.update(s.x + 9000, s.z, true); expect(v.group.children.length).toBe(0); v.dispose();
+  });
+});
+describe('the Old City', () => {
+  const c = new City(); c.need(-1330, 3760, 420); const G = c.ground, walls: number[][] = []; for (const m of c.meshes.values()) for (let k = 0; k < m.phys.edges.length; k += 5) { const e = m.phys.edges; walls.push([e[k] + m.cx * CHUNK, e[k + 1] + m.cz * CHUNK, e[k + 2] + m.cx * CHUNK, e[k + 3] + m.cz * CHUNK, e[k + 4]]); }
+  const gap = (x: number, z: number) => { const y = G.terrain(x, z); let d = Infinity; for (const [a, b, p, q, t] of walls) { if (t < y + 0.5) continue; const l = (p - a) ** 2 + (q - b) ** 2, s = l ? Math.max(0, Math.min(1, ((x - a) * (p - a) + (z - b) * (q - b)) / l)) : 0; d = Math.min(d, Math.hypot(a + (p - a) * s - x, b + (q - b) * s - z)); } return d; };
+  it('a car can drive through both passages of the double gate', () => { for (const L of [[[-1165.4, 3467.2], [-1166.3, 3474.3], [-1165.7, 3477.5], [-1165.4, 3483.8]], [[-1156.4, 3467.3], [-1156.4, 3483.5]]]) for (let i = 1; i < L.length; i++) for (let t = 0; t <= 1; t += 0.05) { const x = L[i - 1][0] + (L[i][0] - L[i - 1][0]) * t, z = L[i - 1][1] + (L[i][1] - L[i - 1][1]) * t; expect(gap(x, z), `${x} ${z}`).toBeGreaterThan(1.3); } });
+  it('the street along the foot of the wall stays free, and the wall stops a car elsewhere', () => {
+    let n = 0; for (const m of c.meshes.values()) for (const r of m.phys.roads) if (r.name === 'Kiçik Qala küçəsi') for (let i = 0; i < r.pts.length; i += 2) { const x = r.pts[i] + m.cx * CHUNK, z = r.pts[i + 1] + m.cz * CHUNK; if (x > -1340) continue; n++; expect(gap(x, z), `${x} ${z}`).toBeGreaterThan(1.8); } expect(n).toBeGreaterThan(20);
+    for (const [x, z] of [[-1509, 3720], [-1509, 3850], [-1240, 3486]]) { const d = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => Math.min(...Array.from({ length: 30 }, (_, i) => gap(x + a * i, z + b * i)))); expect(Math.min(...d)).toBeLessThan(1); }
+  });
+  it('is inside its edge, and has no tower blocks', () => {
+    for (const [x, z] of [[-1330, 3760], [-1400, 3760], [-1083, 3768], [-1160, 3520]]) expect(inOld(x, z)).toBe(true); for (const [x, z] of [[-1160, 3460], [-1544, 3692], [-1557, 3994], [-900, 3700], [-1260, 4058]]) expect(inOld(x, z)).toBe(false);
+    for (const [a, b, , , t] of walls) if (a < -1060 /* houses across the edge keep their height */ && inOld(a, b) && Math.hypot(a + 1083, b - 3768) > 25) expect(t - G.terrain(a, b), `${a} ${b}`).toBeLessThan(24);
   });
 });
