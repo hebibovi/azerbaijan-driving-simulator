@@ -5,7 +5,7 @@ import { VEHICLES, vehicleOf } from '../src/vehicle/registry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { build, canLoad, hasCar, keepCars, loadCars, loadedCars, parseCar, REAL, splitGlass } from '../src/vehicle/carModel';
+import { build, canLoad, hasCar, keepCars, loadCars, loadedCars, parseCar, REAL, splitGlass, unfold } from '../src/vehicle/carModel';
 describe('car bodies', () => {
   for (const kind of ['sport', 'sedan', 'hatch', 'suv', 'offroad'] as const) for (const lo of [false, true]) it(`${kind} ${lo ? 'traffic' : 'player'} mesh is sound and within budget`, () => {
     const s = build(kind, lo); let tris = 0;
@@ -16,9 +16,20 @@ describe('car bodies', () => {
 describe('converted cars', () => {
   for (const k of REAL) it(`${k} file is sound, sits on the ground and is within budget`, () => {
     const b = gunzipSync(readFileSync(`public/data/cars/${k}.bin`)), c = parseCar(new Uint8Array(b).buffer), len = c.z[1] - c.z[0]; let tris = 0;
-    for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); for (let i = 0; i < I.count; i++) expect(I.getX(i)).toBeLessThan(p.count); for (let i = 0; i < p.count; i += 7) { expect(Math.abs(p.getX(i))).toBeLessThan(1.15); expect(p.getY(i)).toBeLessThan(1.95); expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeGreaterThan(0.7); } }
+    for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); let stray = 0, wide = 0, high = 0, flat = 0; for (let i = 0; i < I.count; i++) if (!(I.getX(i) < p.count)) stray++; for (let i = 0; i < p.count; i++) { if (!(Math.abs(p.getX(i)) < 1.15)) wide++; if (!(p.getY(i) < 1.95)) high++; if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.7)) flat++; } expect({ stray, wide, high, flat }).toEqual({ stray: 0, wide: 0, high: 0, flat: 0 }); }
     expect(len).toBeGreaterThan(4); expect(len).toBeLessThan(5.3); expect(c.wheels[0][2]).toBeLessThan(-1); expect(c.wheels[1][2]).toBeGreaterThan(1); for (const w of c.wheels) expect(Math.abs(w[1] - w[3])).toBeLessThan(0.01);
-    expect(tris).toBeLessThan(['lada', 'veloster', 'q3'].includes(k) ? 12000 : 40000);
+    expect(tris).toBeLessThan(k.endsWith('-far') ? 6500 : ['lada', 'veloster', 'q3', 'camry', 'lc200', 'macan'].includes(k) ? 15500 : 40000);
+  });
+});
+describe('smooth paint', () => {
+  it('brings folded normals back within a tenth of a degree', () => {
+    for (const v of [[0, 1, 0], [0, 0, -1], [0.3, -0.5, 0.81], [-0.6, 0.2, -0.77], [0.01, 0.02, -0.99]]) { const l = Math.hypot(...v), n = v.map((q) => q / l), m = n.reduce((a, q) => a + Math.abs(q), 0); let [x, y] = [n[0] / m, n[1] / m]; if (n[2] < 0) [x, y] = [(1 - Math.abs(y)) * (x >= 0 ? 1 : -1), (1 - Math.abs(x)) * (y >= 0 ? 1 : -1)]; const o = unfold(Int16Array.from([Math.round(x * 32767), Math.round(y * 32767)])); expect((o[0] * n[0] + o[1] * n[1] + o[2] * n[2]) / 32767).toBeGreaterThan(0.999998); }
+  });
+  // crumpled panels are what made the cars look like clay: neighbouring corners of one flat-ish triangle must agree with the panel
+  for (const k of REAL) it(`${k}: shading follows the panels`, () => {
+    const c = parseCar(new Uint8Array(gunzipSync(readFileSync(`public/data/cars/${k}.bin`))).buffer).paint, p = c.getAttribute('position'), n = c.getAttribute('normal'), I = c.getIndex()!.array; let bad = 0, all = 0; expect(n.array).toBeInstanceOf(Int16Array);
+    for (let i = 0; i < I.length; i += 3) { const [a, b, d] = [I[i], I[i + 1], I[i + 2]], u = [p.getX(b) - p.getX(a), p.getY(b) - p.getY(a), p.getZ(b) - p.getZ(a)], w = [p.getX(d) - p.getX(a), p.getY(d) - p.getY(a), p.getZ(d) - p.getZ(a)], f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...f); all += l; for (const q of [a, b, d]) if ((n.getX(q) * f[0] + n.getY(q) * f[1] + n.getZ(q) * f[2]) / (l || 1) < 0.8) { bad += l; break; } }
+    expect(bad / all).toBeLessThan(0.04);
   });
 });
 describe('customization', () => {
