@@ -16,7 +16,7 @@ describe('car bodies', () => {
 describe('converted cars', () => {
   for (const k of REAL) it(`${k} file is sound, sits on the ground and is within budget`, () => {
     const b = gunzipSync(readFileSync(`public/data/cars/${k}.bin`)), c = parseCar(new Uint8Array(b).buffer), len = c.z[1] - c.z[0]; let tris = 0;
-    for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); for (let i = 0; i < I.count; i++) expect(I.getX(i)).toBeLessThan(p.count); for (let i = 0; i < p.count; i += 7) { expect(Math.abs(p.getX(i))).toBeLessThan(1.15); expect(p.getY(i)).toBeLessThan(1.95); expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeGreaterThan(0.7); } }
+    for (const g of [c.paint, c.trim, c.tail, c.wheel]) { const p = g.getAttribute('position'), n = g.getAttribute('normal'), I = g.getIndex()!; tris += (I.count / 3) * (g === c.wheel ? 4 : 1); let stray = 0, wide = 0, high = 0, flat = 0; for (let i = 0; i < I.count; i++) if (!(I.getX(i) < p.count)) stray++; for (let i = 0; i < p.count; i++) { if (!(Math.abs(p.getX(i)) < 1.15)) wide++; if (!(p.getY(i) < 1.95)) high++; if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.7)) flat++; } expect({ stray, wide, high, flat }).toEqual({ stray: 0, wide: 0, high: 0, flat: 0 }); }
     expect(len).toBeGreaterThan(4); expect(len).toBeLessThan(5.3); expect(c.wheels[0][2]).toBeLessThan(-1); expect(c.wheels[1][2]).toBeGreaterThan(1); for (const w of c.wheels) expect(Math.abs(w[1] - w[3])).toBeLessThan(0.01);
     expect(tris).toBeLessThan(k.endsWith('-far') ? 6500 : ['lada', 'veloster', 'q3', 'camry', 'lc200', 'macan'].includes(k) ? 15500 : 40000);
   });
