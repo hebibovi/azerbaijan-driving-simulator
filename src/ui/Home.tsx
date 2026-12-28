@@ -14,11 +14,14 @@ import type { Mission } from '../game/missions';
 import type { Trip } from '../trip/trip';
 import type { CityId } from '../trip/cities';
 import { type Pair, TripPlanner } from './Trips';
+import type { Job } from '../jobs/jobs';
+import { JobBoard } from './Jobs';
 import { MissionList } from './Missions';
 import { Coins, num } from './Upgrades';
 import free from './img/free.webp';
 import hero from './img/hero.webp';
 import map from './img/map.webp';
+import jobs from './img/jobs.webp';
 import mission from './img/mission.webp';
 import road from './img/road.webp';
 import school from './img/school.webp';
@@ -26,8 +29,9 @@ import sheki from './img/sheki.webp';
 import tour from './img/tour.webp';
 import trip from './img/trip.webp';
 
-export type View = 'home' | 'missions' | 'free' | 'trip' | 'tour' | 'career' | 'awards' | 'stats' | 'settings' | 'help';
+export type View = 'home' | 'jobs' | 'missions' | 'free' | 'trip' | 'tour' | 'career' | 'awards' | 'stats' | 'settings' | 'help';
 const D = {
+  case: 'M3 8h18v12H3zM8 8V4h8v4M3 13h18M12 11.500v3',
   home: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', garage: 'M4 11l2-5h12l2 5M3 11h18v6H3zM5 17v2.5M19 17v2.5M6.5 14h2M15.5 14h2', career: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.5a4 4 0 0 0 4 5M17 5h3.500a4 4 0 0 1-4 5M12 14v4M8 21h8M9.5 18h5', awards: 'M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.300L12 17.2 6.4 20.300l1.2-6.300L3 9.600l6.3-.8z', stats: 'M3 21h18M5 21v-6h3v6M10.5 21V11h3v10M16 21V8h3v13M4 10l6-5 4 2 6-5M16.5 2H20v3.5',
   play: 'M7 4l13 8-13 8z', pin: 'M12 22s7-7 7-12.500a7 7 0 0 0-14 0C5 15 12 22 12 22zM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', cap: 'M1 9l11-5 11 5-11 5zM6 11.500V17c3 3 9 3 12 0v-5.500M22 9.500V16', target: 'M12 3a9 9 0 1 0 9 9M12 7.500a4.5 4.5 0 1 0 4.5 4.500M12 12l8-8M17 3.500V7h3.5', eyes: 'M6.5 12a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM17.5 12a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM11 16.500h2M2.5 14.500L6 5h3l1.5 9M21.5 14.500L18 5h-3l-1.5 9',
   next: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-5 4-7 8-7s8 2 8 7', road: 'M8 3L3 21M16 3l5 18M12 3v3M12 10v4M12 18v3', fuel: 'M4 21V4h10v17M2.5 21h13M6.5 7h5v4h-5zM14 11h3v6a1.8 1.8 0 0 0 3.5 0V9l-3-3', tool: 'M14.5 6a4.5 4.5 0 0 1 6-3l-3 3 .5 2.5 2.5.5 3-3a4.5 4.5 0 0 1-6 6L8 21a2.5 2.5 0 0 1-4-4z', dist: 'M5 20c6 0 0-8 7-8s1-8 7-8', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
@@ -56,7 +60,7 @@ function useSpot(g: Game | null) {
 }
 function Tile({ id, k, img, title, sub, to, go }: { go: (v: View) => void; id: string; k: keyof typeof D; img: string; title: string; sub: Key; to?: View }) { const t = useT(); return <button className="h-tile" id={id} disabled={!to} onClick={() => to && go(to)}><i style={{ backgroundImage: `url(${img})` }} /><I k={k} /><span><b>{title}</b><small>{t(sub)}</small></span>{!to && <em>{t('soon')}</em>}</button>; }
 function Goals({ list, done, enter }: { list: Goal[]; done: Key; enter: (save?: boolean, to?: Goal) => void }) { const t = useT(), lang = useStore((s) => s.lang), log = useStore((s) => s.log); return <ul className="h-goals">{list.map((q) => <li key={q.id}><button data-goal={q.id} onClick={() => enter(false, q)}><span><b>{q[lang]}</b><small>{num(q.km, lang, q.km % 1 ? 1 : 0)} km, {dur(q.min * 60, t)}</small></span>{log.seen.includes(q.id) ? <em>✓ {t(done)}</em> : <I k="play" />}</button></li>)}</ul>; }
-export function Home({ g, place, pick, enter, garage, touch, options, first, job, journey }: { journey: (t: Trip) => void; first: View; job: (m: Mission) => void; g: Game | null; place: string; pick: (id: string) => void; enter: (save?: boolean, to?: Goal) => void; garage: () => void; touch: boolean; options: ReactNode }) {
+export function Home({ g, place, pick, enter, garage, touch, options, first, job, journey, work }: { work: (j: Job) => void; journey: (t: Trip) => void; first: View; job: (m: Mission) => void; g: Game | null; place: string; pick: (id: string) => void; enter: (save?: boolean, to?: Goal) => void; garage: () => void; touch: boolean; options: ReactNode }) {
   const t = useT(), lang = useStore((s) => s.lang), log = useStore((s) => s.log), coins = useStore((s) => s.career.coins), car = useStore((s) => s.car), hasSave = useStore((s) => s.hasSave), caps = useStore((s) => s.caps), online = useStore((s) => s.online), set = useStore((s) => s.set), open = useStore((s) => s.settings), [view, setView] = useState<View>(first), r = rank(log), spot = useSpot(g), body = useRef<HTMLDivElement>(null), from = useRef('');
   const go = (v: View) => { if (v !== 'home' && view === 'home') from.current = document.activeElement?.id ?? ''; setView(v); };
   useEffect(() => { if (view !== 'home') body.current?.focus(); else if (from.current) document.getElementById(from.current)?.focus(); }, [view]);
@@ -64,7 +68,7 @@ export function Home({ g, place, pick, enter, garage, touch, options, first, job
   const next = TRIPS.find((q) => !log.seen.includes(q.id)), found = GOALS.find((q) => q.id === log.seen[log.seen.length - 1]), show = found ?? GOALS.find((q) => q.id === 'sheki')!, name = log.name.trim() || t('driver');
   const [pair, setPair] = useState<Pair>(() => { const n = useStore.getState().trips.log[0], to = (next?.id ?? 'ganja') as CityId; return n && n.to !== to ? { from: n.to, to } : { from: 'baku', to }; });   // the next trip starts where the last one ended
   const rename = (s: string) => { const j = { ...useStore.getState().log, name: cleanName(s) }; set({ log: j }); void kvSet('journal', j); };
-  const titles: Record<View, string> = { home: '', missions: 'Missions', free: 'Free Drive', trip: 'Road Trip', tour: 'Tourism & Discovery', career: 'Career', awards: 'Achievements', stats: 'Statistics', settings: t('settings'), help: t('keys') };
+  const titles: Record<View, string> = { home: '', jobs: t('jTitle'), missions: 'Missions', free: 'Free Drive', trip: 'Road Trip', tour: 'Tourism & Discovery', career: 'Career', awards: 'Achievements', stats: 'Statistics', settings: t('settings'), help: t('keys') };
   const nav: [View | 'garage', keyof typeof D, string][] = [['home', 'home', 'Home'], ['garage', 'garage', 'Garage'], ['career', 'career', 'Career'], ['awards', 'awards', 'Achievements'], ['stats', 'stats', 'Statistics']];
   return <main className="home" data-view={view}>
     <div className="h-bg" style={{ backgroundImage: `url(${hero})` }} />
@@ -75,7 +79,7 @@ export function Home({ g, place, pick, enter, garage, touch, options, first, job
     </header>
     {view === 'home' ? <>
       <div className="h-tiles">
-        <Tile go={go} id="free-drive" k="play" img={free} title="Free Drive" sub="tFree" to="free" /><Tile go={go} id="road-trip" k="pin" img={trip} title="Road Trip" sub="tTrip" to="trip" /><Tile go={() => set({ school: true })} id="open-school" k="cap" img={school} title="Driving School" sub="tSchool" to="home" /><Tile go={go} id="missions" k="target" img={mission} title="Missions" sub="tMission" to="missions" /><Tile go={() => set({ highway: true })} id="open-highway" k="road" img={road} title="Highway Challenge" sub="tHighway" to="home" /><Tile go={go} id="tourism" k="eyes" img={tour} title="Tourism & Discovery" sub="tTour" to="tour" />
+        <Tile go={go} id="free-drive" k="play" img={free} title="Free Drive" sub="tFree" to="free" /><Tile go={go} id="road-trip" k="pin" img={trip} title="Road Trip" sub="tTrip" to="trip" /><Tile go={go} id="jobs" k="case" img={jobs} title="Jobs" sub="tJobs" to="jobs" /><Tile go={() => set({ school: true })} id="open-school" k="cap" img={school} title="Driving School" sub="tSchool" to="home" /><Tile go={go} id="missions" k="target" img={mission} title="Missions" sub="tMission" to="missions" /><Tile go={() => set({ highway: true })} id="open-highway" k="road" img={road} title="Highway Challenge" sub="tHighway" to="home" /><Tile go={go} id="tourism" k="eyes" img={tour} title="Tourism & Discovery" sub="tTour" to="tour" />
       </div>
       <div className="h-say"><p>Discover<b>Azerbaijan</b></p><span>{t('slogan')}</span></div>
       <Widgets g={g} place={place} />
@@ -89,6 +93,7 @@ export function Home({ g, place, pick, enter, garage, touch, options, first, job
       <header><button className="line" id="go-home" onClick={() => go('home')}>‹ {t('home')}</button><h2>{titles[view]}</h2></header>
       {view === 'free' && <><h3>{t('from')}</h3><div className="places">{PLACES.map((p) => <button key={p.id} aria-pressed={place === p.id} onClick={() => pick(p.id)}>{p[lang]}</button>)}</div><div className="row"><button className="big" id="start-drive" onClick={() => enter()}><I k="play" />{t('startDrive')}</button>{hasSave && <button className="line" id="resume-last" onClick={() => enter(true)}>{t('cont')}: {t('lastDrive').toLowerCase()}</button>}</div></>}
       {view === 'trip' && <TripPlanner g={g} pair={pair} set={setPair} start={journey} />}
+      {view === 'jobs' && <JobBoard take={work} resume={() => enter(true)} />}
       {view === 'missions' && <MissionList start={job} resume={() => enter(true)} />}
       {view === 'tour' && <><p>{t('tourIntro')} {t('tripIntro')} {t('realTime')}</p><Goals enter={enter} list={SIGHTS} done="discovered" /></>}
       {view === 'career' && <><label className="h-name">{t('yourName')}<input id="player-name" value={log.name} maxLength={16} placeholder={t('driver')} autoComplete="off" onChange={(e) => rename(e.target.value)} /></label>
