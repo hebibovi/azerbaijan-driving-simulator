@@ -23,7 +23,7 @@ Car models, all free downloads from BlenderKit under its Royalty Free licence un
 | Porsche Macan, also traffic | "Porsche Macan EV" | Rick Van Dyk |
 | Toyota Camry, traffic only | "NYPD Toyota Camry", without its police parts | Suzanne studio |
 
-Changes (`tools/convert_car.py`, `tools/fill_car.py`, `tools/far_car.py`): badges, number plates and cabins removed, meshes simplified, colours redone, gaps closed with a dark inner body. The Lexus LFA wears the wheels of the Mercedes SLS model. The source files are not kept in this repository.
+Changes (`tools/convert_car.py`, `tools/fill_car.py`, `tools/car_mesh.py`, `tools/far_car.py`): badges, number plates and cabins removed, meshes simplified, colours redone, gaps closed with a dark inner body, shading worked out again. The Camry in traffic wears the wheels of the Veloster model. The Lexus LFA wears the wheels of the Mercedes SLS model. The source files are not kept in this repository.
 
 Makers' names are trademarks of their owners. This project is not connected with or endorsed by any of them.
 

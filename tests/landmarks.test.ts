@@ -26,4 +26,9 @@ describe('well-known buildings', () => {
     c.need(s.x, s.z, 600); v.update(s.x, s.z, true); expect(at('qala1')!.visible).toBe(true); const y = Math.min(...Array.from({ length: w.ring.length / 2 }, (_, i) => c.ground.terrain(w.x + w.ring[i * 2], w.z + w.ring[i * 2 + 1]))); expect(Math.abs(at('qala1')!.position.y - y)).toBeLessThan(0.05);
     v.update(s.x + 9000, s.z, true); expect(v.group.children.length).toBe(0); v.dispose();
   });
+  it('flame towers: round skins, one sharp edge, a point on top and glass of their own', () => {
+    const g = new THREE.MeshBasicMaterial(), own = new THREE.MeshBasicMaterial(), v = new LandmarkView(new City().ground, g, 700, false, own), s = SITES.find((q) => q.id === 'flame1')!; v.update(s.x, s.z, true);
+    const f = v.group.children.filter((m) => m.name.startsWith('flame')) as THREE.Mesh[]; expect(f.length).toBeGreaterThan(0); for (const m of f) { expect(m.material).toBe(own); const p = m.geometry.getAttribute('position'), n = m.geometry.getAttribute('normal'); expect(n.array).toBeInstanceOf(Float32Array); let y = 0, r = 0, x = 0; for (let i = 0; i < p.count; i++) { expect(Number.isFinite(n.getX(i))).toBe(true); y = Math.max(y, p.getY(i)); } const top = [...Array(p.count).keys()].filter((i) => p.getY(i) > y - 0.01); for (const i of top) x += p.getX(i) / top.length; for (const i of top) r = Math.max(r, Math.abs(p.getX(i) - x)); expect(r).toBeLessThan(1.5); expect(y).toBeGreaterThan(155); expect(p.count).toBeLessThan(13000); }
+    expect((v.group.children.find((m) => !m.name.startsWith('flame')) as THREE.Mesh | undefined)?.material ?? g).toBe(g);
+  });
 });

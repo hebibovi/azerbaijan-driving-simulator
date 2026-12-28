@@ -4,7 +4,7 @@ import type { Site } from './landmarkData';
 // Models of well-known buildings, made from their mapped outline and height. No drawing objects here: only numbers, so it can be tested.
 type RGB = [number, number, number];
 type P3 = [number, number, number];
-/** Surfaces of the facade shader: 0 to 9 facades, 2 glass, 11 plain and lit by floodlights at night, 12 flame, 13 courses of stone, 15 plain. */
+/** Surfaces of the facade shader: 0 to 9 facades, 2 glass, 11 plain and lit by floodlights at night, 12 the glass of the Flame Towers (its own material), 13 courses of stone, 15 plain. */
 const GLASS = 2, STONE = 5, LIT = 11, FLAME = 12, COURSE = 13, PLAIN = 15, /** added to a facade: floodlit too */ NIGHT = 16;
 const DARK: RGB = [112, 128, 146];
 
@@ -108,11 +108,14 @@ const MAKE: Record<string, Make> = {
     stage(rect(cx, cz, 26, 17, f.yaw), H, H + 9, 2.6); stage(rect(cx, cz, 17, 11, f.yaw), H + 9, H + 15, 2); stage(rect(cx, cz, 9, 7, f.yaw), H + 15, H + 19, 1.4);
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, z] = f.at(u * (f.L - 11), v * (f.W - 11)); stage(rect(x, z, 15, 15, f.yaw), H, H + 6.5, 2.2); stage(rect(x, z, 8, 8, f.yaw), H + 6.5, H + 11, 1.6); }
   },
-  /** Flame Towers: tongues of glass, widest above the foot, that bend over and end in a point */
-  flame(k, R, h, s) {
-    const far = R.reduce((a, p) => (Math.hypot(...p) > Math.hypot(...a) ? p : a)), l = Math.hypot(...far), d = [far[0] / l, far[1] / l], c = middle(R), F = fine(R, 6), K = 26, G: P3[][] = [], turn = s.id === 'flame2' ? -1 : 1;
-    for (let q = 0; q <= K; q++) { const t = q / K, z = (1 + 0.14 * Math.sin(Math.PI * Math.min(1, t * 1.45))) * Math.pow(Math.max(0, 1 - Math.pow(t, 2.3)), 0.8) + 0.004, b = 15 * Math.pow(t, 2.6) * turn - 5 * Math.sin(Math.PI * t), C = Math.cos(t * 0.5 * turn) * z, S = Math.sin(t * 0.5 * turn) * z; G.push(F.map((p): P3 => { const x = p[0] - c[0], y = p[1] - c[1]; return [c[0] + x * C - y * S + d[0] * b, q ? h * t : -4, c[1] + x * S + y * C + d[1] * b]; })); }
-    k.loft(G, FLAME, (_, i) => (i % 6 === 0 ? [150, 186, 214] : [104, 156, 200]));
+  /** Flame Towers: tongues of glass, widest above the foot. The two skins meet in one sharp edge that runs up to the point; everything else is round. */
+  flame(k, R, h) {
+    const c = middle(R), e = R.reduce((a, p, i) => (Math.hypot(p[0] - c[0], p[1] - c[1]) > Math.hypot(R[a][0] - c[0], R[a][1] - c[1]) ? i : a), 0), far = R[e], d = [far[0] - c[0], far[1] - c[1]];
+    let P = [...R.slice(e), ...R.slice(0, e), far]; for (let q = 0; q < 3; q++) P = [far, ...P.slice(1).flatMap((p, i) => { const a = P[i]; return [[a[0] * 0.75 + p[0] * 0.25, a[1] * 0.75 + p[1] * 0.25], [a[0] * 0.25 + p[0] * 0.75, a[1] * 0.25 + p[1] * 0.75]]; }), far];
+    const L = [0]; P.slice(1).forEach((p, i) => L.push(L[i] + Math.hypot(p[0] - P[i][0], p[1] - P[i][1]))); const N = 60, K = 42, F: number[][] = []; for (let i = 0, j = 0; i <= N; i++) { const at = (L[L.length - 1] * i) / N; while (j < P.length - 2 && L[j + 1] < at) j++; const t = Math.min(1, (at - L[j]) / (L[j + 1] - L[j] || 1)); F.push([P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t]); }
+    const G = Array.from({ length: K + 1 }, (_, q) => { const t = q / K, z = (0.92 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.35 + 0.08))) * Math.pow(Math.max(0, 1 - Math.pow(t, 2.7)), 0.82) + 0.003, b = 0.5 * Math.pow(t, 2.2) - 0.06 * Math.sin(Math.PI * t); return F.map((p): P3 => [c[0] + (p[0] - c[0]) * z + d[0] * b, q ? h * t : -4, c[1] + (p[1] - c[1]) * z + d[1] * b]); });
+    k.loft(G, FLAME, [255, 255, 255], false);
+    const l = Math.hypot(d[0], d[1]), o = [d[0] / l, d[1] / l], S = 0.35; for (let q = 0; q < K; q++) { const a = G[q][0], b = G[q + 1][0], w = 1.1 * (1 - q / K), v = 1.1 * (1 - (q + 1) / K); for (const s of [-1, 1]) { const x = -o[1] * s * S, y = o[0] * s * S; k.quad([a[0] + x, a[1], a[2] + y], [a[0] + o[0] * w, a[1], a[2] + o[1] * w], [b[0] + o[0] * v, b[1], b[2] + o[1] * v], [b[0] + x, b[1], b[2] + y], [x + o[0] * 0.1, 0, y + o[1] * 0.1], PLAIN, [206, 212, 218]); } }   // the metal edge
   },
   /** Heydar Aliyev Center: one white skin that rises from the ground in waves, with glass where its edge lifts off */
   wave(k, R, h) {

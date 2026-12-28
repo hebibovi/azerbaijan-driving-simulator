@@ -124,6 +124,46 @@ export class Materials {
   glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uNight: ENV.uLamp, uH: { value: 720 }, uFog: { value: 0.0005 } },
     vertexShader: 'attribute vec4 tint;uniform float uH;varying vec4 vC;varying float vD;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vD=-p.z;vC=tint;gl_Position=projectionMatrix*p;gl_Position.z-=.0004*gl_Position.w;gl_PointSize=clamp(tint.a*uH/max(vD,1.),1.5,90.);}',
     fragmentShader: 'uniform float uNight,uFog;varying vec4 vC;varying float vD;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d);a=a*a*(.55+a);gl_FragColor=vec4(vC.rgb*a*uNight*exp(-vD*uFog*.7),1.);\n#include <colorspace_fragment>\n}' });
+  /** Flame Towers: a curtain wall of real panes. No second picture of the scene is drawn: what the glass shows is worked out from the direction of the mirrored view: sky, clouds, sun, the town and the bay. */
+  towers() {
+    const m = new THREE.MeshLambertMaterial(); m.customProgramCacheKey = () => 'ft';
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, NU, WX, { uNoise: { value: this.noise }, uCl: { value: this.clouds }, uSky: { value: FOG }, uTop: ENV.uTop, uT: this.time, uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint, uCloud: ENV.uCloud });
+      s.vertexShader = 'attribute float layer;varying float vL;varying vec2 vF;varying vec3 vW,vWN;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvL=layer;vF=uv*vec2(6.,12.);vW=(modelMatrix*vec4(position,1.)).xyz;vWN=normal;');
+      s.fragmentShader = NIGHT_GLSL + `uniform vec3 uSky,uTop,uSunD,uSunC;uniform float uT,uGlint,uCloud;uniform sampler2D uNoise,uCl;varying float vL;varying vec2 vF;varying vec3 vW,vWN;
+        float h2(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
+        vec3 seen(vec3 r){   // r: mirrored view
+          float day=1.-uNight,y=max(r.y,0.),lum=dot(uSky,vec3(.33));vec3 c=mix(uSky,uTop,1.-exp(-y*3.2));
+          float a=texture2D(uCl,r.xz/(y+.32)*.11+uT*.00035).g;c=mix(c,mix(uSky*1.08+uSunC*.1,vec3(1.)*lum*1.7,.65),smoothstep(.44-.3*uCloud,.66,a)*smoothstep(.02,.16,y)*(.3+.65*day));
+          float s=max(dot(r,uSunD),0.);c+=uSunC*uGlint*(pow(s,1400.)*9.+pow(s,90.)*.75+pow(s,9.)*.12);
+          float az=atan(r.z,r.x)*9.,b=floor(az*3.),sea=smoothstep(.15,.5,r.x),top=mix(.012+.05*h2(vec2(b,3.))*h2(vec2(b,7.)),0.,sea);
+          vec3 town=mix(vec3(.5,.46,.4),vec3(.33,.32,.3),h2(vec2(b,1.)))*(.2+lum)*.75;town+=vec3(1.,.72,.4)*uNight*step(.72,h2(floor(vec2(az*30.,r.y*160.))))*.55*(1.-sea);
+          vec3 low=mix(mix(town,vec3(.2,.22,.15)*(.25+lum),smoothstep(-.05,-.45,r.y)),mix(uSky*.55,uTop*.42,.55),sea);low=mix(low,uSky*.8,exp(r.y*14.)*.35);
+          return mix(low,c,smoothstep(top-.008,top+.008,r.y));}
+        ` + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb=vL>14.?vec3(.62,.65,.68):vec3(.5,.54,.58);').replace('#include <opaque_fragment>', `
+        if(vL<14.){
+          vec2 g=vec2(vF.x,vF.y/3.9),fw=fwidth(g),id=floor(g),q=fract(g);float near=1.-smoothstep(.25,.9,max(fw.x,fw.y));
+          vec3 vd=normalize(vW-cameraPosition),n=normalize(vWN);float r1=h2(id),r2=h2(id+37.);
+          n=normalize(n+(vec3(r1,r2,h2(id+71.))-.5)*.022*near+(texture2D(uNoise,g*.31).rgb-.5)*.012*near);   // no two panes hang quite alike
+          float cs=clamp(-dot(vd,n),0.,1.),fr=.3+.7*pow(1.-cs,3.2);vec3 rf=reflect(vd,n);vec3 sky=seen(rf);
+          float lum=dot(uSky,vec3(.33)),band=smoothstep(.72-fw.y,.72+fw.y,q.y);band=mix(band,.28,smoothstep(.3,1.2,fw.y));   // the strip that hides the floor slab
+          vec3 room=mix(vec3(.012,.03,.045),vec3(.09,.1,.105),step(.84,r1)*step(.3+.4*r2,q.y)*near)*(.35+lum);room=mix(room,vec3(.035,.075,.11)*(.35+lum),band);
+          sky=mix(sky,sky*sky*1.15,.35);vec3 tint=mix(vec3(.86,.95,1.),vec3(.62,.74,.86),band);vec3 gl=mix(room,sky*tint,fr*(1.-.18*band)*(.94+.12*r2*near));
+          // aluminium frame: thin posts, a wider rail at every floor
+          vec2 e=min(q,1.-q),w=vec2(.035,.028);vec2 ln=(1.-smoothstep(w,w+fw,e))*min(vec2(1.),w*2./max(fw,1e-4)*.5+.06);float fm=max(ln.x*.8,ln.y);
+          outgoingLight=mix(gl,outgoingLight*.8,fm*.85);
+          if(uNight>.01){   // the light show: tongues that lick upwards on rows of lamps along the floors
+            float y=vF.y/176.,x=vF.x*.0333,t=uT;vec2 wv=(texture2D(uNoise,vec2(x*.5,y*.35-t*.03)).rg-.5)*.35;
+            float a=texture2D(uNoise,vec2(x*.75+wv.x,y*.42-t*.055)).g*.62+texture2D(uNoise,vec2(x*1.9-wv.y,y*.9-t*.12)).r*.38;
+            float f=clamp((a-.34)*2.1+.62*(1.-y)-.22,0.,1.);vec3 fire=mix(vec3(.32,.008,.004),vec3(1.2,.16,.012),smoothstep(.12,.5,f));fire=mix(fire,vec3(1.7,.72,.1),smoothstep(.55,.95,f));
+            float row=mix(.35+1.1*exp(-pow((q.y-.86)*7.,2.)),.72,smoothstep(.12,.5,fw.y));
+            outgoingLight+=fire*(.25+f)*row*uNight*(1.-.5*fm);
+            outgoingLight+=vec3(1.,.74,.42)*step(.93,r1)*(1.-band)*near*uLamp*.35*(1.-fm);}
+        }else outgoingLight+=seen(reflect(normalize(vW-cameraPosition),normalize(vWN)))*.25+vec3(1.,.3,.05)*uNight*.4;
+        #include <opaque_fragment>`);
+    };
+    return m;
+  }
   building(fade: { value: number } | null) {
     const m = new THREE.MeshLambertMaterial(), fac = this.facade;
     m.customProgramCacheKey = () => (fade ? 'bf' : 'b');
@@ -132,7 +172,7 @@ export class Materials {
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + SNOW_GLSL + 'uniform vec3 uTop;uniform float uT;uniform mediump sampler2DArray uFac;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
-        float glass=0.;vec3 bc=vB.rgb;float ly=floor(vB.a+.5),flame=0.,flood=0.;if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}if(ly>11.5&&ly<12.5){flame=1.;ly=2.;}
+        float glass=0.;vec3 bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.;if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}
         if(ly<12.5){vec4 f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
@@ -142,8 +182,7 @@ export class Materials {
         if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(1.-abs(dot(vd,wn)),3.);vec3 rf=reflect(vd,wn);vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
         if(uNight>.01){
           outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight+diffuseColor.rgb*vec3(1.,.78,.5)*flood*uLamp*(.2+.24*abs(dot(vWN,vec3(.55,-.25,.8))));
-          if(flame>.5){vec2 q=vF*vec2(.5,.13);float a=texture2D(uNoise,q*.35-vec2(0.,uT*.035)).g,b=texture2D(uNoise,q*1.1-vec2(uT*.01,uT*.09)).g,f=smoothstep(.25,.85,a*.6+b*.6);outgoingLight+=mix(vec3(.75,.03,.01),vec3(1.5,.62,.08),f)*(.25+f)*uNight;}
-          else if(glass>.05){vec2 id=floor(vF*4.);float h1=fract(sin(dot(id+floor(vB.r*97.),vec2(12.98,78.23)))*43758.5),h2=fract(h1*57.3);
+          if(glass>.05){vec2 id=floor(vF*4.);float h1=fract(sin(dot(id+floor(vB.r*97.),vec2(12.98,78.23)))*43758.5),h2=fract(h1*57.3);
             float ev=smoothstep(.05,.8,uNight),on=step(h1,(ly>9.5?.72:ly>1.5&&ly<2.5?.2:.36)*ev);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.85,.92,1.),step(.78,h2))*on*glass*(.35+.65*h2)*uLamp*(ly>9.5?1.05:.75);}
         }
         #include <opaque_fragment>`);
