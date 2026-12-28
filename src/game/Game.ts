@@ -313,12 +313,12 @@ export class Game {
   private idleAt = 0;
   /** One frame of the street: what stands around the car, the mirror of the wet road, the lamps in the air, and then the picture itself. */
   private picture(R: THREE.WebGLRenderer, dt: number) {
-    const T = TIERS[this.ladder.at]; this.mats.plain(!!T.plain, this.scene); const c = this.model.root.position, G = this.stream.ground, O = this.origin, s = this.car.s, sz = R.getDrawingBufferSize(this.sz), k = this.shot++; this.post.setSize(sz.x, sz.y);
+    const T = TIERS[this.ladder.at]; this.mats.plain(!!T.plain, this.scene); const c = this.model.root.position, G = this.stream.ground, O = this.origin, s = this.car.s, sz = R.getDrawingBufferSize(this.sz); this.post.setSize(sz.x, sz.y);
     this.surround.render(R, this.scene, c.x, c.y, c.z, T);
     // the plane of the road: a triangle of ground points ahead, behind and beside the car
     const wet = ENV.uWet.value; if (wet > 0.03) { const f = [Math.sin(s.yaw), -Math.cos(s.yaw)], h = (a: number, b: number) => G.height(s.x + f[0] * a - f[1] * b, s.z + f[1] * a + f[0] * b, s.y + 1.5), a = h(14, 0), b = h(-10, 0), l = h(2, -3), r = h(2, 3), sl = Math.max(-0.2, Math.min(0.2, (a - b) / 24)), cr = Math.max(-0.1, Math.min(0.1, (r - l) / 6)); this.roadUp.set(-f[0] * sl + f[1] * cr, 1, -f[1] * sl - f[0] * cr).normalize(); this.roadAt.set(s.x - O.x, h(0, 0) + 0.09, s.z - O.z); }
     this.mirror.render(R, this.scene, this.cam, this.roadAt, this.roadUp, wet, T); this.beams(T);
-    const v = Math.abs(this.car.speed); this.post.rush += (Math.min(1, Math.max(0, (v - 9) / 26)) * (this.calm || this.camMode === 2 ? 0 : 1) - this.post.rush) * Math.min(1, dt * 3); SURF.uFine.value = this.ladder.at > 1 ? 1 : 0; R.shadowMap.needsUpdate = this.P.shadows > 0 && k % T.shadowEvery === 0; this.post.render(R, this.scene, this.cam, T); R.setRenderTarget(null);
+    const v = Math.abs(this.car.speed); this.post.rush += (Math.min(1, Math.max(0, (v - 9) / 26)) * (this.calm || this.camMode === 2 ? 0 : 1) - this.post.rush) * Math.min(1, dt * 3); SURF.uFine.value = this.ladder.at > 1 ? 1 : 0; R.shadowMap.needsUpdate = this.P.shadows > 0; this.post.render(R, this.scene, this.cam, T); R.setRenderTarget(null);
   }
   private sz = new THREE.Vector2(); private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private lampAt: { x: number; y: number; z: number; d: number }[] = [];
   /** Lamps whose light hangs in the air: the headlights of the player and of the nearest cars, and the closest street lamps. */
@@ -326,7 +326,7 @@ export class Game {
     const P = this.post, w = this.weather, n = ENV.uLamp.value, O = this.origin, c = this.cam.position; P.clearBeams(); if (!T.beams) return; const air = 0.4 + 0.6 * Math.min(1, w.damp * 0.45 + w.rain * 0.7 + w.fog * 0.6);
     const hl = ENV.uHL.value, hd = ENV.uHD.value, night = Math.max(ENV.uNight.value, w.fog * 0.6, w.rain * 0.35); if (hl.w > 0 && night > 0.05) { const m = this.model, f = m.lampSpots.front, k = 0.32 * air * night * (hl.w > 1 ? 1.5 : 1), L = hl.w > 1 ? 30 : 19; for (const q of [-1, 1]) { if (m.lampSpots.dead && q < 0) continue; const x = f.x * q; P.beam(hl.x - hd.y * x, hl.z + f.y, hl.y + hd.x * x, hd.x * 0.997, -0.055, hd.y * 0.997, L, 0.2, k, k * 0.94, k * 0.82, 0.045); } }
     if (night > 0.05) for (const a of this.traffic.lights(c.x + O.x, c.z + O.z, 75, Math.min(4, T.beams >> 1))) { const k = 0.14 * air * night; P.beam(a.x - O.x, a.y + 0.7, a.z - O.z, a.dx * 0.997, -0.05, a.dz * 0.997, 15, 0.27, k, k * 0.95, k * 0.85, 0.05); }
-    if (n < 0.05) return; if (this.shot % 15 === 0 || !this.lampAt.length) this.lampAt = this.stream.lampsNear(c.x + O.x, c.z + O.z, 150, T.beams); for (const l of this.lampAt) { const k = 0.2 * air * n * Math.min(1, (150 - l.d) / 40); if (k > 0) P.beam(l.x - O.x, l.y, l.z - O.z, 0, -1, 0, 8.6, 0.5, k, k * 0.66, k * 0.33, 0.035); }
+    if (n < 0.05) return; if (this.shot++ % 15 === 0 || !this.lampAt.length) this.lampAt = this.stream.lampsNear(c.x + O.x, c.z + O.z, 150, T.beams); for (const l of this.lampAt) { const k = 0.2 * air * n * Math.min(1, (150 - l.d) / 40); if (k > 0) P.beam(l.x - O.x, l.y, l.z - O.z, 0, -1, 0, 8.6, 0.5, k, k * 0.66, k * 0.33, 0.035); }
     const u = ENV.uLampAt.value; for (let i = 0; i < 4; i++) { const l = this.lampAt[i]; l ? u[i].set(l.x - O.x, l.y, l.z - O.z, n) : u[i].set(0, -999, 0, 0); }
   }
   /** A picture of the player's own car, cut out, for the menu. */

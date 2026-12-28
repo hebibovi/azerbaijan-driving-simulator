@@ -10,7 +10,8 @@ Updated 2026-12-28.
 - `src/game/post.ts`: bloom only from surfaces marked as light, beams of street lamps and headlights, shaded corners, ACES with cool shadows and warm light, blur towards the edges at speed. Light haze that grows with the distance.
 - Camera on a soft spring, wider view with speed, slight shake; the shake, the blur and most of the widening are off when the system asks for reduced motion.
 - Spray behind wheels, rain lit by lamps and headlights, more traffic and people.
-- Speed: four steps of effects (`src/game/tiers.ts`); the game climbs down while a frame takes too long, before it lowers the resolution. Ground is drawn after roads, so nothing hidden is shaded.
+- Speed: five steps of effects (`src/game/tiers.ts`); the lowest uses flat colours instead of the surface pictures and is where computers without a graphics card start; the game climbs down while a frame takes too long, before it lowers the resolution. Ground is drawn after roads, so nothing hidden is shaded.
+- Measured with the software renderer (processor only, 1280x720, Medium, Nizami street, time for one picture): v1.13.0 273 ms; everything on without the savings 1,350 ms and 3.7 M triangles; top step of Medium 735 ms and 0.75 M; second lowest 461 ms; lowest 271 ms.
 - Not done: speed on a real graphics card was not measured, so 60 frames per second on an ordinary laptop is the aim, not a result. The new picture costs clearly more than v1.13.0.
 
 ## Cars and Flame Towers (v1.13.0, 2026-12-28)

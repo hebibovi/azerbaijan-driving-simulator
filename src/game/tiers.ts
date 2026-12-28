@@ -1,14 +1,14 @@
 /** How much the picture may cost. The game starts at the best step a profile allows and climbs down while the graphics card is too slow, before it gives up sharpness. */
 export interface Tier {
   /** flat colours in place of the surface pictures */ plain?: boolean;
-  /** mirrored street: share of the screen's width, and drawn every n-th frame */ mirror: number; mirrorEvery: number; /** shaded corners */ ao: boolean; /** light around lamps */ bloom: boolean; /** visible beams: most lamps, steps per ray, 0 off */ beams: number; steps: number; /** blurred edges at speed */ blur: boolean; /** side of the cube around the car, one side drawn every n-th frame, 0 never again */ cube: number; cubeEvery: number; /** shadows drawn anew every n-th frame */ shadowEvery: number; /** metres: full street furniture and houses, simple ones beyond */ detail: number;
+  /** mirrored street: share of the screen's width, and drawn every n-th frame */ mirror: number; mirrorEvery: number; /** shaded corners */ ao: boolean; /** light around lamps */ bloom: boolean; /** visible beams: most lamps, steps per ray, 0 off */ beams: number; steps: number; /** blurred edges at speed */ blur: boolean; /** side of the cube around the car, one side drawn every n-th frame, 0 never again */ cube: number; cubeEvery: number; /** metres: full street furniture and houses, simple ones beyond */ detail: number;
 }
 export const TIERS: Tier[] = [
-  { plain: true, mirror: 0, mirrorEvery: 1, ao: false, bloom: false, beams: 0, steps: 0, blur: false, cube: 0, cubeEvery: 60, shadowEvery: 3, detail: 60 },   // for computers without a real graphics card
-  { mirror: 0, mirrorEvery: 1, ao: false, bloom: true, beams: 0, steps: 0, blur: false, cube: 64, cubeEvery: 30, shadowEvery: 3, detail: 70 },
-  { mirror: 0.25, mirrorEvery: 2, ao: false, bloom: true, beams: 6, steps: 5, blur: false, cube: 64, cubeEvery: 12, shadowEvery: 2, detail: 110 },
-  { mirror: 0.33, mirrorEvery: 1, ao: true, bloom: true, beams: 12, steps: 6, blur: true, cube: 64, cubeEvery: 6, shadowEvery: 1, detail: 150 },
-  { mirror: 0.45, mirrorEvery: 1, ao: true, bloom: true, beams: 18, steps: 8, blur: true, cube: 128, cubeEvery: 3, shadowEvery: 1, detail: 210 },
+  { plain: true, mirror: 0, mirrorEvery: 1, ao: false, bloom: false, beams: 0, steps: 0, blur: false, cube: 0, cubeEvery: 60, detail: 60 },   // for computers without a real graphics card
+  { mirror: 0, mirrorEvery: 1, ao: false, bloom: true, beams: 0, steps: 0, blur: false, cube: 64, cubeEvery: 30, detail: 70 },
+  { mirror: 0.25, mirrorEvery: 2, ao: false, bloom: true, beams: 6, steps: 5, blur: false, cube: 64, cubeEvery: 12, detail: 110 },
+  { mirror: 0.33, mirrorEvery: 1, ao: true, bloom: true, beams: 12, steps: 6, blur: true, cube: 64, cubeEvery: 6, detail: 150 },
+  { mirror: 0.45, mirrorEvery: 1, ao: true, bloom: true, beams: 18, steps: 8, blur: true, cube: 128, cubeEvery: 3, detail: 210 },
 ];
 /** Decides on the step from the measured frame times. Pure: unit-tested. */
 export class Ladder {
