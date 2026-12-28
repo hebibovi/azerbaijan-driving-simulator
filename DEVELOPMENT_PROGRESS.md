@@ -2,7 +2,7 @@
 
 Updated 2026-12-28.
 
-## Street visuals (v1.14.0, 2026-12-28)
+## Street visuals (v1.16.0, 2026-12-28)
 
 - Made-up houses, parked cars and lamps fill the empty ground along town streets (`src/world/infill.ts`, in the chunk worker; drawn instanced by `infillView.ts`): eight kinds, own size, colour and windows each, a simple shape far away. They are invented, not mapped. They keep off roads, mapped buildings, stations, parks, landmarks, the Old City and every place a task needs. They stop the car like other walls.
 - Surfaces: colour, normal and roughness pictures for asphalt, paving, brick, stone, plaster, concrete, gravel, grass and car dirt (`tools/pbr_textures.py`, computed, nothing licensed). Metalness is a value per part, not a picture.
@@ -12,7 +12,21 @@ Updated 2026-12-28.
 - Spray behind wheels, rain lit by lamps and headlights, more traffic and people.
 - Speed: five steps of effects (`src/game/tiers.ts`); the lowest uses flat colours instead of the surface pictures and is where computers without a graphics card start; the game climbs down while a frame takes too long, before it lowers the resolution. Ground is drawn after roads, so nothing hidden is shaded.
 - Measured with the software renderer (processor only, 1280x720, Medium, Nizami street, time for one picture): v1.13.0 273 ms; everything on without the savings 1,350 ms and 3.7 M triangles; top step of Medium 735 ms and 0.75 M; second lowest 461 ms; lowest 271 ms.
-- Not done: speed on a real graphics card was not measured, so 60 frames per second on an ordinary laptop is the aim, not a result. The new picture costs clearly more than v1.13.0.
+- Not done: speed on a real graphics card was not measured, so 60 frames per second on an ordinary laptop is the aim, not a result. The new picture costs clearly more than the one before it.
+- The glow added in v1.15.0 gave way to the one in `post.ts`; the lamps it mirrors one by one stay for the two lowest steps, which draw no mirror picture.
+## Night lights (v1.15.0, 2026-12-28)
+
+- A wet road mirrors street lamps, traffic lights, the lamps of other cars and the player's tail lamps (`src/world/nightLights.ts`, `Shine`). Each lamp is worked out in the shader of the road and the pavement; the scene is not drawn twice. The nearest 6 / 10 / 20 lamps on Low / Medium / High, within 150 m. The player's car hides the lamps behind it; buildings and other cars do not.
+- Medium and High: light spills over around lamps, windows and signs (`Bloom`), only while the lamps are on. It switches itself off when the picture has to be made much less sharp to keep up. Low has a wider halo around lamps instead.
+- Shop signs are lit at night, shop windows light the pavement, and lamp light on the ground no longer burns out to white.
+- Cost with a software renderer: reflections about 10 % of a frame on a wet night, glow about 10 % at night; nothing by day. Not measured on a real integrated GPU.
+
+## Fronts of ordinary buildings (v1.14.0, 2026-12-28)
+
+- Eight more pictures of fronts (`facadeTexture` in `materials.ts`): arched classic, plaster, stone-clad tower, tiled panels, offices, balconies, ground floor with entrance, quieter shops. The kind is chosen per building from its mapped type and height; which one a real building has is not known.
+- Stacks of balconies stand out from the wall as real shapes (`mesher.ts`), near the car only.
+- Shops only where a wall looks on a town street, in groups, with entrances and barred windows between them. Names are general words, not real shops.
+- Floors are fitted to the height of the building, so the ground no longer cuts windows in half. Less yellow stone, less blue glass, dimmer shop windows at night.
 
 ## Cars and Flame Towers (v1.13.0, 2026-12-28)
 
@@ -38,7 +52,6 @@ Updated 2026-12-28.
 - Place and outline come from the map packs (OpenStreetMap, Overture Maps): `tools/find_landmarks.ts` writes `src/world/landmarkData.ts`. Shapes are built by code in `src/world/landmarks.ts` and drawn by `src/world/landmarkView.ts`; the ordinary block is left out in `mesher.ts`, its walls still stop the car.
 - The shapes are simplified and made from general knowledge, not from surveys or photographs of record: details, colours and the heights of domes, minarets and spires are approximate. Flag mast 195 m, flag 72 x 36 m, from press reports that differ a little.
 - Towers can be seen from 5 km, small buildings from the normal view distance. About 100,000 triangles for all of them together, one draw call each. Floodlit at night.
-- Not done: ordinary buildings keep their general facades.
 
 ## Jobs (v1.10.0, 2026-12-28)
 

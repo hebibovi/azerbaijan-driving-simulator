@@ -48,17 +48,17 @@ const FAR = (k: (typeof TYPES)[number]) => { const s = new Shape(), base = k ===
 
 /** Colours of the walls per type, their layers of the facade picture, and the share of brick houses. */
 const LOOK: Record<(typeof TYPES)[number], { c: number[]; layer: number[]; brick: number }> = {
-  terrace: { c: [0xe2cea8, 0xead9bc, 0xd8bf96, 0xe6d2c0, 0xc9d2cf, 0xdcc6a0], layer: [0, 3], brick: 0.25 }, shophouse: { c: [0xe4d6bc, 0xd8c4a4, 0xecdfca, 0xd9b8a0, 0xc8ccc4, 0xe8d3a8], layer: [3, 0, 5], brick: 0.35 }, panel: { c: [0xcec8bc, 0xbebab2, 0xd6c6ac, 0xb8c0c4, 0xd8c0a8], layer: [1], brick: 0.15 },
-  modern: { c: [0xe2d8c6, 0xcebea4, 0xece8e0, 0xbeac96, 0xb8bec2, 0x9a8878], layer: [6], brick: 0.2 }, house: { c: [0xe4d6bc, 0xd8c4a6, 0xece4d2, 0xc8d4cc, 0xe0c0a4], layer: [3], brick: 0.4 }, office: { c: [0x96b4c8, 0x82a0b2, 0xa8bec8, 0x788c9c], layer: [2], brick: 0 }, stone: { c: [0xd6c4a0, 0xdeceb0, 0xc8b492, 0xe6d8be], layer: [5, 0], brick: 0 }, hall: { c: [0xb0b4b6, 0x9aa8ae, 0xbeb6a8, 0x94a096, 0xa8886c], layer: [4], brick: 0 },
+  terrace: { c: [0xe2cea8, 0xead9bc, 0xd8bf96, 0xe6d2c0, 0xc9d2cf, 0xdcc6a0], layer: [0, 3, 32, 38], brick: 0.25 }, shophouse: { c: [0xe4d6bc, 0xd8c4a4, 0xecdfca, 0xd9b8a0, 0xc8ccc4, 0xe8d3a8], layer: [3, 38, 5, 32], brick: 0.35 }, panel: { c: [0xcec8bc, 0xbebab2, 0xd6c6ac, 0xb8c0c4, 0xd8c0a8], layer: [1, 36], brick: 0.15 },
+  modern: { c: [0xe2d8c6, 0xcebea4, 0xece8e0, 0xbeac96, 0xb8bec2, 0x9a8878], layer: [6, 33], brick: 0.2 }, house: { c: [0xe4d6bc, 0xd8c4a6, 0xece4d2, 0xc8d4cc, 0xe0c0a4], layer: [3], brick: 0.4 }, office: { c: [0x96b4c8, 0x82a0b2, 0xa8bec8, 0x788c9c], layer: [2, 37], brick: 0 }, stone: { c: [0xd6c4a0, 0xdeceb0, 0xc8b492, 0xe6d8be], layer: [5, 0], brick: 0 }, hall: { c: [0xb0b4b6, 0x9aa8ae, 0xbeb6a8, 0x94a096, 0xa8886c], layer: [4], brick: 0 },
 };
 /** Vertex program: puts a house together from its copy's numbers. size: width, height, depth, seed; tint: colour and layer (+20 for brick). */
 const GLSL = `attribute vec3 off;attribute vec4 info,size,tint;
 vec3 shape(){return info.z>size.x||info.w>size.y?vec3(0.,-6.,1.):position*size.xyz+off;}
 void facadeOf(out vec4 c,out float layer,out vec2 u){
-  float p=info.x,s=size.w,r1=fract(s*17.31),r2=fract(s*91.7);vec3 q=position*size.xyz+off;float brick=step(15.,tint.a);c=vec4(tint.rgb,brick>.5?.00785:1.);layer=tint.a-20.*brick;
+  float p=info.x,s=size.w,r1=fract(s*17.31),r2=fract(s*91.7);vec3 q=position*size.xyz+off;float brick=step(90.,tint.a);c=vec4(tint.rgb,brick>.5?.00785:1.);layer=tint.a-100.*brick;
   float wide=(p>.5&&p<1.5)||(p>2.5&&p<3.5)||abs(normal.x)>.5?size.z:size.x,along=abs(normal.x)>.5?position.z:.5+(normal.z<0.?-position.x:position.x);
-  if(p<1.5){float hb=size.y-info.y;u=vec2(along*max(1.,floor(wide/3.2+.5)),(q.y-info.y)/hb*max(1.,floor(hb/3.1+.3)))/4.+floor(vec2(r1,r2)*4.)/4.;if(layer>8.5)layer=3.;}
-  else if(p<3.5){layer=10.;c.a=1.;u=vec2(along*max(1.,floor(wide/4.4+.5))/4.+floor(r1*4.)/4.,(floor(r2*4.)+clamp(q.y/3.8,.001,.999))/4.);if(p>2.5){layer=15.;c.rgb*=.8;c.a=brick>.5?.00785:1.;u=vec2(along*wide,q.y)/12.6;}}
+  if(p<1.5){float hb=size.y-info.y;u=vec2(along*max(1.,floor(wide/3.2+.5)),(q.y-info.y)/hb*max(1.,floor(hb/3.1+.3)))/4.+floor(vec2(r1,r2)*4.)/4.;if(layer>8.5&&layer<31.5)layer=3.;}
+  else if(p<3.5){layer=fract(r1*7.)>.5?10.:39.;c.a=1.;u=vec2(along*max(1.,floor(wide/4.4+.5))/4.+floor(r1*4.)/4.,(floor(r2*4.)+clamp(q.y/3.8,.001,.999))/4.);if(p>2.5){layer=15.;c.rgb*=.8;c.a=brick>.5?.00785:1.;u=vec2(along*wide,q.y)/12.6;}}
   else{layer=15.;c.a=1.;u=abs(normal.y)>.5?q.xz/12.6:vec2(abs(normal.x)>.5?q.z:q.x,q.y)/12.6;
     if(p<4.5)c.rgb=mix(tint.rgb,vec3(.93,.9,.84),brick>.5?.75:.35);else if(p<5.5)c.rgb=mix(vec3(.62,.6,.56),vec3(.5,.48,.46),r1);
     else if(p<6.5){float k=floor(fract(r1+floor(off.x/4.4)*.37)*6.);c.rgb=k<.5?vec3(.72,.16,.14):k<1.5?vec3(.1,.34,.62):k<2.5?vec3(.1,.45,.3):k<3.5?vec3(.86,.6,.14):k<4.5?vec3(.2,.2,.24):vec3(.62,.3,.12);layer=11.;}
@@ -82,7 +82,7 @@ export class InfillView {
     for (const { s, i, d } of list) {
       const A = s.lots, k = A[i + 7], seed = A[i + 8]; let m = d < detail ? this.near[k] : this.far[k]; if (m.count >= m.instanceMatrix.count) { if (m === this.far[k]) continue; m = this.far[k]; if (m.count >= CAP) continue; } const n = m.count++, look = LOOK[TYPES[k]], r = (q: number) => { const v = Math.sin(seed * 9973 + q * 78.2) * 43758.5; return v - Math.floor(v); };
       this.M.makeRotationY(-A[i + 3]).setPosition(s.cx * CHUNK + A[i] - this.ox, A[i + 1], s.cz * CHUNK + A[i + 2] - this.oz); m.setMatrixAt(n, this.M); this.C.set(look.c[(r(1) * look.c.length) | 0]); const e = m.geometry.getAttribute('size') as THREE.BufferAttribute, t = m.geometry.getAttribute('tint') as THREE.BufferAttribute, f = 0.9 + r(2) * 0.16, g = this.C.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
-      e.setXYZW(n, A[i + 4], A[i + 5], A[i + 6], seed); t.setXYZW(n, g.r * f * (0.98 + r(3) * 0.05), g.g * f, g.b * f * (0.96 + r(4) * 0.06), look.layer[(r(5) * look.layer.length) | 0] + (r(6) < look.brick ? 20 : 0));
+      e.setXYZW(n, A[i + 4], A[i + 5], A[i + 6], seed); t.setXYZW(n, g.r * f * (0.98 + r(3) * 0.05), g.g * f, g.b * f * (0.96 + r(4) * 0.06), look.layer[(r(5) * look.layer.length) | 0] + (r(6) < look.brick ? 100 : 0));
     }
     for (const m of all) { m.visible = m.count > 0; if (!m.count) continue; for (const a of [m.instanceMatrix, m.geometry.getAttribute('size') as THREE.BufferAttribute, m.geometry.getAttribute('tint') as THREE.BufferAttribute]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } }
   }

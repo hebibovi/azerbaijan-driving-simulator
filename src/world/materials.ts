@@ -3,10 +3,11 @@ import type { Profile } from '../core/config';
 
 import { ENV, FOG, NIGHT_GLSL, SNOW_GLSL } from './daytime';
 import { PBR_GLSL, SURF } from './pbr';
+import { MIRRORED, Shine } from './nightLights';
 export { FOG };
 const NU = { uNight: ENV.uNight, uLamp: ENV.uLamp, uShade: ENV.uShade, uHL: ENV.uHL, uHD: ENV.uHD }, WX = { uWet: ENV.uWet, uCover: ENV.uCover };
 /** Shared 1 x 1 black light map for chunks without street lamps. */
-const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01)outgoingLight+=diffuseColor.rgb*(beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7*uLamp+.05*uNight));\n#include <opaque_fragment>';
+const W_VERT = '#include <project_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;', GROUND_LIT = 'if(uNight>.01){vec3 gl=beam(vWp)*uNight+vec3(1.,.66,.34)*(texture2D(uLit,vG).r*1.7*uLamp+.05*uNight);outgoingLight+=diffuseColor.rgb*gl/(1.+.7*max(0.,gl.r-.5));}\n#include <opaque_fragment>';
 /** building shadows: afternoon ones in the alpha of the ground picture, morning ones in the light map */
 type Defined = THREE.Material & { defines?: Record<string, string> };
 const SHADE = 'uniform vec2 uShade;float shade(float a,vec2 g,sampler2D l){return max(.5,1.-(1.-a)*uShade.x-texture2D(l,g).g*.46*uShade.y);}\n';
@@ -40,6 +41,8 @@ vec3 wetGround(vec3 dry,vec3 w,vec3 n,float R,float pu,float k,vec2 p,sampler2D 
 `;
 const WETU = { uMir: SURF.uMir, uMirM: SURF.uMirM, uMirP: SURF.uMirP, uMirK: SURF.uMirK, uRain: ENV.uRain, uT: ENV.uTime, uSky: { value: FOG }, uTop: ENV.uTop, uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint }, PBRU = { uPc: SURF.uPc, uPn: SURF.uPn, uEnvC: SURF.uEnvC, uEnvK: SURF.uEnvK, uFine: SURF.uFine };
 const GROUND_OUT = 'if(uWet>.01)outgoingLight=wetGround(outgoingLight,vWp,wN,gR,gPu,gK*(1.-snowAt(vWp.y)),vP,uNoise);\n' + GROUND_LIT;
+/** lamps mirrored one by one, on the steps that do not draw the street a second time */
+const ROAD_OUT = 'if(uLN>0&&uWet>.01)outgoingLight+=shine(vWp,normalize(vWp-cameraPosition),(nz.rg-.5)*mix(.075,.03,gPu),mix(.016,.005,gPu)*(1.+.4*uHaze))*(1.8+2.2*gPu)*uWet*uLamp*(1.-snowAt(vWp.y));\n' + GROUND_OUT;
 /** average colour of the tiles, so that a wall keeps the tint it had while it gets the grain of the material */
 const MEAN = 'const vec3 mPav=vec3(.312,.271,.217),mSto=vec3(.62,.505,.316),mPla=vec3(.677,.637,.56),mCon=vec3(.476,.456,.413),mGra=vec3(.326,.249,.158),mGrs=vec3(.066,.082,.02);\n';
 const LIN = 'vec3 lin(vec3 c){return pow(c,vec3(2.2));}';
@@ -59,7 +62,7 @@ function noiseTexture() {
 /** 4 bays x 4 floors per layer. rgb = surface (multiplied by the building tint), alpha = 0 wall .. 1 glass.
  *  Depth is painted in (recess shadow, sill light, balcony shade), so a flat wall reads as a facade. */
 function facadeTexture(size: number, aniso: number) {
-  const L = 11, S = 512, C = 64, out = new Uint8Array(size * size * 4 * L), rel = new Uint8Array(size * size * 2 * L);
+  const L = 19, S = 512, C = 64, out = new Uint8Array(size * size * 4 * L), rel = new Uint8Array(size * size * 2 * L);
   for (let l = 0; l < L; l++) {
     const [c, g] = canvas(S), [m, a] = canvas(S), r = rng(100 + l * 31); g.scale(2, 2); a.scale(2, 2);
     g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); a.fillStyle = '#000'; a.fillRect(0, 0, S, S);
@@ -88,6 +91,29 @@ function facadeTexture(size: number, aniso: number) {
       else if (l === 5) { blocks(X, Y, 10.67, 25); if (x % 2) win(X + 15, Y + 12, 34, 34, '#6b533a'); }
       else if (l === 6) { rect('#f6f3ec', X, Y, C, C); if (x % 2) { rect('rgba(30,30,32,.55)', X + 2, Y + 4, 60, 52); win(X + 4, Y + 7, 56, 46, '#3f454a', 3); g.fillStyle = 'rgba(196,214,224,.5)'; g.fillRect(X + 2, Y + 36, 60, 18); rect('#dfe6ea', X + 2, Y + 35, 60, 1.2); } else { rect('#c9b28c', X + 6, Y, 5, C); win(X + 17, Y + 9, 34, 42, '#3f454a'); } rect('#fffefa', X, Y + 56, C, 6); grad(X, Y + 62, C, 2, 'rgba(40,34,28,.5)', 'rgba(40,34,28,.2)'); }
       else if (l === 9) { rect('#f7f4ec', X, Y, C, C); if (y === 3) { rect('#2b2d30', X + 1, Y + 11, 62, 53); glass(X + 3, Y + 13, 58, 46); rect(SIGN[x], X, Y, C, 11); } else if (y % 2) win(X + 14, Y + 14, 36, 32); }
+      else if (l === 11) { // classic with arches: pilasters, tall round-headed windows, a balcony in every other bay
+        blocks(X, Y, 10.67, 32); rect('#fffaf0', X, Y, 6, C); rect('#fffaf0', X + 58, Y, 6, C); rect('rgba(90,74,50,.3)', X + 6, Y, 1, C); rect('rgba(90,74,50,.18)', X + 57, Y, 1, C);
+        g.fillStyle = '#fffaf0'; g.beginPath(); g.arc(X + 32, Y + 21, 17, Math.PI, 0); g.fill(); rect('#fffaf0', X + 15, Y + 21, 34, 33); g.save(); a.save(); for (const q of [g, a]) { q.beginPath(); q.arc(X + 32, Y + 21, 12.5, Math.PI, 0); q.lineTo(X + 44.5, Y + 53); q.lineTo(X + 19.5, Y + 53); q.closePath(); q.clip(); } win(X + 20, Y + 8, 24, 45, '#7a6247'); g.restore(); a.restore(); rect('#fff8ea', X + 29.5, Y + 2, 5, 8);
+        rect('#fffdf6', X, Y + 58, C, 3.5); grad(X, Y + 61.5, C, 2.5, 'rgba(60,46,28,.45)', 'rgba(60,46,28,.1)'); if ((x + y) % 2) { rect('#efe6d2', X + 9, Y + 54, 46, 4); for (let k = 0; k < 9; k++) rect('#fffaf0', X + 10.5 + k * 5, Y + 41, 2.6, 13); rect('#fffaf0', X + 9, Y + 39.5, 46, 2.4); grad(X + 9, Y + 58, 46, 5, 'rgba(50,38,24,.5)', 'rgba(50,38,24,0)'); } }
+      else if (l === 12) { // new tower clad in stone: pairs of narrow windows between broad piers, darker bays in between
+        rect('#f5f1e8', X, Y, C, C); for (let j = 0; j < 4; j++) rect('rgba(100,86,64,.16)', X, Y + j * 16, C, 0.7); if (x % 2) { rect('#8d8272', X + 4, Y, 56, C); win(X + 7, Y + 8, 50, 40, '#4a4238', 3); rect('#b7ab97', X + 4, Y + 52, 56, 9); rail(X + 7, Y + 33, 50, 15, '#5b5348'); } else { rect('rgba(100,86,64,.2)', X + 31.5, Y, 0.8, C); win(X + 9, Y + 11, 17, 38, '#5a5044', 1); win(X + 38, Y + 11, 17, 38, '#5a5044', 1); if (r() < 0.25) ac(X + 25, Y + 50); } rect('#fffdf8', X, Y + 60, C, 3); }
+      else if (l === 13) { // front of a stack of balconies: every flat has done its own thing
+        const q = r(), base = ['#f0ece2', '#ddd3bf', '#c9d0d2', '#e6dcc6', '#b9a585'][r() * 5 | 0]; rect('#e9e4d8', X, Y, C, C); rect('rgba(34,30,26,.85)', X + 3, Y + 5, 58, 31); if (q < 0.62) win(X + 5, Y + 7, 54, 27, q < 0.3 ? '#f3f1ec' : '#a38a66', 4 + (r() * 2 | 0)); else if (q < 0.82) { grad(X + 3, Y + 5, 58, 31, '#8b8377', '#b9b0a0'); rect('#6b6459', X + 12, Y + 9, 20, 27); glass(X + 14, Y + 11, 16, 23); rect('#d9d2c4', X + 38, Y + 14, 9, 12); rect('#7d93a8', X + 48, Y + 15, 7, 9); } else { grad(X + 3, Y + 5, 58, 31, '#857c70', '#aea594'); win(X + 24, Y + 11, 28, 24, '#efece4'); rect('#4a443d', X + 10, Y + 10, 10, 26); for (let k = 0; k < 2; k++) rect('#e9e4d8', X + 3 + k * 55, Y + 5, 3, 31); }
+        rect(base, X + 2, Y + 36, 60, 20); if (r() < 0.4) for (let k = 0; k < 15; k++) rect('rgba(60,50,40,.22)', X + 2 + k * 4, Y + 36, 0.7, 20); rect('#fbf9f3', X + 1, Y + 35, 62, 1.8); grad(X, Y, C, 7, 'rgba(24,20,16,.7)', 'rgba(24,20,16,.1)'); rect('#cfc8ba', X, Y + 57, C, 7); rect('rgba(50,42,32,.45)', X, Y + 56, C, 1.2); }
+      else if (l === 14) { // ground floor of flats: plinth, barred windows, an entrance in every fourth bay
+        rect('#ece6da', X, Y, C, C); rect('#fbf8f0', X, Y, C, 3); rect('#a39a8b', X, Y + 48, C, 16); rect('rgba(50,42,32,.4)', X, Y + 48, C, 1); for (let k = 0; k < 4; k++) rect('rgba(50,42,32,.25)', X + k * 16, Y + 48, 0.7, 16);
+        if (x === (y * 3 + 1) % 4) { rect('#d8d0c0', X + 14, Y + 10, 36, 54); const m = ['#5d4634', '#3f4a50', '#6b2f2a', '#2f4a3c'][y]; rect(m, X + 18, Y + 20, 28, 44); rect('rgba(0,0,0,.4)', X + 31.6, Y + 20, 0.9, 44); glass(X + 21, Y + 24, 8, 13); glass(X + 35, Y + 24, 8, 13); rect('#e9e4d8', X + 8, Y + 12, 48, 4); grad(X + 8, Y + 16, 48, 9, 'rgba(20,16,12,.6)', 'rgba(20,16,12,0)'); rect('#f4d9a0', X + 29, Y + 17, 6, 2.4); }
+        else { win(X + 17, Y + 12, 30, 27, '#efece4'); if (r() < 0.7) for (let k = 0; k < 8; k++) rect('rgba(38,36,34,.85)', X + 18 + k * 4, Y + 12, 0.8, 27); if (r() < 0.3) ac(X + 48, Y + 40); } }
+      else if (l === 15) { // panel block, second series: tiled panels, wider windows, few seams
+        rect('#e6e2d8', X, Y, C, C); for (let k = 0; k < 16; k++) { rect('rgba(90,84,74,.12)', X + k * 4, Y, 0.5, C); rect('rgba(90,84,74,.12)', X, Y + k * 4, C, 0.5); } rect('rgba(60,54,46,.55)', X, Y, C, 1.4); rect('rgba(60,54,46,.35)', X, Y, 1.2, C); if (x % 2) win(X + 8, Y + 12, 48, 28, '#f6f4ee', 3); else win(X + 20, Y + 12, 26, 28, '#f6f4ee'); if (x % 2) { rect('#c7b79a', X + 1.2, Y + 44, 63, 18.6); for (let k = 1; k < 8; k++) rect('rgba(70,56,36,.2)', X + k * 8, Y + 44, 0.7, 18.6); } if (r() < 0.35) ac(X + 48, Y + 45); if (r() < 0.12) { rect('#f1f1ef', X + 5, Y + 45, 8, 8); } }
+      else if (l === 16) { // offices: bands of stone and of glass
+        rect('#ece8df', X, Y, C, C); glass(X, Y + 12, C, 36); for (let k = 0; k < 4; k++) { rect('#3c4348', X + k * 16, Y + 12, 1.2, 36); a.fillStyle = '#000'; a.fillRect(X + k * 16, Y + 12, 1.2, 36); if (r() < 0.3) { rect('rgba(222,216,202,.7)', X + k * 16 + 1.2, Y + 12, 14.8, 6 + r() * 18); } } grad(X, Y + 12, C, 7, 'rgba(0,0,0,.6)', 'rgba(0,0,0,0)'); rect('#fffdf8', X, Y + 48, C, 2); rect('rgba(70,60,46,.25)', X, Y + 4, C, 0.7); for (let k = 0; k < 2; k++) rect('rgba(70,60,46,.22)', X + k * 32, Y + 50, 0.7, 14); }
+      else if (l === 18) { // street level, quieter: awnings, plain glass, small lettering
+        const k = x + y * 4, col = ['#6d3a34', '#33505f', '#4b5a45', '#7b6440', '#3b3f45', '#5d4a5f', '#87694a', '#2f4f4c'][(k * 3) % 8]; blocks(X, Y, 10.67, 32); rect('#efe7d6', X + 3, Y + 8, 58, 56); rect('#2b2c2e', X + 6, Y + 14, 52, 50); glass(X + 8, Y + 16, 30, 42); glass(X + 41, Y + 16, 15, 47); grad(X + 8, Y + 38, 30, 20, 'rgba(255,214,150,0)', 'rgba(255,214,150,.42)'); if (k % 3 === 0) for (let j = 0; j < 5; j++) rect(`rgba(${110 + r() * 110 | 0},${100 + r() * 90 | 0},${84 + r() * 80 | 0},.6)`, X + 10 + j * 5.4, Y + 47 + r() * 5, 3.4, 9);
+        const word = ['Kafe', 'Mebel', 'Ofis', 'Çay evi', 'Kitab', 'Apteka', 'Parça', 'Restoran', 'Dərzi', 'Hədiyyə', 'Klinika', 'Salon', 'Pendir', 'Ayaqqabı', 'Foto', 'Zərgər'][k]; if (k % 4 === 1) { for (let j = 0; j < 9; j++) rect(j % 2 ? '#f1ece0' : col, X + 5 + j * 6, Y + 13, 6, 10); grad(X + 5, Y + 23, 54, 6, 'rgba(0,0,0,.5)', 'rgba(0,0,0,0)'); } else if (k % 4 !== 2) { rect(col, X + 5, Y + 8, 54, 7); g.fillStyle = '#f6f0e2'; } else g.fillStyle = '#3a332a';
+        if (k % 4 !== 1) { g.font = '600 6px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(word, X + 32, Y + (k % 4 === 2 ? 5.5 : 11.7), 50); } rect('#8d877b', X, Y + 61, C, 3); }
+      else if (l === 17) { // plaster front of an older street house: moulded frames, no stone joints
+        rect('#f6f1e6', X, Y, C, C); rect('#fffdf8', X + 14, Y + 8, 36, 46); win(X + 19, Y + 13, 26, 37, '#8a7458'); rect('#fffdf8', X + 11, Y + 4, 42, 4); g.fillStyle = '#fffdf8'; g.beginPath(); g.moveTo(X + 12, Y + 4); g.lineTo(X + 32, Y - 0.5 + 0.8); g.lineTo(X + 52, Y + 4); g.fill(); grad(X + 13, Y + 8, 38, 3, 'rgba(60,46,28,.5)', 'rgba(60,46,28,0)'); rect('#fffdf8', X, Y + 58, C, 4); grad(X, Y + 62, C, 2, 'rgba(60,46,28,.4)', 'rgba(60,46,28,.1)'); if (x === 1 && y % 2) { rect('rgba(50,40,28,.45)', X + 9, Y + 54, 46, 4); rail(X + 9, Y + 38, 46, 16); } }
       else if (l === 10) { // street level: shop window, sign and door per bay
         const k = (x + y * 4), col = SIGN[(k * 5 + 1) % 8]; rect('#d8d2c6', X, Y, C, C); for (let j = 0; j < 4; j++) rect('rgba(70,60,46,.25)', X, Y + j * 16, C, 0.7);
         rect('#26282b', X + 3, Y + 18, 58, 44); if (k % 4 === 3) { rect('#8d9296', X + 4, Y + 19, 56, 43); for (let j = 0; j < 11; j++) rect('rgba(30,34,38,.35)', X + 4, Y + 19 + j * 4, 56, 1); }
@@ -95,7 +121,7 @@ function facadeTexture(size: number, aniso: number) {
         rect(col, X + 2, Y + 4, 60, 12.5); rect('rgba(255,255,255,.35)', X + 2, Y + 4, 60, 0.8); g.fillStyle = '#fff'; g.font = '700 8.5px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(WORD[k], X + 32, Y + 10.8, 54); grad(X + 2, Y + 16.5, 60, 6, 'rgba(0,0,0,.55)', 'rgba(0,0,0,0)'); rect('#8d877b', X, Y + 61, C, 3);
       }
     }
-    if (l !== 10) for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '84,70,50' : '255,255,255'},${r() * 0.06})`; g.fillRect(r() * 256, r() * 256, 1 + r() * 6, 8 + r() * 46); }
+    if (l !== 10 && l !== 18) for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '84,70,50' : '255,255,255'},${r() * 0.06})`; g.fillRect(r() * 256, r() * 256, 1 + r() * 6, 8 + r() * 46); }
     const [, qg] = canvas(size), get = (s: HTMLCanvasElement) => { qg.clearRect(0, 0, size, size); qg.imageSmoothingQuality = 'high'; qg.drawImage(s, 0, 0, size, size); return qg.getImageData(0, 0, size, size).data; };
     const C1 = get(c), A1 = get(m);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const s = (y * size + x) * 4, t = ((size - 1 - y) * size + x + l * size * size) * 4; out[t] = C1[s]; out[t + 1] = C1[s + 1]; out[t + 2] = C1[s + 2]; out[t + 3] = A1[s]; }
@@ -135,10 +161,11 @@ function cloudTexture() {
 
 export class Materials {
   noise = noiseTexture(); clouds = cloudTexture(); leaves = leafTexture(); time = { value: 0 }; facade: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; bld: THREE.MeshLambertMaterial; conc: THREE.MeshLambertMaterial; tree: THREE.MeshLambertMaterial; terrainFar: THREE.MeshLambertMaterial;
+  /** lamps mirrored in the wet road */ shine: Shine;
   /** Low and Medium: fewer looks at the pictures per pixel, the same materials */ private defs: Record<string, string>;
   constructor(p: Profile) {
     this.defs = p.id === 'high' ? {} : { LITE: '' };
-    [this.facade, this.relief] = facadeTexture(p.facade, p.aniso);
+    this.shine = new Shine(MIRRORED[p.id]); [this.facade, this.relief] = facadeTexture(p.facade, p.aniso);
     this.bld = this.building(null);
     this.conc = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.conc.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor=vec4(pow(color.rgb,vec3(1.75)),1.);').replace('#include <project_vertex>', '#include <project_vertex>\nvCw=(modelMatrix*vec4(position,1.)).xyz;vCn=normal;'); s.vertexShader = 'varying vec3 vCw,vCn;\n' + s.vertexShader; Object.assign(s.uniforms, PBRU, WX);
@@ -155,9 +182,9 @@ export class Materials {
     this.terrainFar.onBeforeCompile = (s) => { Object.assign(s.uniforms, WX); s.vertexShader = SNOW_GLSL + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,SNOW,snowAt(position.y)*.85);'); };
   }
   /** Soft light dots for lamps and cars: one draw call per set, additive, only shown at night. Size in metres comes per point. */
-  glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uNight: ENV.uLamp, uH: { value: 720 }, uFog: { value: 0.0005 } },
-    vertexShader: 'attribute vec4 tint;uniform float uH;varying vec4 vC;varying float vD;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vD=-p.z;vC=tint;gl_Position=projectionMatrix*p;gl_Position.z-=.0004*gl_Position.w;gl_PointSize=clamp(tint.a*uH/max(vD,1.),1.5,90.);}',
-    fragmentShader: 'uniform float uNight,uFog;varying vec4 vC;varying float vD;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d);a=a*a*(.55+a);a*=uNight*exp(-vD*uFog*.7);gl_FragColor=vec4(vC.rgb*a*1.25,a);\n#include <colorspace_fragment>\n}' });
+  glow = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uNight: ENV.uLamp, uH: { value: 720 }, uFog: { value: 0.0005 }, uHaze: ENV.uHaze, /** 1: a wide halo in place of the bloom */ uHalo: { value: 0 } },
+    vertexShader: 'attribute vec4 tint;uniform float uH,uHalo;varying vec4 vC;varying float vD;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vD=-p.z;vC=tint;gl_Position=projectionMatrix*p;gl_Position.z-=.0004*gl_Position.w;gl_PointSize=clamp(tint.a*(1.+1.4*uHalo)*uH/max(vD,1.),1.5,90.+80.*uHalo);}',
+    fragmentShader: 'uniform float uNight,uFog,uHaze,uHalo;varying vec4 vC;varying float vD;void main(){float d=length(gl_PointCoord-.5)*2.;float h=max(0.,1.-d),a=max(0.,1.-d*(1.+uHalo));a=a*a*(.55+a)+h*h*h*(.14+.3*uHaze)*uHalo;a*=uNight*exp(-vD*uFog*.7);gl_FragColor=vec4(vC.rgb*a*1.25,a);\n#include <colorspace_fragment>\n}' });
   /** Flame Towers: a curtain wall of real panes. No second picture of the scene is drawn: what the glass shows is worked out from the direction of the mirrored view: sky, clouds, sun, the town and the bay. */
   towers() {
     const m = new THREE.MeshLambertMaterial(); m.customProgramCacheKey = () => 'ft';
@@ -210,14 +237,14 @@ export class Materials {
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying float vM;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vM=bcol.a*255.;vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + SNOW_GLSL + PBR_GLSL + MEAN + 'uniform vec3 uTop,uSunD,uSunC;uniform float uT,uGlint;uniform mediump sampler2DArray uFac,uRel;varying float vM;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
-        float glass=0.,gR=.85;vec3 wN=normalize(vWN),bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.;vec4 f=vec4(0.);if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}
-        if(ly<12.5){f=texture(uFac,vec3(vF,ly));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
+        float glass=0.,gR=.85;vec3 wN=normalize(vWN),bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.,tx=ly;vec4 f=vec4(0.);if(ly>31.5){tx=ly-21.;ly=tx>17.5?10.:tx>15.5&&tx<16.5?2.:0.;}else if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}if(tx<31.5&&vB.a<31.5)tx=ly;
+        if(ly<12.5){f=texture(uFac,vec3(vF,tx));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
         if(vWN.y<.45&&ly<12.5)bc*=1.-.34*smoothstep(-.035,-.002,vF.y);   // shade under the eaves
         if(vWN.y>.45)bc=mix(bc,SNOW,snowAt(vW.y)*.92);
         { // the material of the wall: brick, sawn limestone, plaster or concrete, with its grain and joints
-          float tl=vM<8.5?floor(vM+.5):ly<.5||(ly>4.5&&ly<5.5)?3.:ly<1.5?5.:ly<2.5?-1.:ly<3.5?4.:ly<4.5?-1.:ly<12.5?4.:ly<14.5?-1.:5.,far=length(vW-cameraPosition),nk=1.-smoothstep(70.,170.,far),keep=step(0.,tl)*(1.-glass);
+          float tl=vM<8.5?floor(vM+.5):tx>10.5&&tx<17.5&&ly<12.5?(tx<12.5?3.:tx>15.5&&tx<16.5?5.:4.):ly<.5||(ly>4.5&&ly<5.5)?3.:ly<1.5?5.:ly<2.5?-1.:ly<3.5?4.:ly<4.5?-1.:ly<12.5?4.:ly<14.5?-1.:5.,far=length(vW-cameraPosition),nk=1.-smoothstep(70.,170.,far),keep=step(0.,tl)*(1.-glass);
           vec2 mu=vF*12.6/(tl>4.5?5.:tl>3.5?4.:tl>2.5?2.:1.9);vec2 m1=dFdx(mu),m2=dFdy(mu),q1=dFdx(vF),q2=dFdy(vF);vec3 a=vec3(1.),st=vec3(0.,0.,.8);if(keep>.01){a=pcg(mu,tl,m1,m2);
           #ifdef LITE
           if(uFine>.5&&far<45.)
@@ -230,17 +257,18 @@ export class Materials {
           gR=mix(st.b,.06,glass);vec3 T=wN.y>.45?vec3(1.,0.,0.):normalize(vec3(-wN.z,0.,wN.x)+1e-5),Bt=wN.y>.45?vec3(0.,0.,1.):vec3(0.,1.,0.);
           vec2 sl=st.xy*keep*(tl>3.5&&tl<4.5?.3:.75);
           #ifndef PLAIN
-          if(uFine>.5&&ly<12.5&&nk>.01)sl+=(textureGrad(uRel,vec3(vF,ly),q1,q2).rg*2.-1.)*.75;
+          if(uFine>.5&&ly<12.5&&nk>.01)sl+=(textureGrad(uRel,vec3(vF,tx),q1,q2).rg*2.-1.)*.75;
           #endif
           wN=bump(wN,T,Bt,sl*nk);
         }
         diffuseColor.rgb=bc;`).replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);').replace('#include <opaque_fragment>', `
-        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(clamp(1.-abs(dot(vd,normalize(wn))),0.,1.),3.);vec3 rf=reflect(vd,normalize(wn));vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));sk=mix(sk,around(rf,.12),uEnvK*.7*(1.-smoothstep(90.,260.,length(vW-cameraPosition))));sk+=uSunC*uGlint*ggx(wn,-vd,uSunD,.12)*.03*(1.-uNight);outgoingLight=mix(outgoingLight,sk,glass*(.24+.6*fr));}
+        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(clamp(1.-abs(dot(vd,normalize(wn))),0.,1.),3.);vec3 rf=reflect(vd,normalize(wn));vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));sk=mix(sk,vec3(dot(sk,vec3(.3,.5,.2))),.38);sk=mix(sk,around(rf,.12),uEnvK*.7*(1.-smoothstep(90.,260.,length(vW-cameraPosition))));sk+=uSunC*uGlint*ggx(wn,-vd,uSunD,.12)*.03*(1.-uNight);outgoingLight=mix(outgoingLight,sk,glass*(ly>1.5&&ly<2.5?.26+.6*fr:.2+.6*fr));}
         if(uNight>.01){
-          outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight+diffuseColor.rgb*vec3(1.,.78,.5)*flood*uLamp*(.2+.24*abs(dot(vWN,vec3(.55,-.25,.8))));
+          outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight;
+          if(ly>8.5&&ly<10.5){float y=fract(vF.y*4.),sg=(ly<9.5?step(.83,y)*step(fract(vF.y),.25):tx<10.5?smoothstep(.735,.75,y)*(1.-smoothstep(.93,.945,y)):.4*smoothstep(.755,.77,y)*(1.-smoothstep(.87,.885,y)))*(1.-glass);outgoingLight+=diffuseColor.rgb*sg*uLamp*2.8;gGlow=sg*uLamp*.5;}   // shop signs are lit from inside
+          outgoingLight+=diffuseColor.rgb*vec3(1.,.78,.5)*flood*uLamp*(.2+.24*abs(dot(vWN,vec3(.55,-.25,.8))));
           if(glass>.05){vec2 id=floor(vF*4.);float h1=fract(sin(dot(id+floor(vB.r*97.),vec2(12.98,78.23)))*43758.5),h2=fract(h1*57.3);
-            float ev=smoothstep(.05,.8,uNight),on=step(h1,(ly>9.5?.72:ly>1.5&&ly<2.5?.2:.36)*ev);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.85,.92,1.),step(.78,h2))*on*glass*(.35+.65*h2)*uLamp*(ly>9.5?1.15:.85);gGlow=on*glass*(.35+.65*h2)*uLamp*.5;}
-          if(ly>8.5&&ly<10.5){float sy=fract(vF.y*4.),sg=(ly>9.5?step(.74,sy)*step(sy,.935):step(.83,sy)*step(vF.y*4.-floor(vF.y),1.))*(1.-glass);sg*=ly>9.5?1.:step(fract(vF.y),.25);outgoingLight+=diffuseColor.rgb*sg*uLamp*3.2;gGlow=max(gGlow,sg*uLamp*.55);}   // shop signs are lit from inside
+            float ev=smoothstep(.05,.8,uNight),on=step(h1,(ly>9.5?.72:ly>1.5&&ly<2.5?.2:.36)*ev);float sh=step(9.5,ly);vec2 sv=fract(vF*4.);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.8,.86,.92),step(.84,h2)*(1.-.6*sh))*on*glass*(.35+.65*h2)*uLamp*mix(.72,(.3+.55*sv.y)*(.55+.75*texture2D(uNoise,vF*vec2(5.,2.)).g),sh);gGlow=on*glass*(.35+.65*h2)*uLamp*.5+gGlow;}
         }
         #include <opaque_fragment>
         gl_FragColor.a+=gGlow;`);
@@ -284,9 +312,9 @@ export class Materials {
     const m = new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: walk ? -1 : -2, polygonOffsetUnits: walk ? -2 : -6 }), noise = this.noise; (m as Defined).defines = this.defs;
     m.customProgramCacheKey = () => (walk ? 'w' : 'r');
     m.onBeforeCompile = (s) => {
-      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, WETU, PBRU, { uLit: { value: lit } });
+      s.uniforms.uN = { value: n }; s.uniforms.uNoise = { value: noise }; Object.assign(s.uniforms, NU, WX, WETU, PBRU, { uLit: { value: lit }, uHaze: ENV.uHaze }, this.shine.uniforms);
       s.vertexShader = `uniform float uN;attribute vec4 ra;${walk ? '' : 'attribute vec4 re;varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;varying vec3 vWp;` + '\n' + s.vertexShader.replace('#include <project_vertex>', W_VERT).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <uv_vertex>', `vP=position.xz;vA=ra;${walk ? '' : 'vE=re;'}vG=(.5+position.xz/500.*(uN-1.))/uN;`);
-      s.fragmentShader = `${NIGHT_GLSL}${SHADE}${SNOW_GLSL}${PBR_GLSL}${WET_GLSL}${MEAN}vec3 wN;float gR=.9,gPu=0.,gK=1.;uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);').replace('#include <opaque_fragment>', GROUND_OUT).replace('#include <map_fragment>', walk ? `
+      s.fragmentShader = `${NIGHT_GLSL}${SHADE}${SNOW_GLSL}${PBR_GLSL}${WET_GLSL}${MEAN}${this.shine.glsl()}uniform float uHaze;vec3 wN;float gR=.9,gPu=0.,gK=1.;uniform sampler2D uNoise,uLit;varying vec3 vWp;${walk ? '' : 'varying vec4 vE;'}varying vec4 vA;varying vec2 vG;varying vec2 vP;` + '\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);').replace('#include <opaque_fragment>', ROAD_OUT).replace('#include <map_fragment>', walk ? `
         float sh=shade(texture2D(map,vG).a,vG,uLit);vec3 nz=texture2D(uNoise,vP*.4).rgb;float fw=fwidth(vP.x)+fwidth(vP.y);
         vec2 pq=vA.xy/3.2;vec3 tp=pc(pq,1.),ts=pn(pq,1.);
         float kerb=smoothstep(vA.z-.12,vA.z,abs(vA.x));vec2 id=floor(vec2(vA.x,vA.y)/.8);float tone=fract(sin(dot(id,vec2(12.9,78.2)))*437.5);vec3 pv=mix(tp,mPav,.3)*mix(vec3(1.4,1.42,1.45),vec3(1.28,1.24,1.2),step(.5,fract((id.x+id.y)*.25)));

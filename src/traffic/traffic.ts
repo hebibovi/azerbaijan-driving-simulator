@@ -143,6 +143,7 @@ export class Traffic {
   red(x: number, z: number, yaw: number): number {
     const hx = Math.sin(yaw), hz = -Math.cos(yaw); let best = Infinity; for (const j of junctionsNear(x, z, 130)) for (const q of j.stops) { if (Math.cos(q.h - yaw) < 0.8) continue; const dx = q.x - x, dz = q.z - z, f = dx * hx + dz * hz; if (f < 0.5 || f > 90 || Math.abs(dx * -hz + dz * hx) > q.hw + 1 || light(q.junction, q.phase, this.time) === 'green') continue; best = Math.min(best, f); } return best;
   }
+  eachLamp(f: Parameters<Fleet['eachLamp']>[0]) { this.fleet?.eachLamp(f); }
   /** Hand this frame's cars to the renderer. */
   /** Cars near a point with their headlights towards it, nearest first. */
   lights(x: number, z: number, r: number, n: number) { return this.agents.filter((a) => a.on).map((a) => ({ x: a.x + Math.sin(a.yaw) * 2.2, y: a.y, z: a.z - Math.cos(a.yaw) * 2.2, dx: Math.sin(a.yaw), dz: -Math.cos(a.yaw), d: Math.hypot(a.x - x, a.z - z) })).filter((a) => a.d < r).sort((a, b) => a.d - b.d).slice(0, n); }

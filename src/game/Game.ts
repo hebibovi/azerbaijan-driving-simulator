@@ -34,6 +34,9 @@ import { FarTerrain, sky, tvTower, water } from '../world/scenery';
 import { inService, nearestStation, onPad, type Station } from '../world/stations';
 import { InfillView, standing } from '../world/infillView';
 import { InfraView } from '../world/infraView';
+import { KINDS as THINGS, PROP, signalBits } from '../world/infra';
+import { REACH } from '../world/nightLights';
+import { light as signalLight } from '../traffic/signals';
 import { StationView } from '../world/stationView';
 import { TargetView } from '../world/targetView';
 import { Streamer } from '../world/streamer';
@@ -302,12 +305,28 @@ export class Game {
     const room = st.garage || (st.phase === 'loading' && !st.benching) ? this.room : null; if (!room) this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.copy(c);   // locked to the car: its shadow keeps the same texels, so the edge does not crawl
       this.sun.position.copy(light.dir).multiplyScalar(110).add(t); }
     if (s.impact > 1.5) this.sound.hit(s.impact); s.impact = 0; if (!st.mute) { this.sound.update(this.car.speed, ctl.throttle, s.slip, !s.onRoad, driving, this.car.rpm); this.sound.rainfall(driving ? this.weather.rain : 0); this.sound.setHorn(driving && !st.map && !this.benchS && this.input.on('horn')); }
-    if (!room) { this.cam.updateMatrixWorld(); this.traffic.draw(this.cam, O.x, O.z, standing(this.stream.slots.values(), s.x, s.z, O.x, O.z, TIERS[this.ladder.at].detail * 0.75)); this.drops.update(st.phase === 'paused' ? 0 : dt, this.weather, this.cam, O.x, O.z); }
+    if (!room) { this.cam.updateMatrixWorld(); this.traffic.draw(this.cam, O.x, O.z, standing(this.stream.slots.values(), s.x, s.z, O.x, O.z, TIERS[this.ladder.at].detail * 0.75)); this.mirrored(sig.lit, stop); this.drops.update(st.phase === 'paused' ? 0 : dt, this.weather, this.cam, O.x, O.z); }
     // the menu covers the whole screen: twice a second is enough to keep the streets ready for the start
     if (st.phase === 'menu' && !st.garage) { if (now - this.idleAt < 500) return this.telemetry(dt, driving, now); this.idleAt = now; }
     const R = this.renderer; R.info.reset(); if (room) room.render(R, this.host.clientWidth || innerWidth, this.host.clientHeight || innerHeight, dt, now, this.input, this.stage); else this.picture(R, dt);
     if (this.benchS && driving) { const b = this.benchS; b.t += raw / 1000; b.f.push(raw); b.calls += R.info.render.calls; b.tris += R.info.render.triangles; b.n++; if (this.follow && this.follow.off > 40) this.resetCar(); }
     this.telemetry(dt, driving, now); if (this.benchS) this.benchS.js.push(performance.now() - c0);
+  }
+  /** Lamps the wet road mirrors: street lamps, other cars, traffic lights and the player's own tail lamps. */
+  private mirrored(lit: boolean, stop: boolean) {
+    const S = this.mats.shine; S.begin(); /* where the street itself is mirrored, its lamps already are */ if (!TIERS[this.ladder.at].mirror && ENV.uWet.value > 0.01 && ENV.uLamp.value > 0.01) {
+      const m = this.cam.matrixWorld.elements, l = Math.hypot(m[8], m[10]) || 1, fx = -m[8] / l, fz = -m[10] / l, ex = m[12], ez = m[14], O = this.origin, add = (x: number, y: number, z: number, r: number, g: number, b: number) => S.add(ex, ez, fx, fz, x, y, z, r, g, b);
+      for (const s of this.stream.slots.values()) {
+        const X = s.cx * CHUNK - O.x, Z = s.cz * CHUNK - O.z; if (ex < X - REACH || ex > X + CHUNK + REACH || ez < Z - REACH || ez > Z + CHUNK + REACH) continue; const P = s.props;
+        if (s.glow) { const g = s.glow.geometry.getAttribute('position').array; for (let i = 0; i < g.length; i += 3) add(g[i] + X, g[i + 1], g[i + 2] + Z, 1.5, 0.93, 0.42); }
+        for (let i = 0; i < P.length; i += PROP) if (THINGS[P[i]] === 'signal') {
+          const x = P[i + 1] + X, z = P[i + 3] + Z, c = Math.cos(P[i + 4]), q = Math.sin(P[i + 4]); if ((x - ex) * q - (z - ez) * c < 0) continue;   // seen from behind
+          const b = signalBits(P[i + 5]), k = signalLight(b.junction, b.phase, this.traffic.time), h = k === 'red' ? 0.84 : k === 'yellow' ? 0.52 : 0.2, C = k === 'red' ? [1.5, 0.07, 0.04] : k === 'yellow' ? [1.5, 0.75, 0.05] : [0.06, 1.3, 0.4], a = b.arm ? 0.3 - (b.arm >= 8 ? 7.4 : 4.6) : 0;
+          add(x + c * a, P[i + 2] + (b.arm ? 4.85 : 2.35) + h, z + q * a, C[0], C[1], C[2]);
+        }
+      }
+      this.traffic.eachLamp(add); if ((lit || stop) && this.model.root.visible) { const v = new THREE.Vector3(), k = stop ? 1.3 : 0.55, at = this.model.lampSpots.rear; for (const s of [-1, 1]) { v.set(at.x * s, at.y, at.z); this.model.body.localToWorld(v); add(v.x, v.y, v.z, k, k * 0.05, k * 0.03); } }
+    } S.end();
   }
   private showTarget(now: number) { const g0 = this.gig?.stop, q = this.benchS ? null : this.mission, s: Pick<Stop, 'x' | 'z' | 'yaw'> | null = q ? q.m.stops[q.r.stop] : this.benchS ? null : this.journey?.stop ?? g0 ?? null, w = !q && s && s === g0 && g0.wait ? { kind: g0.wait, x: g0.px, z: g0.pz, yaw: Math.atan2(g0.px - g0.x, g0.pz - g0.z) } : null, k = s ? Math.floor(s.x / CHUNK) + ',' + Math.floor(s.z / CHUNK) : ''; this.target.update(s, !!s && this.stream.has(s.x, s.z), this.stream.slots.get(k)?.lod, !s || s.yaw === undefined || inBay(parked(s, this.car.s)), this.origin.x, this.origin.z, now, w); }
   private idleAt = 0;
@@ -318,7 +337,7 @@ export class Game {
     // the plane of the road: a triangle of ground points ahead, behind and beside the car
     const wet = ENV.uWet.value; if (wet > 0.03) { const f = [Math.sin(s.yaw), -Math.cos(s.yaw)], h = (a: number, b: number) => G.height(s.x + f[0] * a - f[1] * b, s.z + f[1] * a + f[0] * b, s.y + 1.5), a = h(14, 0), b = h(-10, 0), l = h(2, -3), r = h(2, 3), sl = Math.max(-0.2, Math.min(0.2, (a - b) / 24)), cr = Math.max(-0.1, Math.min(0.1, (r - l) / 6)); this.roadUp.set(-f[0] * sl + f[1] * cr, 1, -f[1] * sl - f[0] * cr).normalize(); this.roadAt.set(s.x - O.x, h(0, 0) + 0.09, s.z - O.z); }
     this.mirror.render(R, this.scene, this.cam, this.roadAt, this.roadUp, wet, T); this.beams(T);
-    const v = Math.abs(this.car.speed); this.post.rush += (Math.min(1, Math.max(0, (v - 9) / 26)) * (this.calm || this.camMode === 2 ? 0 : 1) - this.post.rush) * Math.min(1, dt * 3); SURF.uFine.value = this.ladder.at > 1 ? 1 : 0; R.shadowMap.needsUpdate = this.P.shadows > 0; this.post.render(R, this.scene, this.cam, T); R.setRenderTarget(null);
+    const v = Math.abs(this.car.speed); this.post.rush += (Math.min(1, Math.max(0, (v - 9) / 26)) * (this.calm || this.camMode === 2 ? 0 : 1) - this.post.rush) * Math.min(1, dt * 3); this.mats.glow.uniforms.uHalo.value = T.bloom ? 0 : 1; SURF.uFine.value = this.ladder.at > 1 ? 1 : 0; R.shadowMap.needsUpdate = this.P.shadows > 0; this.post.render(R, this.scene, this.cam, T); R.setRenderTarget(null);
   }
   private sz = new THREE.Vector2(); private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private lampAt: { x: number; y: number; z: number; d: number }[] = [];
   /** Lamps whose light hangs in the air: the headlights of the player and of the nearest cars, and the closest street lamps. */
