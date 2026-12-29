@@ -76,7 +76,7 @@ export class InfillView {
   }
   /** Sort the houses around a point into full and plain ones; `detail` metres is where that changes. */
   update(slots: Iterable<Slot>, x: number, z: number, detail: number, force = false) {
-    if (!force && this.seen === detail && Math.hypot(x - this.at.x, z - this.at.z) < 10) return; this.at = { x, z }; this.seen = detail; const list: { s: Slot; i: number; d: number }[] = []; this.ox = Math.round(x / CHUNK) * CHUNK; this.oz = Math.round(z / CHUNK) * CHUNK;
+    if (!force && this.seen === detail && Math.hypot(x - this.at.x, z - this.at.z) < 20) return; this.at = { x, z }; this.seen = detail; const list: { s: Slot; i: number; d: number }[] = []; this.ox = Math.round(x / CHUNK) * CHUNK; this.oz = Math.round(z / CHUNK) * CHUNK;
     for (const s of slots) for (let i = 0; i < s.lots.length; i += LOT) list.push({ s, i, d: Math.hypot(s.cx * CHUNK + s.lots[i] - x, s.cz * CHUNK + s.lots[i + 2] - z) }); list.sort((a, b) => a.d - b.d); this.count = list.length;   // nearest first: what they hide is then never shaded
     const all = [...this.near, ...this.far]; for (const m of all) m.count = 0;
     for (const { s, i, d } of list) {

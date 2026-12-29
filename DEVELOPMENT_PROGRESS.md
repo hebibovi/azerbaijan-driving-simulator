@@ -2,6 +2,13 @@
 
 Updated 2026-12-28.
 
+## Smoother driving (v1.16.1, 2026-12-29)
+
+- The picture stopped for a moment at almost every new piece of street: the shader of the fading walls was thrown away after each one and built again for the next. The wall materials are now used again (`Fader` in `streamer.ts`). All other shaders are built on the loading screen (`Game.warm`).
+- Measured with the software renderer, 30 s at 100 km/h in Nizami street, Medium: before 10 stops, longest 464 ms; after none, longest frame 180 ms (an ordinary one takes 136 ms).
+- The road mirror is drawn in every frame, smaller on Low, instead of every other one. Houses follow a new street one frame later. The effects ladder also counts late frames that keep coming back, and no longer tries a step that was too slow every few seconds.
+- Not measured on a real graphics card.
+
 ## Street visuals (v1.16.0, 2026-12-28)
 
 - Made-up houses, parked cars and lamps fill the empty ground along town streets (`src/world/infill.ts`, in the chunk worker; drawn instanced by `infillView.ts`): eight kinds, own size, colour and windows each, a simple shape far away. They are invented, not mapped. They keep off roads, mapped buildings, stations, parks, landmarks, the Old City and every place a task needs. They stop the car like other walls.

@@ -6,6 +6,9 @@ const UNPLAYABLE = 50, LAST = 0.55;
 export const fullRatio = (w: number, h: number, dpr: number, maxPx: number) => { const d = Math.min(dpr || 1, 2); return d * Math.min(1, Math.sqrt(maxPx / (w * h * d * d))); };
 export const median = (a: ArrayLike<number>, n: number) => (n ? Array.from({ length: n }, (_, i) => a[i]).sort((x, y) => x - y)[n >> 1] : 16);
 
+/** What the driver feels: the median, unless about every seventh frame or more is late. A steady 60 with regular late frames is not smooth. */
+export const felt = (a: ArrayLike<number>, n: number, fps: number) => { if (!n) return 16; const v = Array.from({ length: n }, (_, i) => a[i]).sort((x, y) => x - y), late = v[Math.min(n - 1, Math.floor(n * 0.85))]; return late > (1000 / fps) * 1.12 ? late : v[n >> 1]; };
+
 export class Sharpness {
   scale = 1; /** ms when the last way down began */ private from = 0; /** a scale that turned out too slow, and for how long it is not tried again */ private bad = 2; private wait = 0; private pause = 15; private rose = false; private hold = 0;
   /** One judgement; `ms` is the median frame time, `px` the pixels at full sharpness, `dt` the seconds since the last one. Returns true if the scale changed. */

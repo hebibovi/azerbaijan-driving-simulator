@@ -11,7 +11,9 @@ import type { ToWorker } from './chunk.worker';
 import type { Far, Manifest } from './pack';
 
 /** more than ever stand within reach */ const NEAR_TREES = 400;
-interface Slot { cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; /** broad and narrow trees of a near block, with their full matrices */ trees: { im: THREE.InstancedMesh; kind: number; m: Float32Array; hid: boolean }[]; lit: THREE.Texture; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[]; lots: Float32Array; parked: Float32Array }
+/** A wall material that fades in. They are used again and never thrown away: with the last one gone the card would build the whole program anew for the next chunk, in the middle of a drive. */
+interface Fader { m: THREE.Material; v: { value: number }; busy: boolean }
+interface Slot { fader: Fader | null;  cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; /** broad and narrow trees of a near block, with their full matrices */ trees: { im: THREE.InstancedMesh; kind: number; m: Float32Array; hid: boolean }[]; lit: THREE.Texture; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[]; lots: Float32Array; parked: Float32Array }
 export interface StreamStats { chunks: number; pending: number; texMB: number; geoMB: number; built: number; hits: number; misses: number; errors: number; meshMs: number }
 
 /** Order and level of detail of chunks around a point. Pure: unit-tested. */
@@ -76,7 +78,7 @@ export class Streamer {
     if (this.retry.size) { const need = new Set(W.map((w) => w.key)); for (const k of this.retry.keys()) if (!keep.has(k) && !need.has(k)) this.retry.delete(k); if (!this.retry.size) this.onNet(true); }
     let changed = false;
     for (const [k, s] of this.slots) {
-      if (s.fade) { s.fade.value += dt / 0.6; if (s.fade.value >= 1) { s.fade = null; if (s.bld) { s.own = s.own.filter((q) => q !== s.bld!.material); (s.bld.material as THREE.Material).dispose(); s.bld.material = this.mats.bld; } if (s.old) { this.free(s.old); s.old = null; } } }
+      if (s.fade) { s.fade.value += dt / 0.6; if (s.fade.value >= 1) { s.fade = null; if (s.bld) s.bld.material = this.mats.bld; if (s.fader) { s.fader.busy = false; s.fader = null; } if (s.old) { this.free(s.old); s.old = null; } } }
       if (!keep.has(k)) { this.slots.delete(k); this.ground.chunks.delete(k); if (s.old) this.free(s.old); this.free(s); changed = true; }
     }
     if (changed) this.changed();
@@ -100,7 +102,7 @@ export class Streamer {
   private install(m: ChunkMesh) {
     const key = chunkKey(m.cx, m.cz), prev = this.slots.get(key), g = new THREE.Group(), P = this.profile; g.position.set(m.cx * CHUNK, 0, m.cz * CHUNK);
     const tex = new THREE.DataTexture(m.tex as Uint8Array<ArrayBuffer>, m.texN, m.texN); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = P.aniso; tex.needsUpdate = true;
-    const slot: Slot = { cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RGFormat), glow: null, trees: [], props: m.props, boards: m.boards, lots: m.lots, parked: m.parked };
+    const slot: Slot = { fader: null, cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RGFormat), glow: null, trees: [], props: m.props, boards: m.boards, lots: m.lots, parked: m.parked };
     slot.lit.minFilter = slot.lit.magFilter = THREE.LinearFilter; slot.lit.needsUpdate = true; slot.texBytes += LN * LN * 2;
     const add = (geo: Geo | null, kind: 't' | 'r' | 'w' | 'c' | 'b', mat: THREE.Material, order: number) => { if (!geo) return null; slot.geoBytes += buf(geo); const q = new THREE.Mesh(this.geom(geo, kind), mat); q.renderOrder = order; if (kind === 'b' || kind === 'c') q.layers.enable(MIRROR); if (kind !== 'w') q.layers.enable(AROUND); q.receiveShadow = P.shadows > 0 && m.lod === 0 && kind !== 'b'; g.add(q); return q; };
     const own = <T extends THREE.Material>(q: T) => { slot.own.push(q); return q; };
@@ -108,7 +110,8 @@ export class Streamer {
     if (m.walk) add(m.walk, 'w', own(this.mats.road(tex, m.texN, true, slot.lit)), -4.5);
     if (m.road) add(m.road, 'r', own(this.mats.road(tex, m.texN, false, slot.lit)), -4.6);
     add(m.conc, 'c', this.mats.conc, -5);
-    slot.fade = { value: 0 }; slot.bld = add(m.bld, 'b', m.bld ? own(this.mats.building(slot.fade)) : this.mats.bld, -6); // buildings first: what they hide is then never shaded
+    if (m.bld) { slot.fader = this.faders.find((f) => !f.busy) ?? null; if (!slot.fader) { const v = { value: 0 }; this.faders.push((slot.fader = { m: this.mats.building(v), v, busy: false })); } slot.fader.busy = true; slot.fader.v.value = 0; }
+    slot.fade = slot.fader?.v ?? { value: 0 }; slot.bld = add(m.bld, 'b', slot.fader?.m ?? this.mats.bld, -6); // buildings first: what they hide is then never shaded
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     for (let t = 0; t < 4; t++) {
       const L: number[] = []; for (let i = 0; i < m.trees.length; i += 5) if (m.trees[i + 4] === t) L.push(i); if (!L.length) continue;
@@ -123,10 +126,11 @@ export class Streamer {
     }
     g.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); }); this.root.add(g); this.slots.set(key, slot); this.ground.chunks.set(key, m.phys); this.stats.built++; this.changed();
   }
-  private free(s: Slot) { this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit.dispose(); }
+  private faders: Fader[] = [];
+  private free(s: Slot) { if (s.fader) { s.fader.busy = false; s.fader = null; } this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit.dispose(); }
   private changed() { let t = 0, g = 0; for (const s of this.slots.values()) { t += s.texBytes; g += s.geoBytes; } this.stats.texMB = t / 1e6; this.stats.geoMB = g / 1e6; this.onChange(); }
   /** Drop everything and rebuild (profile change, context restore). */
-  reset(profile = this.profile, mats = this.mats) { for (const im of this.close) { this.root.remove(im); im.dispose(); } this.close = []; this.closeAt.x = NaN; this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }
+  reset(profile = this.profile, mats = this.mats) { for (const im of this.close) { this.root.remove(im); im.dispose(); } this.close = []; this.closeAt.x = NaN; this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); for (const f of this.faders) f.m.dispose(); this.faders = []; this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }
   retryNow() { for (const r of this.retry.values()) r.at = 0; }
   dispose() { this.worker.terminate(); this.reset(); }
 }

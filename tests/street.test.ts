@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { roadWidth, SEA } from '../src/core/geo';
+import { felt } from '../src/game/sharpness';
 import { TIERS, Ladder } from '../src/game/tiers';
 import { MISSIONS } from '../src/game/missions';
 import { corners, LOT, STAND, TYPES } from '../src/world/infill';
@@ -30,5 +31,7 @@ describe('effects ladder', () => {
   const run = (l: Ladder, ms: number, s: number) => { for (let t = 0; t < s; t += 1.5) l.judge(ms, 56, 1.5); return l.at; };
   it('gives up effects while the graphics card is too slow, two steps at once when it is far too slow', () => { const l = new Ladder(3); l.judge(22, 56, 1.5); expect(l.at).toBe(2); const m = new Ladder(3); m.judge(60, 56, 1.5); expect(m.at).toBe(1); expect(run(m, 60, 10)).toBe(0); expect(m.judge(60, 56, 1.5)).toBe(false); });
   it('climbs back after calm seconds, not above the profile, and not again and again', () => { const l = new Ladder(2); run(l, 30, 6); expect(l.at).toBe(0); expect(run(l, 16.7, 60)).toBe(2); let n = 0; for (let t = 0; t < 600; t += 1.5) { const before = l.at; l.judge(l.at === 2 ? 25 : 16.7, 56, 1.5); if (l.at !== before) n++; } expect(n).toBeLessThan(16); });
+  it('the step above the plain one is tried once, not again and again', () => { const l = new Ladder(2); l.at = 0; run(l, 16.7, 9); expect(l.at).toBe(1); l.judge(40, 56, 1.5); expect(l.at).toBe(0); run(l, 16.7, 3000); expect(l.at).toBe(0); l.reset(); expect(l.at).toBe(2); });
+  it('late frames that come back regularly count, a single one does not', () => { const f = (every: number) => Array.from({ length: 60 }, (_, i) => (i % every ? 16.7 : 34)); expect(felt(f(6), 60, 56)).toBe(34); expect(felt(f(30), 60, 56)).toBe(16.7); expect(felt([], 0, 56)).toBe(16); });
   it('every step costs less than the one above', () => { for (let i = 1; i < TIERS.length; i++) { expect(TIERS[i].mirror).toBeGreaterThan(TIERS[i - 1].mirror - 1e-9); expect(TIERS[i].detail).toBeGreaterThan(TIERS[i - 1].detail); expect(TIERS[i].cubeEvery).toBeLessThan(TIERS[i - 1].cubeEvery); } });
 });
