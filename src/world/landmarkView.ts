@@ -11,7 +11,7 @@ export class LandmarkView {
   group = new THREE.Group(); private items: Item[]; private at = { x: NaN, z: 0 };
   constructor(private ground: Pick<Ground, 'terrain' | 'get'>, private mat: THREE.Material, view: number, private cast: boolean, private flame: THREE.Material = mat) {
     const all: Site[] = [...SITES, ...EXTRA.map((e) => { const [x, z] = toWorld(e.lon, e.lat); return { id: e.id, kind: e.kind, x, z, h: e.h, ring: [] }; })];
-    this.items = all.map((s) => { const tall = s.h >= 60 || s.id === 'heydarm'; return { s, tall, reach: tall ? 5200 : s.kind === 'wall' ? 420 : s.kind === 'wave' ? 1500 : view * 0.95, mesh: null, firm: false }; });
+    this.items = all.map((s) => { const tall = s.h >= 60 || s.id === 'heydarm'; return { s, tall, reach: s.kind === 'tv' ? 12000 : tall ? 5200 : s.kind === 'wall' ? 420 : s.kind === 'wave' ? 1500 : view * 0.95, mesh: null, firm: false }; });
   }
   /** After a move of some metres, or when the ground under a building has arrived. */
   update(x: number, z: number, force = false) {

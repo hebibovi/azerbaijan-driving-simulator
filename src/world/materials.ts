@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Profile } from '../core/config';
 
 import { ENV, FOG, NIGHT_GLSL, SNOW_GLSL } from './daytime';
+import { FRONTS, INSIDE_GLSL, LAYERS, QUIET, SHOPS, paintInside } from './interiors';
 import { PBR_GLSL, SURF } from './pbr';
 import { MIRRORED, Shine } from './nightLights';
 export { FOG };
@@ -62,7 +63,7 @@ function noiseTexture() {
 /** 4 bays x 4 floors per layer. rgb = surface (multiplied by the building tint), alpha = 0 wall .. 1 glass.
  *  Depth is painted in (recess shadow, sill light, balcony shade), so a flat wall reads as a facade. */
 function facadeTexture(size: number, aniso: number) {
-  const L = 19, S = 512, C = 64, out = new Uint8Array(size * size * 4 * L), rel = new Uint8Array(size * size * 2 * L);
+  const L = LAYERS, S = 512, C = 64, out = new Uint8Array(size * size * 4 * L), rel = new Uint8Array(size * size * 2 * FRONTS);
   for (let l = 0; l < L; l++) {
     const [c, g] = canvas(S), [m, a] = canvas(S), r = rng(100 + l * 31); g.scale(2, 2); a.scale(2, 2);
     g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); a.fillStyle = '#000'; a.fillRect(0, 0, S, S);
@@ -71,7 +72,7 @@ function facadeTexture(size: number, aniso: number) {
     const glass = (x: number, y: number, w: number, h: number) => { const v = 26 + r() * 30 | 0; grad(x, y, w, h, `rgb(${v},${v + 9},${v + 17})`, `rgb(${v + 26},${v + 38},${v + 48})`); a.fillStyle = '#fff'; a.fillRect(x, y, w, h); };
     const win = (x: number, y: number, w: number, h: number, frame = '#e8e6e0', panes = 2) => {
       rect('rgba(40,32,22,.35)', x - 3, y - 3, w + 6, 2); rect(frame, x - 1.5, y - 1.5, w + 3, h + 3); glass(x, y, w, h);
-      const k = r(); if (k < 0.35) { g.fillStyle = `rgba(236,228,212,${0.45 + r() * 0.35})`; g.fillRect(x, y, w * 0.26, h); g.fillRect(x + w * 0.74, y, w * 0.26, h); a.fillStyle = '#777'; a.fillRect(x, y, w * 0.26, h); a.fillRect(x + w * 0.74, y, w * 0.26, h); } else if (k < 0.5) { rect('rgba(226,220,206,.75)', x, y, w, h * (0.25 + r() * 0.4)); }
+      const k = r(); if (k < 0.35) { g.fillStyle = `rgba(236,228,212,${0.45 + r() * 0.35})`; g.fillRect(x, y, w * 0.26, h); g.fillRect(x + w * 0.74, y, w * 0.26, h); a.fillStyle = '#777'; a.fillRect(x, y, w * 0.26, h); a.fillRect(x + w * 0.74, y, w * 0.26, h); } else if (k < 0.5) { const q = h * (0.25 + r() * 0.4); rect('rgba(226,220,206,.75)', x, y, w, q); a.fillStyle = '#555'; a.fillRect(x, y, w, q); }
       grad(x, y, w, h * 0.22, 'rgba(0,0,0,.6)', 'rgba(0,0,0,0)'); a.fillStyle = '#000';
       for (let i = 1; i < panes; i++) { rect(frame, x + (w * i) / panes - 0.7, y, 1.4, h); a.fillRect(x + (w * i) / panes - 0.7, y, 1.4, h); }
       rect(frame, x, y + h * 0.3, w, 1); a.fillRect(x, y + h * 0.3, w, 1);
@@ -80,8 +81,9 @@ function facadeTexture(size: number, aniso: number) {
     const ac = (x: number, y: number) => { rect('rgba(40,34,26,.4)', x + 1, y + 1.5, 13, 9); rect('#eeeeec', x, y, 13, 9); g.strokeStyle = '#8d9092'; g.lineWidth = 1; g.beginPath(); g.arc(x + 4.7, y + 4.5, 3, 0, 7); g.stroke(); rect('#c4c6c6', x + 9.5, y + 1, 0.7, 7); };
     const rail = (x: number, y: number, w: number, h: number, col = '#38352f') => { rect(col, x, y, w, 1.2); rect(col, x, y + h - 1, w, 1); for (let k = 0; k <= w; k += 2.6) rect(col, x + k, y, 0.7, h); };
     const blocks = (X: number, Y: number, h: number, w: number) => { for (let j = 0; j * h < C; j++) for (let i = -1; i * w < C; i++) { const v = 240 + r() * 15 | 0, x0 = Math.max(0, i * w + (j % 2) * w * 0.5), x1 = Math.min(C, (i + 1) * w + (j % 2) * w * 0.5); if (x1 > x0) { rect(`rgb(${v},${v - 3},${v - 9})`, X + x0, Y + j * h, x1 - x0, h); rect('rgba(110,92,66,.05)', X + x0, Y + j * h, x1 - x0, 0.6); } } };
-    const SIGN = ['#a8322a', '#1f5f94', '#2f6f45', '#b9801f', '#5a3478', '#22262b', '#c4541f', '#147a78'], WORD = ['APTEK', 'MARKET', 'ÇAY EVİ', 'KAFE', 'BANK', 'OPTİKA', 'GÜL', 'KİTAB', 'ÇÖRƏK', 'BƏRBƏR', 'DÖNƏR', 'MOBİL', 'TEXNİKA', 'ŞİRNİYYAT', 'GEYİM', 'NOTARİUS'];
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    const SIGN = ['#a8322a', '#1f5f94', '#2f6f45', '#b9801f', '#5a3478', '#22262b', '#c4541f', '#147a78'];
+    if (l >= FRONTS) paintInside(l - FRONTS, g, a, r);
+    else for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const X = x * C, Y = y * C;
       if (l === 0) { blocks(X, Y, 8, 21); grad(X, Y, 5, C, 'rgba(255,250,238,.9)', 'rgba(255,250,238,.9)'); rect('rgba(90,74,50,.35)', X + 5, Y, 1, C); rect('#fffaf0', X + 13, Y + 7, 38, 46); win(X + 19, Y + 14, 26, 36, '#6f573c'); rect('#fffaf0', X + 11, Y + 3.5, 42, 4.5); grad(X + 12, Y + 8, 40, 3.5, 'rgba(60,46,28,.55)', 'rgba(60,46,28,0)'); rect('#fff8ea', X + 29, Y + 1, 6, 8); rect('#fffdf6', X, Y + 57, C, 4); grad(X, Y + 61, C, 3, 'rgba(60,46,28,.5)', 'rgba(60,46,28,.1)'); if (y % 2 && x % 2) { rect('rgba(50,40,28,.45)', X + 10, Y + 53, 44, 4); rail(X + 10, Y + 38, 44, 15); } }
       else if (l === 1) { rect('#efebe2', X, Y, C, C); rect('rgba(70,62,50,.5)', X, Y, C, 1.2); rect('rgba(70,62,50,.4)', X, Y, 1, C); rect('rgba(255,255,255,.7)', X, Y + 1.2, C, 0.8); if (x % 2) { rect('rgba(38,32,26,.72)', X + 5, Y + 6, 54, 28); win(X + 8, Y + 9, 48, 24, '#d9d6cc', 4); grad(X + 5, Y + 6, 54, 10, 'rgba(0,0,0,.5)', 'rgba(0,0,0,0)'); const q = r(); rect(q < 0.3 ? '#d6c49a' : q < 0.5 ? '#a9bccb' : '#f4f1e8', X + 4, Y + 34, 56, 20); for (let k = 0; k < 7; k++) rect('rgba(80,70,56,.18)', X + 4 + k * 8, Y + 34, 0.8, 20); rect('rgba(255,255,255,.9)', X + 4, Y + 33, 56, 1.4); grad(X + 4, Y + 54, 56, 7, 'rgba(40,32,24,.55)', 'rgba(40,32,24,0)'); } else { win(X + 15, Y + 13, 34, 30, '#f4f2ec', 2 + (r() * 2 | 0)); if (r() < 0.45) ac(X + 47, Y + 47); } }
@@ -109,28 +111,29 @@ function facadeTexture(size: number, aniso: number) {
       else if (l === 16) { // offices: bands of stone and of glass
         rect('#ece8df', X, Y, C, C); glass(X, Y + 12, C, 36); for (let k = 0; k < 4; k++) { rect('#3c4348', X + k * 16, Y + 12, 1.2, 36); a.fillStyle = '#000'; a.fillRect(X + k * 16, Y + 12, 1.2, 36); if (r() < 0.3) { rect('rgba(222,216,202,.7)', X + k * 16 + 1.2, Y + 12, 14.8, 6 + r() * 18); } } grad(X, Y + 12, C, 7, 'rgba(0,0,0,.6)', 'rgba(0,0,0,0)'); rect('#fffdf8', X, Y + 48, C, 2); rect('rgba(70,60,46,.25)', X, Y + 4, C, 0.7); for (let k = 0; k < 2; k++) rect('rgba(70,60,46,.22)', X + k * 32, Y + 50, 0.7, 14); }
       else if (l === 18) { // street level, quieter: awnings, plain glass, small lettering
-        const k = x + y * 4, col = ['#6d3a34', '#33505f', '#4b5a45', '#7b6440', '#3b3f45', '#5d4a5f', '#87694a', '#2f4f4c'][(k * 3) % 8]; blocks(X, Y, 10.67, 32); rect('#efe7d6', X + 3, Y + 8, 58, 56); rect('#2b2c2e', X + 6, Y + 14, 52, 50); glass(X + 8, Y + 16, 30, 42); glass(X + 41, Y + 16, 15, 47); grad(X + 8, Y + 38, 30, 20, 'rgba(255,214,150,0)', 'rgba(255,214,150,.42)'); if (k % 3 === 0) for (let j = 0; j < 5; j++) rect(`rgba(${110 + r() * 110 | 0},${100 + r() * 90 | 0},${84 + r() * 80 | 0},.6)`, X + 10 + j * 5.4, Y + 47 + r() * 5, 3.4, 9);
-        const word = ['Kafe', 'Mebel', 'Ofis', 'Çay evi', 'Kitab', 'Apteka', 'Parça', 'Restoran', 'Dərzi', 'Hədiyyə', 'Klinika', 'Salon', 'Pendir', 'Ayaqqabı', 'Foto', 'Zərgər'][k]; if (k % 4 === 1) { for (let j = 0; j < 9; j++) rect(j % 2 ? '#f1ece0' : col, X + 5 + j * 6, Y + 13, 6, 10); grad(X + 5, Y + 23, 54, 6, 'rgba(0,0,0,.5)', 'rgba(0,0,0,0)'); } else if (k % 4 !== 2) { rect(col, X + 5, Y + 8, 54, 7); g.fillStyle = '#f6f0e2'; } else g.fillStyle = '#3a332a';
+        const k = x + y * 4, col = ['#6d3a34', '#33505f', '#4b5a45', '#7b6440', '#3b3f45', '#5d4a5f', '#87694a', '#2f4f4c'][(k * 3) % 8]; blocks(X, Y, 10.67, 32); rect('#efe7d6', X + 3, Y + 8, 58, 56); rect('#2b2c2e', X + 6, Y + 14, 52, 50); glass(X + 8, Y + 16, 30, 42); glass(X + 41, Y + 16, 15, 47);
+        const word = QUIET[k][0]; if (k % 4 === 1) { for (let j = 0; j < 9; j++) rect(j % 2 ? '#f1ece0' : col, X + 5 + j * 6, Y + 13, 6, 10); grad(X + 5, Y + 23, 54, 6, 'rgba(0,0,0,.5)', 'rgba(0,0,0,0)'); } else if (k % 4 !== 2) { rect(col, X + 5, Y + 8, 54, 7); g.fillStyle = '#f6f0e2'; } else g.fillStyle = '#3a332a';
         if (k % 4 !== 1) { g.font = '600 6px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(word, X + 32, Y + (k % 4 === 2 ? 5.5 : 11.7), 50); } rect('#8d877b', X, Y + 61, C, 3); }
       else if (l === 17) { // plaster front of an older street house: moulded frames, no stone joints
         rect('#f6f1e6', X, Y, C, C); rect('#fffdf8', X + 14, Y + 8, 36, 46); win(X + 19, Y + 13, 26, 37, '#8a7458'); rect('#fffdf8', X + 11, Y + 4, 42, 4); g.fillStyle = '#fffdf8'; g.beginPath(); g.moveTo(X + 12, Y + 4); g.lineTo(X + 32, Y - 0.5 + 0.8); g.lineTo(X + 52, Y + 4); g.fill(); grad(X + 13, Y + 8, 38, 3, 'rgba(60,46,28,.5)', 'rgba(60,46,28,0)'); rect('#fffdf8', X, Y + 58, C, 4); grad(X, Y + 62, C, 2, 'rgba(60,46,28,.4)', 'rgba(60,46,28,.1)'); if (x === 1 && y % 2) { rect('rgba(50,40,28,.45)', X + 9, Y + 54, 46, 4); rail(X + 9, Y + 38, 46, 16); } }
       else if (l === 10) { // street level: shop window, sign and door per bay
         const k = (x + y * 4), col = SIGN[(k * 5 + 1) % 8]; rect('#d8d2c6', X, Y, C, C); for (let j = 0; j < 4; j++) rect('rgba(70,60,46,.25)', X, Y + j * 16, C, 0.7);
-        rect('#26282b', X + 3, Y + 18, 58, 44); if (k % 4 === 3) { rect('#8d9296', X + 4, Y + 19, 56, 43); for (let j = 0; j < 11; j++) rect('rgba(30,34,38,.35)', X + 4, Y + 19 + j * 4, 56, 1); }
-        else { glass(X + 5, Y + 20, 34, 36); glass(X + 42, Y + 20, 17, 41); grad(X + 5, Y + 40, 34, 16, 'rgba(255,214,150,0)', 'rgba(255,214,150,.38)'); for (let j = 0; j < 6; j++) rect(`rgba(${120 + r() * 130 | 0},${110 + r() * 100 | 0},${90 + r() * 90 | 0},.7)`, X + 7 + j * 5.2, Y + 45 + r() * 5, 3.6, 10); a.fillStyle = '#999'; a.fillRect(X + 5, Y + 44, 34, 12); rect('#d8dadb', X + 44, Y + 40, 1.4, 7); }
-        rect(col, X + 2, Y + 4, 60, 12.5); rect('rgba(255,255,255,.35)', X + 2, Y + 4, 60, 0.8); g.fillStyle = '#fff'; g.font = '700 8.5px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(WORD[k], X + 32, Y + 10.8, 54); grad(X + 2, Y + 16.5, 60, 6, 'rgba(0,0,0,.55)', 'rgba(0,0,0,0)'); rect('#8d877b', X, Y + 61, C, 3);
+        rect('#26282b', X + 3, Y + 18, 58, 44); if (SHOPS[k][1] === 'shut') { rect('#8d9296', X + 4, Y + 19, 56, 43); for (let j = 0; j < 11; j++) rect('rgba(30,34,38,.35)', X + 4, Y + 19 + j * 4, 56, 1); }
+        else { glass(X + 5, Y + 20, 34, 36); glass(X + 42, Y + 20, 17, 41); rect('#d8dadb', X + 44, Y + 40, 1.4, 7); }
+        rect(col, X + 2, Y + 4, 60, 12.5); rect('rgba(255,255,255,.35)', X + 2, Y + 4, 60, 0.8); g.fillStyle = '#fff'; g.font = '700 8.5px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(SHOPS[k][0], X + 32, Y + 10.8, 54); grad(X + 2, Y + 16.5, 60, 6, 'rgba(0,0,0,.55)', 'rgba(0,0,0,0)'); rect('#8d877b', X, Y + 61, C, 3);
       }
     }
-    if (l !== 10 && l !== 18) for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '84,70,50' : '255,255,255'},${r() * 0.06})`; g.fillRect(r() * 256, r() * 256, 1 + r() * 6, 8 + r() * 46); }
+    if (l !== 10 && l !== 18 && l < FRONTS) for (let k = 0; k < 200; k++) { g.fillStyle = `rgba(${r() < 0.6 ? '84,70,50' : '255,255,255'},${r() * 0.06})`; g.fillRect(r() * 256, r() * 256, 1 + r() * 6, 8 + r() * 46); }
     const [, qg] = canvas(size), get = (s: HTMLCanvasElement) => { qg.clearRect(0, 0, size, size); qg.imageSmoothingQuality = 'high'; qg.drawImage(s, 0, 0, size, size); return qg.getImageData(0, 0, size, size).data; };
     const C1 = get(c), A1 = get(m);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const s = (y * size + x) * 4, t = ((size - 1 - y) * size + x + l * size * size) * 4; out[t] = C1[s]; out[t + 1] = C1[s + 1]; out[t + 2] = C1[s + 2]; out[t + 3] = A1[s]; }
+    if (l >= FRONTS) continue;
     // relief: glass lies back in the wall, dark paint is a recess, light paint stands out
     const o = l * size * size, H = (x: number, y: number) => { const t = (o + (y & (size - 1)) * size + (x & (size - 1))) * 4; return (1 - out[t + 3] / 255) * 1.5 + (out[t] + out[t + 1]) / 700; };
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const a = H(x - 1, y) - H(x + 1, y), b = H(x, y - 1) - H(x, y + 1), k = 1 / Math.sqrt(a * a + b * b + 1), t = (o + y * size + x) * 2; rel[t] = 127.5 + a * k * 127; rel[t + 1] = 127.5 + b * k * 127; }
   }
-  const make = (d: Uint8Array<ArrayBuffer>, f: THREE.PixelFormat, a: number) => { const t = new THREE.DataArrayTexture(d, size, size, L); t.format = f; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = a; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
-  return [make(out, THREE.RGBAFormat, aniso), make(rel, THREE.RGFormat, 2)] as const;
+  const make = (d: Uint8Array<ArrayBuffer>, f: THREE.PixelFormat, a: number, n = L) => { const t = new THREE.DataArrayTexture(d, size, size, n); t.format = f; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = a; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+  return [make(out, THREE.RGBAFormat, aniso), make(rel, THREE.RGFormat, 2, FRONTS)] as const;
 }
 
 /** 2 x 2 foliage atlas: broad leaves, needles, palm frond, plain. Mips keep their coverage so distant crowns do not thin out. */
@@ -235,9 +238,9 @@ export class Materials {
     m.onBeforeCompile = (s) => {
       s.uniforms.uFac = { value: fac }; s.uniforms.uRel = { value: rel }; Object.assign(s.uniforms, PBRU, { uSunD: ENV.uSunD, uSunC: ENV.uSunC, uGlint: ENV.uGlint }); s.uniforms.uNoise = { value: this.noise }; s.uniforms.uSky = { value: FOG }; Object.assign(s.uniforms, NU, WX, { uTop: ENV.uTop, uT: this.time }); if (fade) s.uniforms.uFade = fade;
       s.vertexShader = 'attribute vec4 bcol;attribute float layer;varying float vM;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvB=vec4(lin(bcol.rgb),layer);vM=bcol.a*255.;vF=uv;vW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + SNOW_GLSL + PBR_GLSL + MEAN + 'uniform vec3 uTop,uSunD,uSunC;uniform float uT,uGlint;uniform mediump sampler2DArray uFac,uRel;varying float vM;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' +
+      s.fragmentShader = (fade ? 'uniform float uFade;' + DITHER : '') + NIGHT_GLSL + SNOW_GLSL + PBR_GLSL + MEAN + 'uniform vec3 uTop,uSunD,uSunC;uniform float uT,uGlint;uniform mediump sampler2DArray uFac,uRel;varying float vM;uniform sampler2D uNoise;uniform vec3 uSky;varying vec4 vB;varying vec2 vF;varying vec3 vW;' + LIN + '\n' + INSIDE_GLSL +
         s.fragmentShader.replace('#include <map_fragment>', `${fade ? 'if(uFade<bayer(gl_FragCoord.xy))discard;' : ''}
-        float glass=0.,gR=.85;vec3 wN=normalize(vWN),bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.,tx=ly;vec4 f=vec4(0.);if(ly>31.5){tx=ly-21.;ly=tx>17.5?10.:tx>15.5&&tx<16.5?2.:0.;}else if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}if(tx<31.5&&vB.a<31.5)tx=ly;
+        float glass=0.,gR=.85;vec3 wN=normalize(vWN),bc=vB.rgb;float ly=floor(vB.a+.5),flood=0.,tx=ly;vec4 f=vec4(0.);float neon=ly>26.5&&ly<27.5?1.:0.;if(ly>31.5){tx=ly-21.;ly=tx>17.5?10.:tx>15.5&&tx<16.5?2.:0.;}else if(ly>15.5){flood=1.;ly-=16.;}if(ly>10.5&&ly<11.5){flood=1.;ly=15.;}if(tx<31.5&&vB.a<31.5)tx=ly;
         if(ly<12.5){f=texture(uFac,vec3(vF,tx));glass=f.a;bc=mix((ly>9.5?mix(vec3(.6),vB.rgb,.5):vB.rgb)*lin(f.rgb),lin(f.rgb),f.a);}
         else{vec3 rn=texture2D(uNoise,vF*.9).rgb;bc*=.8+.22*rn.r+.2*texture2D(uNoise,vF*.06).g;
           if(ly<14.5){float row=fract(vF.y*8.),fw=fwidth(vF.y*8.);bc*=1.-.4*smoothstep(.72,1.,row)*(1.-smoothstep(.3,1.,fw));}}
@@ -262,13 +265,15 @@ export class Materials {
           wN=bump(wN,T,Bt,sl*nk);
         }
         diffuseColor.rgb=bc;`).replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);').replace('#include <opaque_fragment>', `
-        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(clamp(1.-abs(dot(vd,normalize(wn))),0.,1.),3.);vec3 rf=reflect(vd,normalize(wn));vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));sk=mix(sk,vec3(dot(sk,vec3(.3,.5,.2))),.38);sk=mix(sk,around(rf,.12),uEnvK*.7*(1.-smoothstep(90.,260.,length(vW-cameraPosition))));sk+=uSunC*uGlint*ggx(wn,-vd,uSunD,.12)*.03*(1.-uNight);outgoingLight=mix(outgoingLight,sk,glass*(ly>1.5&&ly<2.5?.26+.6*fr:.2+.6*fr));}
+        if(glass>.01&&abs(vWN.y)<.6&&ly<12.5){ // look into the room behind the pane
+          vec3 vd=vW-cameraPosition;float far=length(vd);vd/=far;vec3 wn=normalize(vec3(vWN.x,0.,vWN.z)),T=vec3(-wn.z,0.,wn.x);vec2 q1=dFdx(vF),q2=dFdy(vF);float sd=dot(vec2(q1.x,q2.x),vec2(dot(dFdx(vW),T),dot(dFdy(vW),T)))<0.?-1.:1.,gl;
+          outgoingLight=mix(outgoingLight,inside(vF,tx,vec3(dot(vd,T)*sd,vd.y,max(-dot(vd,wn),.03)),far,floor(vM+.5),mix(uSky,vec3(dot(uSky,vec3(.333)))*vec3(1.05,1.,.93),.8),q1,q2,gl),glass);gGlow=gl*glass;}
+        if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(clamp(1.-abs(dot(vd,normalize(wn))),0.,1.),3.);vec3 rf=reflect(vd,normalize(wn));vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));sk=mix(sk,vec3(dot(sk,vec3(.3,.5,.2))),.38);sk=mix(sk,around(rf,.12),uEnvK*.7*(1.-smoothstep(90.,260.,length(vW-cameraPosition))));sk+=uSunC*uGlint*ggx(wn,-vd,uSunD,.12)*.03*(1.-uNight);outgoingLight=mix(outgoingLight,sk,glass*(ly>9.5?.12+.75*fr:ly>1.5&&ly<2.5?.36+.54*fr:.3+.58*fr));}
         if(uNight>.01){
           outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight;
-          if(ly>8.5&&ly<10.5){float y=fract(vF.y*4.),sg=(ly<9.5?step(.83,y)*step(fract(vF.y),.25):tx<10.5?smoothstep(.735,.75,y)*(1.-smoothstep(.93,.945,y)):.4*smoothstep(.755,.77,y)*(1.-smoothstep(.87,.885,y)))*(1.-glass);outgoingLight+=diffuseColor.rgb*sg*uLamp*2.8;gGlow=sg*uLamp*.5;}   // shop signs are lit from inside
+          if(ly>8.5&&ly<10.5){float y=fract(vF.y*4.),sg=(ly<9.5?.35*step(.83,y)*step(fract(vF.y),.25):tx<10.5?smoothstep(.735,.75,y)*(1.-smoothstep(.93,.945,y)):.4*smoothstep(.755,.77,y)*(1.-smoothstep(.87,.885,y)))*(1.-glass);outgoingLight+=diffuseColor.rgb*sg*uLamp*2.8;gGlow+=sg*uLamp*.5;}   // shop signs are lit from inside
+          outgoingLight+=diffuseColor.rgb*neon*uLamp*2.6;gGlow+=neon*uLamp*.6;
           outgoingLight+=diffuseColor.rgb*vec3(1.,.78,.5)*flood*uLamp*(.2+.24*abs(dot(vWN,vec3(.55,-.25,.8))));
-          if(glass>.05){vec2 id=floor(vF*4.);float h1=fract(sin(dot(id+floor(vB.r*97.),vec2(12.98,78.23)))*43758.5),h2=fract(h1*57.3);
-            float ev=smoothstep(.05,.8,uNight),on=step(h1,(ly>9.5?.72:ly>1.5&&ly<2.5?.2:.36)*ev);float sh=step(9.5,ly);vec2 sv=fract(vF*4.);outgoingLight+=mix(vec3(1.,.62,.26),vec3(.8,.86,.92),step(.84,h2)*(1.-.6*sh))*on*glass*(.35+.65*h2)*uLamp*mix(.72,(.3+.55*sv.y)*(.55+.75*texture2D(uNoise,vF*vec2(5.,2.)).g),sh);gGlow=on*glass*(.35+.65*h2)*uLamp*.5+gGlow;}
         }
         #include <opaque_fragment>
         gl_FragColor.a+=gGlow;`);

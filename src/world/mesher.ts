@@ -380,13 +380,22 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
     if (!near && hh < 7 && Math.abs(ar) < 500) continue;       // mid LOD: small masses vanish into the ground tint
     const T4 = STYLE_TINT[st][tint & 3], vr = 0.92 + (tint >> 2) * 0.05, tc: RGB = [T4[0] * vr, T4[1] * vr, T4[2] * vr].map((v) => Math.min(255, v)) as RGB;
     const bricks = !old && (st === 3 || st === 9 || st === 6 || st === 4) && (tint * 7 + b) % 5 < 2;
+    const own = 20 + ((tint * 53 + b * 37 + Math.round(Math.abs(ar))) >>> 0) % 230; // every house lights other windows
     let fh = 3.1; // height of a floor in the picture of the front
     const wall = (x0: number, z0: number, yb0: number, yt0: number, x1: number, z1: number, yb1: number, yt1: number, layer: number, u0: number, u1: number) => {
       let nx = (z1 - z0) * sg, nz = -(x1 - x0) * sg; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const k = bm.n;
       bm.pos.push(x0, yb0, z0, x1, yb1, z1, x1, yt1, z1, x0, yt0, z0);
-      for (let c = 0; c < 4; c++) { bm.nor.push(nx * 127, 0, nz * 127, layer); const f = c < 2 ? 0.72 : 1; bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, bricks && layer < 16 ? 2 : 255); }
+      for (let c = 0; c < 4; c++) { bm.nor.push(nx * 127, 0, nz * 127, layer); const f = c < 2 ? 0.72 : 1; bm.col.push(tc[0] * f, tc[1] * f, tc[2] * f, bricks && layer < 16 ? 2 : own); }
       const v = fh * 4; bm.uv.push(u0, (yb0 - top) / v, u1, (yb1 - top) / v, u1, (yt1 - top) / v, u0, (yt0 - top) / v);
       sg > 0 ? bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2) : bm.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    /** what stands out from a shop front: the box of the sign (kind 10), or a striped awning over every fourth bay of the quiet ones (39). Pictures: see `facadeTexture` */
+    const front = (X: number, Z: number, ux: number, uz: number, nx: number, nz: number, w: number, from: number, len: number, lay: number, u0: number, row: number, lo: number, hi: number) => {
+      const Y = (v: number) => lo + (hi - lo) * v, P3 = (s: number, y: number, o: number) => [X + ux * s + nx * o, y, Z + uz * s + nz * o];
+      const face = (s0: number, s1: number, ya: number, oa: number, yb: number, ob: number, n: number[], layer: number, uv: number[]) => { const k = bm.n; bm.pos.push(...P3(s0, ya, oa), ...P3(s1, ya, oa), ...P3(s1, yb, ob), ...P3(s0, yb, ob)); for (let c = 0; c < 4; c++) { bm.nor.push(n[0], n[1], n[2], layer); bm.col.push(0, 0, 0, 0); } bm.uv.push(...uv); (sg > 0) !== (n[3] < 0) ? bm.idx.push(k, k + 2, k + 1, k, k + 3, k + 2) : bm.idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+      const plain = [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3], tex = (u: number, n: number, a: number, b: number) => [u / 4, (row + a) / 4, (u + n) / 4, (row + a) / 4, (u + n) / 4, (row + b) / 4, u / 4, (row + b) / 4];
+      if (lay === 10) { const s0 = w * from + 0.12, s1 = w * (from + len) - 0.12, d = 0.24, a = Y(0.735), b = Y(0.945), e = 0.12 / w, q = tex(u0 + e, len - 2 * e, 0.735, 0.945); face(s0, s1, a, d, b, d, [nx * 127, 0, nz * 127, 1], 10, q); face(s0, s1, b, d, b, 0, [0, 127, 0, 1], 15, plain); face(s0, s1, a, 0, a, d, [0, -127, 0, 1], 15, plain); return; }
+      for (let b = 0; b < len; b++) if (((u0 + b) & 3) === 1) { const s0 = w * (from + b + 0.06), s1 = w * (from + b + 0.94), a = Math.max(Y(0.7), hi - 1.3), t = Y(0.83) + 0.1, d = 1.05, q = tex(1.08, 0.84, 0.655, 0.79); if (a - Math.max(...[s0, s1].map((e) => at(X + ux * e + nx * d, Z + uz * e + nz * d))) < 2.3) continue; /* the ground rises in front */ face(s0, s1, a, d, t, 0.02, [nx * 60, 112, nz * 60, 1], 39, q); face(s0, s1, a, d, t, 0.02, [-nx * 60, -112, -nz * 60, -1], 15, plain); face(s0, s1, a - 0.24, d, a, d, [nx * 127, 0, nz * 127, 1], 39, tex(1.08, 0.84, 0.66, 0.7)); }
     };
     const roof = (Q: ArrayLike<number>, y: number, c: RGB, layer = 15) => {
       const k = bm.n; for (let i = 0; i < m; i++) { bm.pos.push(Q[i * 2], y, Q[i * 2 + 1]); bm.nor.push(0, 127, 0, layer); bm.col.push(c[0], c[1], c[2], 255); bm.uv.push(Q[i * 2] / 12, Q[i * 2 + 1] / 12); }
@@ -421,7 +430,8 @@ export function buildChunk(env: Env, o: MeshOpts): ChunkMesh {
           const trade = street && st !== 1 ? turn % 3 !== 2 : street && turn % 3 === 0, len = Math.min(n - at, trade ? 1 + ((turn * 5 + kin) % 4) : street ? 1 + (turn % 2) : n), lay = trade ? ((turn + kin) % 3 ? 39 : 10) : 35, row = (kin + turn) & 3, u0 = (kin + at + i) & 3; at += len;
           wall(X0 + ux * w * (at - len), Z0 + uz * w * (at - len), y0 - 0.6, shop, X0 + ux * w * at, Z0 + uz * w * at, y0 - 0.6, shop, lay, 0, 0); bm.uv.splice(bm.uv.length - 8, 8, u0 / 4, row / 4, (u0 + len) / 4, row / 4, (u0 + len) / 4, (row + 1) / 4, u0 / 4, (row + 1) / 4); turn++;
           if (trade) for (let k = at - len; k < at; k++) spill(X0 + ux * w * (k + 0.5) + nx * 2.5, Z0 + uz * w * (k + 0.5) + nz * 2.5);
-          for (let c = bm.col.length - 16; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; bm.col[c + 3] = 255; }
+          const first = bm.col.length - 16; if (trade) front(X0, Z0, ux, uz, nx, nz, w, at - len, len, lay, u0, row, y0 - 0.6, shop);
+          for (let c = first; c < bm.col.length; c += 4) { bm.col[c] = tc[0]; bm.col[c + 1] = tc[1]; bm.col[c + 2] = tc[2]; bm.col[c + 3] = own; }
         }
       }
       if (stacks && L > 10) { // balconies one above the other stand out from the wall

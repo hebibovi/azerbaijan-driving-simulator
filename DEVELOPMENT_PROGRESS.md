@@ -2,6 +2,15 @@
 
 Updated 2026-12-28.
 
+## Behind the glass, and the new centre (v1.17.0, 2026-12-29)
+
+- Windows and shop windows (`src/world/interiors.ts`): behind each pane the shader looks into a box with a back wall, sides, floor and ceiling. Flats have furnished rooms, offices run along the whole floor, and the shop fits its sign: medicine behind APTEK, bread behind ÇÖRƏK, mannequins behind GEYİM. Six more layers of the facade picture (512 x 512 each), painted at start; nothing to download. Beyond 80 m, and on the plain step, only a flat picture.
+- By day glass mostly mirrors the sky. At night rooms are lit one by one; a room is lit as a whole (before, bands of light cut through a window). The seed per house is in the alpha of its colour.
+- Signs of shops are boxes that stand out from the wall; every fourth quiet shop has a real awning.
+- 25 more well-known buildings, from their mapped outlines: FinTech Plaza, Port Baku towers, Ritz-Carlton, Property Tower, Raffle Tower, Marriott Absheron, Hilton, Dəmirçi Plaza, Azure, Globus Center, Caspian Plaza, ISR Plaza, Landmark, Central Bank, Azercell, 28 Mall, Park Bulvar, Gənclik Mall, Crescent Mall, Gymnastics Arena, Convention Center, Aquatic Palace, Tofiq Bahramov stadium, Museum Centre. The TV tower has a better model in place of the old one. Names are plain letters, not company logos.
+- Not exact: shapes are simplified and made from outline, height and general knowledge, without plans or photos. FinTech Plaza stands on the outline mapped as "E-manat" in Narimanov, because news reports say the renovated eManat building got that name; its height (26 m) and its front are guesses. The published heights of the Port Baku towers differ between sources (120 and 167 m used).
+- Cost in software rendering at night, old against new, run side by side at 1280x720: plain step +1 to +7%, step 1 +9 to +13%, step 3 +5 to +11%. No real graphics card was at hand.
+
 ## Smoother driving (v1.16.1, 2026-12-29)
 
 - The picture stopped for a moment at almost every new piece of street: the shader of the fading walls was thrown away after each one and built again for the next. The wall materials are now used again (`Fader` in `streamer.ts`). All other shaders are built on the loading screen (`Game.warm`).

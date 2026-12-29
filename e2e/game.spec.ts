@@ -504,5 +504,9 @@ test('Baku landmarks: drawn near and far, by day and by night, without a shader 
   await page.goto('/'); await page.click('#free-drive'); await page.click('#start-drive'); await page.waitForSelector('.gauge', { timeout: 60000 });
   await page.waitForFunction(() => { const g = (window as any).__ads; if (g.pendingSpawn) return false; const on = g.marks.group.children.filter((m: any) => m.visible).map((m: any) => m.name); return ['flame1', 'hilal', 'bayraq'].every((n) => on.includes(n)); }, null, { timeout: 60000 });
   for (const h of [12, 23]) { await page.evaluate((h) => (window as any).__ads.onTime(h), h); await page.waitForTimeout(1200); }
+  // in front of FinTech Plaza: the model is there, and so is the far TV tower; rooms and shops behind the glass on the full and on the plain step
+  await page.evaluate(() => { const g = (window as any).__ads, s = g.marks.items.find((i: any) => i.s.id === 'fintech').s; g.spawn(s.x + 20, s.z - 45, null, 2); });
+  await page.waitForFunction(() => { const g = (window as any).__ads; if (g.pendingSpawn || !g.ready(300)) return false; const on = g.marks.group.children.filter((m: any) => m.visible).map((m: any) => m.name); return ['fintech', 'telequlle', 'konqres'].every((n) => on.includes(n)); }, null, { timeout: 60000 });
+  for (const step of [0, 1]) { await page.evaluate((n) => { const g = (window as any).__ads; Object.defineProperty(g.ladder, 'at', { get: () => n, set() {}, configurable: true }); }, step); await page.waitForTimeout(1500); }
   expect(bad).toEqual([]);
 });
