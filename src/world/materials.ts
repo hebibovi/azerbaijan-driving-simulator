@@ -265,9 +265,14 @@ export class Materials {
           wN=bump(wN,T,Bt,sl*nk);
         }
         diffuseColor.rgb=bc;`).replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(wN,0.)).xyz);').replace('#include <opaque_fragment>', `
+
+        #ifdef PLAIN
+        if(glass>.01&&(uNight>.01||ly>9.5)&&ly<12.5){float gl;outgoingLight=mix(outgoingLight,inside(vF,tx,floor(vM+.5),uSky*.95,gl),glass);gGlow=gl*glass;}
+        #else
         if(glass>.01&&abs(vWN.y)<.6&&ly<12.5){ // look into the room behind the pane
           vec3 vd=vW-cameraPosition;float far=length(vd);vd/=far;vec3 wn=normalize(vec3(vWN.x,0.,vWN.z)),T=vec3(-wn.z,0.,wn.x);vec2 q1=dFdx(vF),q2=dFdy(vF);float sd=dot(vec2(q1.x,q2.x),vec2(dot(dFdx(vW),T),dot(dFdy(vW),T)))<0.?-1.:1.,gl;
           outgoingLight=mix(outgoingLight,inside(vF,tx,vec3(dot(vd,T)*sd,vd.y,max(-dot(vd,wn),.03)),far,floor(vM+.5),mix(uSky,vec3(dot(uSky,vec3(.333)))*vec3(1.05,1.,.93),.8),q1,q2,gl),glass);gGlow=gl*glass;}
+        #endif
         if(glass>.01){vec3 vd=normalize(vW-cameraPosition),wn=normalize(vWN);wn.xz+=(texture2D(uNoise,floor(vF*4.)*.137).rg-.5)*.07;float fr=pow(clamp(1.-abs(dot(vd,normalize(wn))),0.,1.),3.);vec3 rf=reflect(vd,normalize(wn));vec3 sk=mix(uSky,uTop*1.35,clamp(rf.y*1.7,0.,1.));sk=mix(vec3(.2,.19,.17)*(1.-uNight*.85),sk,smoothstep(-.02,.1,rf.y+(texture2D(uNoise,rf.xz*.35).g-.5)*.16));sk=mix(sk,vec3(dot(sk,vec3(.3,.5,.2))),.38);sk=mix(sk,around(rf,.12),uEnvK*.7*(1.-smoothstep(90.,260.,length(vW-cameraPosition))));sk+=uSunC*uGlint*ggx(wn,-vd,uSunD,.12)*.03*(1.-uNight);outgoingLight=mix(outgoingLight,sk,glass*(ly>9.5?.12+.75*fr:ly>1.5&&ly<2.5?.36+.54*fr:.3+.58*fr));}
         if(uNight>.01){
           outgoingLight+=diffuseColor.rgb*(beam(vW)*.35+vec3(1.,.7,.42)*.055)*uNight;

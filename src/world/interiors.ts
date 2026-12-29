@@ -72,15 +72,15 @@ export function paintInside(layer: number, g: G, a: G, r: () => number) {
 /** `inside`: light that comes out of the pane at F of the front picture `tx`, seen along `v` (metres: along the wall, up, into the house). `glow` is what the bloom takes. */
 export const INSIDE_GLSL = `float ihash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 #ifdef PLAIN
-vec3 inside(vec2 F,float tx,vec3 v,float far,float seed,vec3 day,vec2 g1,vec2 g2,out float glow){ // without a graphics card: shops as a flat picture, rooms as one colour
+vec3 inside(vec2 F,float tx,float seed,vec3 day,out float glow){ // without a graphics card: shops as a flat picture, rooms as one colour
  bool shop=tx>9.5&&(tx<10.5||tx>17.5),off=(tx>1.5&&tx<2.5)||(tx>15.5&&tx<16.5);vec2 c=floor(F*4.);if(off)c.x=floor(F.x);float h=ihash(c+vec2(seed*3.7,seed*6.3)),ev=smoothstep(.05,.8,uNight),on=step(h,shop?mix(1.,.86,ev):.45*ev);
- vec3 k=vec3(.6,.55,.47);if(shop)k=lin(textureGrad(uFac,vec3(F,tx<17.5?19.:20.),g1,g2).rgb);
+ vec3 k=vec3(.6,.55,.47);if(shop)k=lin(textureLod(uFac,vec3(F,tx<17.5?19.:20.),1.).rgb);
  glow=on*ev*.2;return k*(day*(shop?.6:.3)*(1.-uNight)+vec3(.014,.016,.024)*uNight+(off?vec3(.9,.95,1.):vec3(1.,.78,.52))*on*(shop?mix(.3,.78,ev):.35+.9*h));}
 #else
 vec3 inside(vec2 F,float tx,vec3 v,float far,float seed,vec3 day,vec2 g1,vec2 g2,out float glow){
  bool shop=tx>17.5||(tx>9.5&&tx<10.5)||(tx>8.5&&tx<9.5&&fract(F.y)<.25),off=(tx>1.5&&tx<2.5)||(tx>15.5&&tx<16.5);
  float W=off?4.:1.;vec2 c=floor(F*4.);if(off)c.x=floor(F.x)*4.;vec2 p=F*4.-c;float s0=seed*3.7,h=ihash(c+vec2(s0,s0*1.7)),h2=ihash(c+vec2(s0*.7+51.,s0+93.));
- float D=(shop?5.2:off?6.5:3.6)*(1.-smoothstep(35.,80.,far));vec2 s=v.xy/vec2(shop?4.4:3.2,shop?4.1:3.1)/max(v.z,.05),e=vec2(s.x>0.?W-p.x:p.x,s.y>0.?1.-p.y:p.y)/max(abs(s),vec2(1e-4));
+ float D=(shop?5.2:off?6.5:3.6)*(1.-smoothstep(22.,55.,far));vec2 s=v.xy/vec2(shop?4.4:3.2,shop?4.1:3.1)/max(v.z,.05),e=vec2(s.x>0.?W-p.x:p.x,s.y>0.?1.-p.y:p.y)/max(abs(s),vec2(1e-4));
  float t=min(D,min(e.x,e.y));vec2 q=p+s*t,b=shop?mod(c,4.):off?vec2(0.,floor(h2*4.)):floor(vec2(h2,fract(h2*37.7))*4.);float B=shop?(tx<17.5?19.:20.):off?24.:23.;
  vec4 m;vec2 lo=vec2(.02),hi=vec2(W-.02,.98);float em=0.,dk=1.;vec3 k;
  if(D<.05){m=textureGrad(uFac,vec3((b+p)/4.,B),g1,g2);k=lin(m.rgb);em=m.a;} // far away: only the picture of the back wall
