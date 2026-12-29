@@ -196,6 +196,7 @@ const roadTest = (p: Page) => p.evaluate(() => {
   const bend = { ...k, steer: 1, throttle: 0.4 }; at(14); n = 0; let turn = 0, lean = 0, answer = 0; while (n < 45) { c.step(bend); n++; turn = Math.max(turn, c.s.yawRate); lean = Math.max(lean, Math.abs(c.s.lean)); if (!answer && c.s.yawRate > 0.5) answer = n; } const road = c.s.onRoad; at(0); return { engine, brakes, tires: 1 / turn, handling: answer, suspension: lean, road };
 });
 test('upgrades: every part changes the car in Free Drive', async ({ page }) => {
+  test.setTimeout(180000); /* five trips to the garage: 1.7 minutes in software already in v1.16.1 */
   await boot(page); await setCareer(page, { coins: 50000, upgrades: {} }); await start(page); let old = await roadTest(page); const log = [JSON.stringify(old)];
   for (const [part, least] of [['engine', 0.85], ['brakes', 0.87], ['tires', 0.9], ['handling', 0.8], ['suspension', 0.55]] as const) {
     await page.keyboard.press('Escape'); await page.click('.pause .row .alt'); await garage(page); await page.click('[data-tab=upgrades]'); for (let i = 0; i < 4; i++) await buyPart(page, part); await expect(page.locator(`[data-part=${part}] .g-max`)).toBeVisible(); await page.click('#drive-car'); await page.waitForSelector('.gauge', { timeout: 60000 });
