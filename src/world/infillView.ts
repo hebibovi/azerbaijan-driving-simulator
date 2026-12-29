@@ -74,15 +74,25 @@ export class InfillView {
     this.mat = mats.building(null, GLSL); const make = (g: THREE.BufferGeometry, n: number) => { g.setAttribute('size', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.InstancedMesh(g, this.mat, n); m.frustumCulled = false; m.renderOrder = -6; m.count = 0; m.visible = false; m.layers.enable(MIRROR); m.layers.enable(AROUND); this.group.add(m); return m; };
     this.near = TYPES.map((k) => make(NEAR[k]().geo(), 90)); this.far = TYPES.map((k) => make(FAR(k).geo(), CAP));
   }
+  /** Turn, colours and front of every house of a street, worked out once: matrix 16, size 4, tint 4. */
+  private ready = new WeakMap<Float32Array, Float32Array>();
+  private prepare(A: Float32Array): Float32Array {
+    const R = new Float32Array((A.length / LOT) * 24), g = { r: 0, g: 0, b: 0 };
+    for (let i = 0, o = 0; i < A.length; i += LOT, o += 24) {
+      const k = A[i + 7], seed = A[i + 8], look = LOOK[TYPES[k]], r = (q: number) => { const v = Math.sin(seed * 9973 + q * 78.2) * 43758.5; return v - Math.floor(v); }, f = 0.9 + r(2) * 0.16;
+      this.M.makeRotationY(-A[i + 3]).setPosition(A[i], A[i + 1], A[i + 2]).toArray(R, o); this.C.set(look.c[(r(1) * look.c.length) | 0]).getRGB(g as THREE.RGB, THREE.SRGBColorSpace);
+      R.set([A[i + 4], A[i + 5], A[i + 6], seed, g.r * f * (0.98 + r(3) * 0.05), g.g * f, g.b * f * (0.96 + r(4) * 0.06), look.layer[(r(5) * look.layer.length) | 0] + (r(6) < look.brick ? 100 : 0)], o + 16);
+    }
+    this.ready.set(A, R); return R;
+  }
   /** Sort the houses around a point into full and plain ones; `detail` metres is where that changes. */
   update(slots: Iterable<Slot>, x: number, z: number, detail: number, force = false) {
-    if (!force && this.seen === detail && Math.hypot(x - this.at.x, z - this.at.z) < 20) return; this.at = { x, z }; this.seen = detail; const list: { s: Slot; i: number; d: number }[] = []; this.ox = Math.round(x / CHUNK) * CHUNK; this.oz = Math.round(z / CHUNK) * CHUNK;
-    for (const s of slots) for (let i = 0; i < s.lots.length; i += LOT) list.push({ s, i, d: Math.hypot(s.cx * CHUNK + s.lots[i] - x, s.cz * CHUNK + s.lots[i + 2] - z) }); list.sort((a, b) => a.d - b.d); this.count = list.length;   // nearest first: what they hide is then never shaded
-    const all = [...this.near, ...this.far]; for (const m of all) m.count = 0;
-    for (const { s, i, d } of list) {
-      const A = s.lots, k = A[i + 7], seed = A[i + 8]; let m = d < detail ? this.near[k] : this.far[k]; if (m.count >= m.instanceMatrix.count) { if (m === this.far[k]) continue; m = this.far[k]; if (m.count >= CAP) continue; } const n = m.count++, look = LOOK[TYPES[k]], r = (q: number) => { const v = Math.sin(seed * 9973 + q * 78.2) * 43758.5; return v - Math.floor(v); };
-      this.M.makeRotationY(-A[i + 3]).setPosition(s.cx * CHUNK + A[i] - this.ox, A[i + 1], s.cz * CHUNK + A[i + 2] - this.oz); m.setMatrixAt(n, this.M); this.C.set(look.c[(r(1) * look.c.length) | 0]); const e = m.geometry.getAttribute('size') as THREE.BufferAttribute, t = m.geometry.getAttribute('tint') as THREE.BufferAttribute, f = 0.9 + r(2) * 0.16, g = this.C.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
-      e.setXYZW(n, A[i + 4], A[i + 5], A[i + 6], seed); t.setXYZW(n, g.r * f * (0.98 + r(3) * 0.05), g.g * f, g.b * f * (0.96 + r(4) * 0.06), look.layer[(r(5) * look.layer.length) | 0] + (r(6) < look.brick ? 100 : 0));
+    if (!force && this.seen === detail && Math.hypot(x - this.at.x, z - this.at.z) < 20) return; this.at = { x, z }; this.seen = detail; const list: { A: Float32Array; R: Float32Array; i: number; X: number; Z: number; d: number }[] = []; this.ox = Math.round(x / CHUNK) * CHUNK; this.oz = Math.round(z / CHUNK) * CHUNK;
+    for (const s of slots) { const A = s.lots, X = s.cx * CHUNK, Z = s.cz * CHUNK; if (!A.length) continue; const R = this.ready.get(A) ?? this.prepare(A); for (let i = 0; i < A.length; i += LOT) { const a = X + A[i] - x, b = Z + A[i + 2] - z; list.push({ A, R, i, X: X - this.ox, Z: Z - this.oz, d: Math.sqrt(a * a + b * b) }); } } list.sort((a, b) => a.d - b.d); this.count = list.length;   // nearest first: what they hide is then never shaded
+    const all = [...this.near, ...this.far], out = all.map((m) => [m.instanceMatrix.array, m.geometry.getAttribute('size').array, m.geometry.getAttribute('tint').array] as Float32Array[]), K = this.near.length; for (const m of all) m.count = 0;
+    for (const { A, R, i, X, Z, d } of list) {
+      let k = A[i + 7] + (d < detail ? 0 : K); if (all[k].count >= all[k].instanceMatrix.count) { if (k >= K) continue; k += K; if (all[k].count >= CAP) continue; }
+      const n = all[k].count++, [M, E, T] = out[k], o = (i / LOT) * 24, p = n * 16, q = n * 4; for (let e = 0; e < 16; e++) M[p + e] = R[o + e]; M[p + 12] += X; M[p + 14] += Z; for (let e = 0; e < 4; e++) { E[q + e] = R[o + 16 + e]; T[q + e] = R[o + 20 + e]; }
     }
     for (const m of all) { m.visible = m.count > 0; if (!m.count) continue; for (const a of [m.instanceMatrix, m.geometry.getAttribute('size') as THREE.BufferAttribute, m.geometry.getAttribute('tint') as THREE.BufferAttribute]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } }
   }

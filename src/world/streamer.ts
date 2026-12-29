@@ -16,14 +16,14 @@ interface Fader { m: THREE.Material; v: { value: number }; busy: boolean }
 interface Slot { fader: Fader | null;  cx: number; cz: number; lod: number; group: THREE.Group; tex: THREE.Texture; texBytes: number; geoBytes: number; fade: { value: number } | null; bld: THREE.Mesh | null; own: THREE.Material[]; old: Slot | null; /** broad and narrow trees of a near block, with their full matrices */ trees: { im: THREE.InstancedMesh; kind: number; m: Float32Array; hid: boolean }[]; lit: THREE.Texture; glow: THREE.Points | null; props: Float32Array; boards: BoardAt[]; lots: Float32Array; parked: Float32Array }
 export interface StreamStats { chunks: number; pending: number; texMB: number; geoMB: number; built: number; hits: number; misses: number; errors: number; meshMs: number }
 
-/** Order and level of detail of chunks around a point. Pure: unit-tested. */
-export function wanted(x: number, z: number, vx: number, vz: number, view: number, near: number): { key: string; cx: number; cz: number; lod: number; p: number }[] {
+/** Order and level of detail of chunks around a point. The faster the car, the further ahead streets are built in full: at 120 km/h about 230 m more, so that nothing appears right in front of it. Pure: unit-tested. */
+export function wanted(x: number, z: number, vx: number, vz: number, view: number, near: number): { key: string; cx: number; cz: number; lod: number; p: number; d: number }[] {
   const out = [], c0 = Math.floor(x / CHUNK), z0 = Math.floor(z / CHUNK), n = Math.ceil(view / CHUNK), sp = Math.hypot(vx, vz) || 1;
   for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
     const X = (c0 + i) * CHUNK, Z = (z0 + j) * CHUNK, dx = Math.max(X - x, 0, x - X - CHUNK), dz = Math.max(Z - z, 0, z - Z - CHUNK), d = Math.hypot(dx, dz);
     if (d > view) continue;
     const mx = X + CHUNK / 2 - x, mz = Z + CHUNK / 2 - z, fwd = (mx * vx + mz * vz) / (sp * (Math.hypot(mx, mz) || 1));
-    out.push({ key: chunkKey(c0 + i, z0 + j), cx: c0 + i, cz: z0 + j, lod: d < near ? 0 : 1, p: d - fwd * Math.min(250, sp * 12) });
+    out.push({ key: chunkKey(c0 + i, z0 + j), cx: c0 + i, cz: z0 + j, lod: d < near + Math.max(0, fwd) * Math.min(300, Math.max(0, sp - 8) * 9) ? 0 : 1, p: d - fwd * Math.min(250, sp * 12), d });
   }
   return out.sort((a, b) => a.p - b.p);
 }
@@ -85,7 +85,7 @@ export class Streamer {
     const busy = new Set([...this.inflight.values()].map((q) => q.key + q.lod)); for (const r of this.ready) busy.add(chunkKey(r.cx, r.cz) + r.lod);
     for (const w of W) {
       if (this.inflight.size >= 2) break;
-      const s = this.slots.get(w.key); if (s && (s.lod === w.lod || (s.lod === 0 && w.lod === 1 && w.p < near + 120))) continue;
+      const s = this.slots.get(w.key); if (s && (s.lod === w.lod || (s.lod === 0 && w.lod === 1 && w.d < near + 340))) continue;   // a street once built in full stays so when the car brakes
       if (busy.has(w.key + w.lod)) continue; const r = this.retry.get(w.key); if (r && r.at > now) continue;
       const id = ++this.seq, p = this.profile; this.inflight.set(id, { key: w.key, lod: w.lod, gen: this.gen });
       this.send({ t: 'chunk', id, cx: w.cx, cz: w.cz, o: { lod: w.lod, trees: p.trees, lamps: p.lamps && w.lod === 0, texN: w.lod ? Math.min(128, p.texN) : p.texN } });
@@ -127,10 +127,14 @@ export class Streamer {
     g.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); }); this.root.add(g); this.slots.set(key, slot); this.ground.chunks.set(key, m.phys); this.stats.built++; this.changed();
   }
   private faders: Fader[] = [];
+  /** One unseen piece of ground per surface: as long as it holds the shaders, both those with and without surface detail, no new street has to build them. */
+  private keeper: THREE.Group | null = null;
+  keep() { if (this.keeper) return; const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; const g = (this.keeper = new THREE.Group()), b = new THREE.BufferGeometry(); g.visible = false; for (const m of [this.mats.terrain(t, 1, t), this.mats.road(t, 1, true, t), this.mats.road(t, 1, false, t), this.mats.building({ value: 0 })]) g.add(new THREE.Mesh(b, m)); this.root.add(g); }
+  private unkeep() { if (!this.keeper) return; this.root.remove(this.keeper); for (const m of this.keeper.children) ((m as THREE.Mesh).material as THREE.Material).dispose(); this.keeper = null; }
   private free(s: Slot) { if (s.fader) { s.fader.busy = false; s.fader = null; } this.root.remove(s.group); s.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) (o as THREE.Mesh).geometry.dispose(); }); s.own.forEach((m) => m.dispose()); s.tex.dispose(); s.lit.dispose(); }
   private changed() { let t = 0, g = 0; for (const s of this.slots.values()) { t += s.texBytes; g += s.geoBytes; } this.stats.texMB = t / 1e6; this.stats.geoMB = g / 1e6; this.onChange(); }
   /** Drop everything and rebuild (profile change, context restore). */
-  reset(profile = this.profile, mats = this.mats) { for (const im of this.close) { this.root.remove(im); im.dispose(); } this.close = []; this.closeAt.x = NaN; this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); for (const f of this.faders) f.m.dispose(); this.faders = []; this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }
+  reset(profile = this.profile, mats = this.mats) { this.unkeep(); for (const im of this.close) { this.root.remove(im); im.dispose(); } this.close = []; this.closeAt.x = NaN; this.profile = profile; this.mats = mats; this.gen++; this.ready = []; for (const s of this.slots.values()) { if (s.old) this.free(s.old); this.free(s); } this.slots.clear(); this.ground.chunks.clear(); for (const f of this.faders) f.m.dispose(); this.faders = []; this.changed(); this.send({ t: 'max', maxPacks: profile.id === 'low' ? 8 : 14 }); }
   retryNow() { for (const r of this.retry.values()) r.at = 0; }
   dispose() { this.worker.terminate(); this.reset(); }
 }

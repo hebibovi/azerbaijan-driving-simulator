@@ -2,6 +2,16 @@
 
 Updated 2026-12-28.
 
+## Fast driving (v1.16.2, 2026-12-29)
+
+- Measured on the built game at real frame rate with the drawing left out and a processor made four times slower, 22 s at 120 km/h from Nizami street, three runs each: frames over 50 ms 16, 16, 19 before and 1, 3, 6 after; work in long stretches 1.4 to 1.8 s before and about 0.4 s after.
+- What it was: the traffic lanes were worked out again for the whole city at every new street (now each street once, roundabouts 1 ms per frame); the made-up houses got their colours anew every 20 m (now once per street); everything that follows from a new street ran in one frame (now one piece per frame, `Game.due`).
+- Going down to the plain step built five shaders on the road (874 ms with the software renderer). It is now drawn once on the loading screen, and `Streamer.keep` holds the shaders of the ground.
+- Streets in full detail start further ahead the faster the car is: at 120 km/h at least 650 m instead of 425 m. They stay in full when the car stops, instead of being built again.
+- Parked cars are seen from 165 to 330 m instead of 45 to 158 m; beyond 85 m they are a few boxes in one draw call.
+- The menu showed the hour as 9 and an undamaged car for the first seconds on a slow computer; the saved values now come with the first frame.
+- Not measured on a real graphics card.
+
 ## Smoother driving (v1.16.1, 2026-12-29)
 
 - The picture stopped for a moment at almost every new piece of street: the shader of the fading walls was thrown away after each one and built again for the next. The wall materials are now used again (`Fader` in `streamer.ts`). All other shaders are built on the loading screen (`Game.warm`).

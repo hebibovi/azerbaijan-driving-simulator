@@ -33,7 +33,8 @@ export class Traffic {
     const a: Agent = { on: false, kind: 0, color: new THREE.Color(), taxi: false, path: null as unknown as Path, s: 0, v: 0, acc: 0, zeal: 1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, spin: 0, wait: 0, held: false, go: null, blocked: 0, by: null, past: null, stun: 0, brake: false, blink: 0, think: 0, far: false, ob: [ob(), ob()] }; return a;
   }
   /** The loaded map changed. */
-  rebuild() { this.graph.rebuild(this.ground.chunks); }
+  rebuild(later = false) { this.graph.rebuild(this.ground.chunks, later); }
+  prepare() { this.graph.prepare(this.ground.chunks); }
 
   // ---------------------------------------------------------------- pool
   /** Put a car on a lane. Used by the spawner and by tests. */
