@@ -2,13 +2,23 @@
 
 Updated 2026-12-30.
 
-## Hit sound, other people's cars, new figures (v1.20.0, 2026-12-30)
+## Hit sound, other people's cars, new figures (v1.21.0, 2026-12-30)
 
-- The car runs into something hard enough (`s.impact > 1.5`): the first 1.5 s of the owner's recording are heard (`src/assets/hit.mp3`, cue `hit`), at most once every 1.5 s. The piece was chosen by its waveform, nobody listened to it here. The player can set an own file for it.
+- The car runs into something hard enough (`s.impact > 1.5`): the first 1.5 s of the owner's recording are heard (`car-hit` in the sound list, cue `hit`, `struck` in `src/audio/play.ts`), once at a time and also without Meme Mode, whose joke follows it. The piece was chosen by its waveform, nobody listened to it here. Like every sound it can be swapped or turned down on the sound board.
 - No car is locked any more. A parked car is taken as it stands; with somebody at the wheel the driver gets out first, protests and walks away. The car keeps its colour, is the player's from then on and is saved with the others. One car per model: taking a second one of the same model leaves the first one in its place. Roadside cars that were taken stay away for the session and their walls in the chunk data go too (`src/world/towed.ts`).
 - The Toyota Camry can be driven (19 cars), as it is one of the cars in the traffic.
 - New figures: `tools/people.py` builds a man, three drivers and the cockroach from MakeHuman data (CC0, see `CREDITS.md`) with real proportions, faces, hands, clothes and pictures of skin and cloth. 6,400 to 9,916 triangles, 130 to 195 KB and a picture of 32 to 93 KB each, loaded when first needed. The figures made of simple shapes are gone. One skeleton and one set of movements still serves all of them.
 - Not measured on a real GPU or a ThinkPad.
+
+## Sounds (ADS Update 24, v1.20.0, 2026-12-30)
+
+- One audio engine for the whole page (`src/audio/engine.ts`): one AudioContext, five channels (meme, character, vehicle, interface, music). The calculated engine, tyre, rain and horn noise (`src/game/audio.ts`) now goes into its vehicle channel; before it had a context of its own.
+- 31 sounds of our own from `tools/make_sounds.py`, about 430 KB, and the recording of v1.19.1 (150 KB). The list with licences is `public/assets/audio/manifest.json`; how to swap one is in the README beside it. The dance has no viral recording: that entry is listed as missing until a file is added; ours is called an original ADS sound.
+- Nothing is fetched before the first click. Then the list and seven very short sounds; the rest when first played. At most 6 MB of unpacked sound is kept, at most 12 sounds play at once, never the same one twice.
+- `src/audio/play.ts` follows the state of the game (start, finish, water, pause), so the game itself knows little about sounds. Jokes at a crash and the like come only in Meme Mode, which is off at first; so is the music.
+- Movements: `src/audio/dance.ts` starts the figure (`src/foot/foot.ts`, `dancer`) and the sound together, after the sound is unpacked. The Lülülülü dance lasts exactly as long as its sound, measured 6.02 s for a 6 s file; the clip runs a little faster or slower so that whole rounds fit. Walking, jumping, the door, the key again and "stop all" end both. Without a file it says so and dances in silence.
+- The sounds of the movements from v1.18.0 to v1.19.2 (`src/foot/meme.ts`, with its own settings) are gone; there is one system. A file the player had chosen there and the volume are taken over on the next visit (`kept` in `engine.ts`, `cleanAudio`). Steps, jump, landing, getting in and out, and the song on getting out (`src/audio/song.ts`: it repeats on foot, waits in the pause, key 9 silences it until the next time; our own tune if the recording cannot be read), come from files; car doors, other people's horns and the lock are still calculated.
+- Keys: 1 to 4 quick sounds, 9 stops all, 0 opens the sound board; all can be changed.
 
 ## The song goes on (v1.19.2, 2026-12-30)
 

@@ -1,3 +1,6 @@
+import { audio, cues, dance, seated, song } from '../audio/play';
+import { type Dancer, type Move } from '../audio/dance';
+import { wanted } from '../audio/settings';
 import { kvSet } from '../core/idb';
 import { type FootView, useStore } from '../core/store';
 import type { Game } from '../game/Game';
@@ -12,7 +15,6 @@ import { tow } from '../world/towed';
 import { Board, type CarAt, fromCar, stand, toCar } from './board';
 import { Bubbles } from './bubbles';
 import { castOf, Figure } from './figure';
-import { type Cue, CUES, Memes } from './meme';
 import { GATE, type Owned, Owners } from './npc';
 import { CAST } from './people';
 import { type ClipName, CLIPS, type Emote } from './rig';
@@ -27,9 +29,9 @@ const REACH = 2.6, LIFT = 0.07;
 const set = (p: Parameters<ReturnType<typeof useStore.getState>['set']>[0]) => useStore.getState().set(p);
 /** Everything about being outside the car: the player as a figure, getting in and out, the player's other cars and the people who react. Game asks it where the player is. */
 export class Foot {
-  w: Walker; board = new Board(CAST.roach); fig!: Figure; memes: Memes; owners: Owners; bubbles = new Bubbles(); /** cars of the player that stand near, as full meshes */ models = new Map<VehicleId, CarModel>(); emote: Emote | null = null; far = false; private emoteT = 0; private emoteN = 0; private idleT = 0; private stepT = 0; private honkT = 0; private scareT = 0; private loading = new Set<string>(); private into: 'own' | VehicleId = 'own'; private solids: Solid[] = []; private yardT = 0; private retry = false; private dizzy = 0; /** a car whose driver is getting out for the player */ private want: { a: Agent | null; o: Owned | null; t: number; /** the side of the door the player waits on: 1 behind it */ k: number; /** time the driver has for a step aside */ off: number } | null = null; private seizing = false; /** the box of the player's car, for whoever walks */ private carBox: Solid = { x: 0, y: 0, z: 0, yaw: 0 };
+  w: Walker; board = new Board(CAST.roach); fig!: Figure; owners: Owners; bubbles = new Bubbles(); /** cars of the player that stand near, as full meshes */ models = new Map<VehicleId, CarModel>(); emote: Emote | null = null; far = false; /** how much faster or slower the clip runs, so that whole rounds fit the sound */ private pace = 1; private voiced = false; private idleT = 0; private stepT = 0; private honkT = 0; private scareT = 0; private loading = new Set<string>(); private into: 'own' | VehicleId = 'own'; private solids: Solid[] = []; private yardT = 0; private retry = false; private dizzy = 0; /** a car whose driver is getting out for the player */ private want: { a: Agent | null; o: Owned | null; t: number; /** the side of the door the player waits on: 1 behind it */ k: number; /** time the driver has for a step aside */ off: number } | null = null; private seizing = false; /** the box of the player's car, for whoever walks */ private carBox: Solid = { x: 0, y: 0, z: 0, yaw: 0 };
   constructor(private g: Game) {
-    this.w = new Walker(g.stream.ground); this.board.go('seated'); this.memes = new Memes(g.sound, () => { const s = useStore.getState(); return s.mute ? { on: false, vol: 0 } : s.meme; }); void this.memes.load(); this.owners = new Owners(g.stream.ground, g.traffic, true, Math.random, (shut, x, z) => this.heard((k) => g.sound.doorway(shut, k), x, z, 28)); this.owners.max = g.P.id === 'low' ? 1 : 2; seen(this.owners.group); this.hero(); g.scene.add(this.owners.group, this.bubbles.group);
+    this.w = new Walker(g.stream.ground); this.board.go('seated'); dance.dancer = this.dancer; this.owners = new Owners(g.stream.ground, g.traffic, true, Math.random, (shut, x, z) => this.heard((k) => g.sound.doorway(shut, k), x, z, 28)); this.owners.max = g.P.id === 'low' ? 1 : 2; seen(this.owners.group); this.hero(); g.scene.add(this.owners.group, this.bubbles.group);
   }
   /** Not in the driver's seat: walking, or getting in or out. */ get out() { return this.board.stage !== 'seated'; }
   /** The camera looks at the figure, not at the car. */ get watched() { return this.out && this.board.stage !== 'shut'; }
@@ -37,7 +39,7 @@ export class Foot {
   /** Human or cockroach. */
   hero() { const h = useStore.getState().hero; const w = castOf(h); if (this.fig?.who === w) return; const old = this.fig?.now, on = this.fig?.root.visible ?? false; this.fig?.dispose(); this.fig = new Figure(w, this.g.P.shadows > 0, seen); this.fig.root.visible = on; this.board.size = this.fig.size; this.fig.play(old && old !== 'jump' ? old : 'idle', 0); }
   /** Back in the seat at once: a new start, a lesson, a test. */
-  reset() { this.want = null; this.board.go('seated'); this.into = 'own'; this.emote = null; this.memes.quiet(); this.fig.root.visible = false; this.bubbles.clear(); this.owners.clearAll(); set({ foot: null, wheel: false }); this.g.model.swing(-1, 0); for (const m of this.models.values()) m.dispose(); this.models.clear(); this.yardT = 0; /* made anew, with the look and the dents of now */ }
+  reset() { this.want = null; this.board.go('seated'); this.into = 'own'; this.stopEmote(); song.stop(); this.fig.root.visible = false; this.bubbles.clear(); this.owners.clearAll(); set({ foot: null, wheel: false }); this.g.model.swing(-1, 0); for (const m of this.models.values()) m.dispose(); this.models.clear(); this.yardT = 0; /* made anew, with the look and the dents of now */ }
   /** Start on foot, from a saved game. */
   begin(x: number, z: number, yaw: number) { this.w.place(x, z, yaw); this.board.go('free'); }
   private door(id: 'own' | VehicleId): { m: CarModel; d: DoorSpec; c: { x: number; y: number; z: number; yaw: number } } | null { const m = id === 'own' ? this.g.model : this.models.get(id), c = id === 'own' ? this.g.car.s : useStore.getState().yard.find((p) => p.id === id); return m?.door && c ? { m, d: m.door, c } : null; }
@@ -53,9 +55,9 @@ export class Foot {
   }
   leave() {
     const g = this.g; if (g.lesson || g.benchS || g.pendingSpawn) return; if (g.mission) return g.toast('fTask'); if (Math.abs(g.car.speed) > 1.5 || !g.car.s.grounded) return g.toast('fHalt'); this.gather(); const d = g.model.door; if (!d) return; const side = this.side(g.car.s, d); if (!side) return g.toast('fNoRoom');
-    g.parkCar(); this.into = 'own'; this.board.leave(side); this.emote = null; this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
+    g.parkCar(); this.into = 'own'; this.board.leave(side); this.stopEmote(); void audio.load(dance.sound()); song.fresh(); this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
   }
-  enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); this.memes.quiet(); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
+  enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
   /** What the E key means here. */
   private target(): { kind: 'own'; id: 'own' | VehicleId; name: string } | { kind: 'load'; name: string } | { kind: 'take' | 'ask'; name: string; go: () => void } | null {
     const { x, y, z } = this.w, st = useStore.getState(), own: { id: 'own' | VehicleId; x: number; y: number; z: number; yaw: number; name: string }[] = [{ ...this.g.car.s, id: 'own', name: vehicleOf(st.car).name }, ...st.yard.map((p) => ({ ...p, name: vehicleOf(p.id).name }))], m = nearest(own, x, y, z, REACH); if (m) return m.id === 'own' || this.models.has(m.id) ? { kind: 'own', id: m.id, name: m.name } : { kind: 'load', name: m.name };
@@ -66,7 +68,7 @@ export class Foot {
   }
   /** Ask the driver to get out. Whoever sits in there does so, wherever the car is. */
   private ask(a: Agent | null, o: Owned | null) {
-    if (this.want) return; const st = useStore.getState(), c = (a ?? o)!; this.want = { a, o, t: 9, k: fromCar(c, this.w.x, this.w.z).z < GATE.z1 ? -1 : 1, off: 0 }; void loadCars(import.meta.env.BASE_URL, [vehicleOf(idOf(a ? a.kind : o!.pose.kind)).model]); this.stopEmote(); this.bubbles.say(words(st.lang, st.hero === 'roach' ? 'outRoach' : 'out'), () => (a && !a.on ? null : { x: c.x, y: c.y + 1.75, z: c.z })); if (a) a.stun = Math.max(a.stun, 4); else if (o!.does !== 'leaving') this.owners.evict(o!);
+    if (this.want) return; const st = useStore.getState(), c = (a ?? o)!; this.want = { a, o, t: 9, k: fromCar(c, this.w.x, this.w.z).z < GATE.z1 ? -1 : 1, off: 0 }; void loadCars(import.meta.env.BASE_URL, [vehicleOf(idOf(a ? a.kind : o!.pose.kind)).model]); this.stopEmote(); this.bubbles.say(words(st.lang, st.hero === 'roach' ? 'outRoach' : 'out'), () => (a && !a.on ? null : { x: c.x, y: c.y + 1.75, z: c.z })); if (a) a.stun = Math.max(a.stun, 4); else if (o!.does !== 'leaving') this.owners.evict(o!); void cues.play('talk');
   }
   /** Once the driver stands beside the car, the player gets in. */
   private waitFor(dt: number) {
@@ -87,9 +89,11 @@ export class Foot {
   // ---------------------------------------------------------------- the wheel of movements
   wheel(on = !useStore.getState().wheel) { if (on && (!this.out || this.board.busy)) { if (!this.out) this.g.toast('fOutFirst'); return; } set({ wheel: on }); }
   /** Play a movement; the running one again stops it. */
-  act(e: Emote) { set({ wheel: false }); if (!this.out || this.board.busy) return; if (e === 'jump') { this.stopEmote(); this.jump(); return; } if (this.emote === e) return this.stopEmote(); this.stopEmote(); this.emote = e; this.emoteN = 0; this.emoteT = 0; }
-  stopEmote() { if (!this.emote) return; this.emote = null; this.memes.quiet(); }
-  jump() { if (this.out && !this.board.busy && this.w.jump()) { this.idleT = 0; if (this.emote && this.emote !== 'panic') this.stopEmote(); } }
+  act(e: Emote) { set({ wheel: false }); if (!this.out || this.board.busy) return; if (e === 'jump') { this.stopEmote(); this.jump(); return; } void dance.toggle(e); }
+  /** Sound and length come from the dance (src/audio/dance.ts); the figure only moves. */
+  private dancer: Dancer = { startEmote: (e: Move, sec) => { if (!this.out || this.board.busy || this.w.air) return false; const c = CLIPS[e].sec; this.emote = e; this.idleT = 0; this.pace = (c * Math.max(1, Math.round(sec / c))) / sec; return true; }, stopEmote: () => { this.emote = null; } };
+  stopEmote() { if (!this.emote) return; this.emote = null; dance.interrupted(); }
+  jump() { if (this.out && !this.board.busy && this.w.jump()) { this.idleT = 0; void cues.play('jump'); if (this.emote && this.emote !== 'panic') this.stopEmote(); } }
 
   // ---------------------------------------------------------------- the player's other cars
   /** Have one of the player's cars brought to the street here. */
@@ -121,7 +125,7 @@ export class Foot {
     if (this.out && free && g.stream.has(this.w.x, this.w.z)) this.live(dt, cam);
     // after a change of cars: the one just taken is no obstacle to itself
     g.traffic.solids = free ? [...useStore.getState().yard.filter((p) => Math.hypot(p.x - g.me.x, p.z - g.me.z) < 220), ...this.owners.cars] : []; g.traffic.walker = free && this.out ? this.w : null;
-    this.memes.song(driving && this.out && !this.emote && !['walk', 'open', 'in', 'shut'].includes(this.board.stage));
+    song.play((driving || st.phase === 'paused') && this.out && !this.emote && !['walk', 'open', 'in', 'shut'].includes(this.board.stage), !st.mute && wanted(st.audio, 'meme'), !driving);
     this.draw(dt); this.bubbles.update(driving ? dt : 0, g.origin.x, g.origin.z, g.cam.position);
   }
   private live(dt: number, cam: number) {
@@ -133,28 +137,27 @@ export class Foot {
       } }
     if (this.want) this.waitFor(dt);
     if (b.busy) {
-      const was = this.door(this.into); const s = b.update(dt); if (s === 'shut' || s === 'close') { /* the hand is on the door */ } if (s === 'seated' || s === 'free') { if (!st.mute) g.sound.doorway(true); }
+      const was = this.door(this.into); const s = b.update(dt); if (s === 'in') void cues.play('enter'); if (s === 'out') void cues.play('exit'); if (s === 'seated' || s === 'free') { if (!st.mute) g.sound.doorway(true); }
       if (was && b.stage !== 'seated') { const p = b.show(was.d), q = toCar(was.c, p.x, p.z); w.x = q.x; w.z = q.z; w.yaw = was.c.yaw + p.turn; w.speed = 0; if (b.stage === 'free') { const S = stand(was.d, b.side), e = toCar(was.c, S.x, S.z); w.place(e.x, e.z, was.c.yaw + (-b.side * Math.PI * 0.75) / 2, was.c.y + 0.8); } else w.y = was.c.y; }
       if (b.stage === 'seated') this.taken(); return;
     }
     // panic without a plan: round and round
     if (this.emote === 'panic' && !mx && !mz) { this.dizzy += dt * 2; x = Math.sin(this.dizzy); z = -Math.cos(this.dizzy); } else this.dizzy = w.yaw;
     if (this.want && !mx && !mz) { const c = (this.want.a ?? this.want.o)!, p = fromCar(c, w.x, w.z), k = this.want.k; if (p.x < 0 && Math.hypot(p.x + GATE.x + 0.55, p.z - GATE.z1) < 1.4) { const q = toCar(c, -2.1, GATE.z1 + 1.6 * k), d = Math.hypot(q.x - w.x, q.z - w.z) || 1; x = (q.x - w.x) / d; z = (q.z - w.z) / d; top = 1.6; } }
-    if (mx || mz) { x = Math.sin(cam) * mz + Math.cos(cam) * mx; z = -Math.cos(cam) * mz + Math.sin(cam) * mx; if (this.emote && this.emote !== 'panic') this.stopEmote(); if (st.wheel) set({ wheel: false }); } if (I.on('run') || this.emote === 'panic') top = RUN; const air = w.air; w.update(dt, x, z, top, this.solids); if (air && !w.air && !st.mute) g.sound.footfall(true); this.steps(dt);
-    if (this.emote) { const c = CLIPS[this.emote]; this.emoteT -= dt; if (this.emoteT <= 0) { if (this.emoteN >= (this.emote === 'lulu' ? 6 : this.emote === 'panic' ? 5 : 2)) this.stopEmote(); else { this.emoteN++; const s = (CUES as readonly string[]).includes(this.emote) ? this.memes.play(this.emote as Cue) : 0; this.emoteT = Math.max(s, c.sec * 2); } } }
-    this.idleT = w.speed > 0.2 || this.emote || w.air ? 0 : this.idleT + dt; this.others(dt);
+    if (mx || mz) { x = Math.sin(cam) * mz + Math.cos(cam) * mx; z = -Math.cos(cam) * mz + Math.sin(cam) * mx; if (this.emote && this.emote !== 'panic') this.stopEmote(); if (st.wheel) set({ wheel: false }); } if (I.on('run') || this.emote === 'panic') top = RUN; const air = w.air; w.update(dt, x, z, top, this.solids); if (air && !w.air) void cues.play('land'); this.steps(dt);
+    if (this.idleT < 7) this.voiced = false; this.idleT = w.speed > 0.2 || this.emote || w.air ? 0 : this.idleT + dt; this.others(dt);
   }
-  private steps(dt: number) { const w = this.w; if (w.air || w.speed < 0.4) { this.stepT = 0.1; return; } this.stepT -= dt * w.speed; if (this.stepT <= 0) { const run = w.speed > 3.4; this.stepT = run ? 1.45 : 0.78; if (!useStore.getState().mute) this.g.sound.footfall(run); } }
+  private steps(dt: number) { const w = this.w; if (w.air || w.speed < 0.4) { this.stepT = 0.1; return; } this.stepT -= dt * w.speed; if (this.stepT <= 0) { const run = w.speed > 3.4; this.stepT = run ? 1.45 : 0.78; void cues.play(run ? 'runStep' : 'step'); } }
   /** Drivers who have to wait for somebody on the road say so; people make room for a cockroach. */
   private others(dt: number) {
     const st = useStore.getState(), w = this.w; this.honkT -= dt; this.scareT -= dt; if (!st.reacts) return; if (this.honkT <= 0) for (const a of this.g.traffic.agents) if (a.on && a.v < 0.5 && a.wait > 1.6 && Math.hypot(a.x - w.x, a.z - w.z) < 8.5 && (w.x - a.x) * Math.sin(a.yaw) - (w.z - a.z) * Math.cos(a.yaw) > 1.5) { this.honkT = 5; this.heard((k) => this.g.sound.honk(k, 0.5), a.x, a.z, 40); this.bubbles.say(words(st.lang, 'road'), () => (a.on ? { x: a.x, y: a.y + 1.75, z: a.z } : null)); break; }
-    const o = this.owners.cars.find((q) => q.who && q.upset <= 0 && Math.hypot(q.who.x - w.x, q.who.z - w.z) < 3.2); if (o && st.hero === 'roach' && this.scareT <= 0) { o.upset = 1.8; this.scareT = 6; this.bubbles.say(words(st.lang, 'roach'), () => (o.who ? { x: o.who.x, y: o.who.y + 2, z: o.who.z } : null)); }
+    const o = this.owners.cars.find((q) => q.who && q.upset <= 0 && Math.hypot(q.who.x - w.x, q.who.z - w.z) < 3.2); if (o && st.hero === 'roach' && this.scareT <= 0) { o.upset = 1.8; this.scareT = 6; void cues.play('npcReact'); this.bubbles.say(words(st.lang, 'roach'), () => (o.who ? { x: o.who.x, y: o.who.y + 2, z: o.who.z } : null)); }
   }
   /** Somebody on the pavement saw the player come. */
-  noticed(p: { x: number; y: number; z: number; on: boolean }) { const st = useStore.getState(); if (this.scareT > 0) return; this.scareT = 3.5; this.bubbles.say(words(st.lang, 'roach'), () => (p.on ? { x: p.x, y: p.y + 2, z: p.z } : null)); }
+  noticed(p: { x: number; y: number; z: number; on: boolean }) { const st = useStore.getState(); if (this.scareT > 0) return; this.scareT = 3.5; void cues.play('npcReact'); this.bubbles.say(words(st.lang, 'roach'), () => (p.on ? { x: p.x, y: p.y + 2, z: p.z } : null)); }
   get scary() { const s = useStore.getState(); return this.out && s.reacts && s.hero === 'roach'; }
   /** In the seat with the door shut: this is the car to drive now. */
-  private taken() { if (this.into !== 'own') this.g.swapCar(this.into); this.into = 'own'; this.emote = null; set({ foot: null }); this.g.wake(); this.g.save(); }
+  private taken() { if (this.into !== 'own') this.g.swapCar(this.into); this.into = 'own'; this.stopEmote(); set({ foot: null }); seated(); this.g.wake(); this.g.save(); }
   /** The figure goes into the car, so that it leans with it. */
   private sit() { this.fig.root.visible = true; }
   private draw(dt: number) {
@@ -163,9 +166,9 @@ export class Foot {
       const p = b.show(q.d), up = b.stage === 'seated' ? q.m.body : q.m.root; if (r.parent !== up) up.add(r); r.position.set(p.x, p.y, p.z); r.rotation.y = -p.turn; r.scale.setScalar(p.scale); r.visible = b.stage !== 'seated' || (!g.pendingSpawn && (st.phase === 'driving' || st.phase === 'paused') && !!q.m.look && q.m.look.tint < 0.9); if (r.visible) { f.play(p.clip, b.stage === 'seated' ? 0.25 : 0.14); f.update(dt); } return;
     }
     if (r.parent !== g.scene) g.scene.add(r); const w = this.w; r.visible = !g.pendingSpawn; r.scale.setScalar(1); r.position.set(w.x - g.origin.x, w.y + LIFT, w.z - g.origin.z); r.rotation.y = -w.yaw; const v = w.speed; let c: ClipName = 'idle', k = 1;
-    if (w.air) c = this.emote === 'panic' ? 'panic' : 'jump'; else if (this.emote && !(this.emote === 'panic' && v < 0.2)) c = this.emote; else if (v > 3.2) { c = 'run'; k = v / 5.3; } else if (v > 0.25) { c = 'walk'; k = v / 1.6; } else if (this.idleT > 7) { c = 'funny'; if (this.idleT > 12) this.idleT = 0; } f.play(c, c === 'jump' ? 0.08 : 0.18, k); f.update(dt);
+    if (w.air) c = this.emote === 'panic' ? 'panic' : 'jump'; else if (this.emote && !(this.emote === 'panic' && v < 0.2)) { c = this.emote; k = this.pace; } else if (v > 3.2) { c = 'run'; k = v / 5.3; } else if (v > 0.25) { c = 'walk'; k = v / 1.6; } else if (this.idleT > 7) { c = 'funny'; if (!this.voiced) void cues.play('idle'); this.voiced = true; if (this.idleT > 12) this.idleT = 0; } f.play(c, c === 'jump' ? 0.08 : 0.18, k); f.update(dt);
   }
   /** For the screen. */
   view(): FootView | null { if (!this.out) return null; const b = this.board; if (b.busy) return { stage: b.stage, prompt: b.stage === 'walk' ? 'stop' : '', name: '', emote: null, speed: 0 }; const t = this.target(); return { stage: b.stage, prompt: t ? (t.kind === 'take' ? 'own' : t.kind) : '', name: t?.name ?? '', emote: this.emote, speed: this.w.speed }; }
-  dispose() { this.memes.quiet(); this.fig.dispose(); this.owners.dispose(); this.bubbles.dispose(); for (const m of this.models.values()) m.dispose(); this.models.clear(); }
+  dispose() { if (dance.dancer === this.dancer) { dance.stop(); dance.dancer = null; song.stop(); } this.fig.dispose(); this.owners.dispose(); this.bubbles.dispose(); for (const m of this.models.values()) m.dispose(); this.models.clear(); }
 }

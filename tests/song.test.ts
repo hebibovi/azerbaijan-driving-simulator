@@ -1,22 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Memes } from '../src/foot/meme';
-import type { Sound } from '../src/game/audio';
+import { describe, expect, it } from 'vitest';
+import type { AudioEngine } from '../src/audio/engine';
+import { Song } from '../src/audio/song';
 
-const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
-/** A sound card that only takes notes. */
-function made(readable = true) {
-  const log: string[] = [], set = { on: true, vol: 0.6 }; vi.stubGlobal('fetch', async () => ({ ok: readable, status: 404, arrayBuffer: async () => new ArrayBuffer(4) }));
-  const sound = { decode: async () => ({ duration: 9 }), clip: (_: unknown, __: number, loop = false) => { log.push(loop ? 'loop' : 'once'); return () => { log.push('stop'); }; }, sing: () => { log.push('tune'); return () => { log.push('stop'); }; } } as unknown as Sound; return { log, set, m: new Memes(sound, () => set) };
+/** An engine that only takes notes. */
+function made() {
+  const log: string[] = [], st: Record<string, string> = {}, gone = new Set<string>(), e = { ctx: {}, manifest: { cues: { song: ['rec', 'tune'] } }, has: (id: string) => !gone.has(id), state: (id: string) => st[id] ?? 'idle', play: async (id: string, o: { loop: boolean }) => { log.push(`${id} ${o.loop ? 'loop' : 'once'}`); st[id] = 'playing'; return 'playing'; }, stop: (id: string) => { log.push('stop'); st[id] = 'idle'; }, pause: (id: string) => { log.push('pause'); st[id] = 'paused'; }, resume: (id: string) => { log.push('resume'); st[id] = 'playing'; } };
+  return { log, gone, e, s: new Song(e as unknown as AudioEngine) };
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe('the song of the walk', () => {
-  it('is started once, looped, and stopped when it is no longer wanted', async () => { const { log, m } = made(); for (let i = 0; i < 5; i++) { m.song(true); await flush(); } expect(log).toEqual(['loop']); m.song(false); m.song(false); expect(log).toEqual(['loop', 'stop']); m.song(true); await flush(); expect(log).toEqual(['loop', 'stop', 'loop']); });
-  it('gives way to the sound of a movement and comes back after it', async () => { const { log, m } = made(); m.song(true); await flush(); m.play('doctor'); m.song(false); expect(log).toEqual(['loop', 'stop', 'tune']); m.quiet(); m.song(true); await flush(); expect(log.at(-1)).toBe('loop'); });
-  it('leaves a sound tried in the settings alone, which plays once', async () => { const { log, m } = made(); m.play('exit'); await flush(); m.song(false); expect(log).toEqual(['once']); });
-  it('stops with the settings, also before it could begin', async () => { const { log, set, m } = made(); m.song(true); set.on = false; m.song(true); await flush(); expect(log).toEqual([]); set.on = true; m.song(true); await flush(); set.vol = 0; m.song(true); expect(log).toEqual(['loop', 'stop']); });
-  it('repeats the tune when the recording cannot be read', async () => { vi.useFakeTimers({ toFake: ['performance'] }); const { log, m } = made(false); m.song(true); await flush(); m.song(true); expect(log).toEqual(['tune']); vi.advanceTimersByTime(7700); m.song(true); await flush(); expect(log).toEqual(['tune', 'stop', 'tune']); });
-});
-describe('the car runs into something', () => {
-  it('is heard once, and again only after the sound has ended', async () => { vi.useFakeTimers({ toFake: ['performance'], now: 0 }); vi.advanceTimersByTime(10); const { log, m } = made(); for (let i = 0; i < 4; i++) { m.hit(); await flush(); } expect(log).toEqual(['once']); expect(m.last).toEqual({ cue: 'hit', own: false, tape: true }); vi.advanceTimersByTime(1600); m.hit(); await flush(); expect(log).toEqual(['once', 'stop', 'once']); });
-  it('is silent when the sounds are off, and there again as soon as they are on', async () => { const { log, set, m } = made(); set.on = false; m.hit(); await flush(); expect(log).toEqual([]); set.on = true; m.hit(); await flush(); expect(log).toEqual(['once']); });
+  it('is started once, looped, and stopped when it is no longer wanted', () => { const { log, s } = made(); for (let i = 0; i < 5; i++) s.play(true, true); s.play(false, true); s.play(false, true); s.play(true, true); expect(log).toEqual(['rec loop', 'stop', 'rec loop']); });
+  it('waits in the pause and goes on after it', () => { const { log, s } = made(); s.play(true, true); for (let i = 0; i < 3; i++) s.play(true, true, true); s.play(true, true); s.play(true, true); expect(log).toEqual(['rec loop', 'pause', 'resume']); });
+  it('stops with the settings and comes back with them, also in the pause', () => { const { log, s } = made(); s.play(true, false); s.play(true, true); s.play(true, false, true); s.play(true, true, true); s.play(true, true); expect(log).toEqual(['rec loop', 'stop', 'rec loop']); });
+  it('stays silent when silenced, until the next time', () => { const { log, s } = made(); s.play(true, true); s.hush(); s.play(true, true); s.play(false, true); s.play(true, true); expect(log).toEqual(['rec loop', 'stop']); s.fresh(); s.play(true, true); expect(log.at(-1)).toBe('rec loop'); });
+  it('plays the tune when the recording cannot be read, and nothing before the first click', () => { const { log, gone, e, s } = made(); const c = e.ctx; (e as { ctx: unknown }).ctx = null; s.play(true, true); expect(log).toEqual([]); e.ctx = c; s.play(true, true); gone.add('rec'); s.play(true, true); s.play(true, true); expect(log).toEqual(['rec loop', 'stop', 'tune loop']); });
 });

@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { Key } from '../core/i18n';
 import { useStore } from '../core/store';
 import { HEROES, type Hero } from '../foot/figure';
-import { type Cue, CUES, TAPES } from '../foot/meme';
-import type { MemeSet } from '../foot/memeSet';
 import { type Emote, EMOTES } from '../foot/rig';
 import { keysFor } from '../game/bindings';
 import type { Game } from '../game/Game';
@@ -11,7 +9,6 @@ import { type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
 import { useT } from './App';
 
 export const EMOTE: Record<Emote, Key> = { lulu: 'eLulu', doctor: 'eDoctor', panic: 'ePanic', celebrate: 'eCelebrate', funny: 'eFunny', jump: 'eJump' };
-const LABEL: Record<Cue, Key> = { ...EMOTE, exit: 'eExit', hit: 'eHit' };
 const ART: Record<Emote, string> = { lulu: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z', doctor: 'M6 3v5a4.5 4.5 0 0 0 9 0V3M10.5 12.5V16a4.5 4.5 0 0 0 9 0v-2M19.5 14a2 2 0 1 0-.01-4 2 2 0 0 0 .01 4z', panic: 'M12 3v11M12 19.5v.5M4 6l2 3M20 6l-2 3M3 13h3M21 13h-3', celebrate: 'M4 21l5-13 8 8zM14 4v3M20 10h-3M18 5l-2.5 2.5', funny: 'M12 3a9 9 0 1 0 .01 0zM8.5 9.5v.5M15.5 9l-2 1M8 14c2 3 6 3 8 0', jump: 'M12 20V5M6 11l6-6 6 6M5 21h14' };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
@@ -39,18 +36,10 @@ export function Wheel({ g }: { g: Game }) {
   useEffect(() => { const f = (e: KeyboardEvent) => { const i = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]; if (!i || !EMOTES[+i - 1]) return; e.preventDefault(); e.stopImmediatePropagation(); g.foot.act(EMOTES[+i - 1]); }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true); }, [g]);
   return <div className="wheel" id="wheel" ref={touch} role="menu" aria-label={t('fMoves')}><button className="hub" aria-label={t('close')} onClick={() => g.foot.wheel(false)}>×</button>{EMOTES.map((e, i) => { const a = (i / EMOTES.length) * Math.PI * 2 - Math.PI / 2; return <button key={e} role="menuitem" data-emote={e} aria-pressed={now === e} style={{ left: `${50 + Math.cos(a) * 36}%`, top: `${50 + Math.sin(a) * 36}%` }} onClick={() => g.foot.act(e)}><Icon d={ART[e]} /><span>{t(EMOTE[e])}</span><small>{i + 1}</small></button>; })}</div>;
 }
-type Set = (p: { hero?: Hero; meme?: MemeSet; reacts?: boolean }) => void;
-/** Settings: who the player is, whether people react, and the sounds of the movements. */
-export function HeroSet({ g, set }: { g: Game | null; set: Set }) {
+type Set = (p: { hero?: Hero; reacts?: boolean }) => void;
+/** Settings: who the player is and whether people react. The sounds are in the audio settings. */
+export function HeroSet({ set }: { set: Set }) {
   const t = useT(), hero = useStore((s) => s.hero), reacts = useStore((s) => s.reacts);
   return <><fieldset className="seg" id="hero"><legend>{t('heroSet')}</legend>{HEROES.map((h) => <button key={h} data-hero={h} aria-pressed={hero === h} onClick={() => set({ hero: h })}>{t(h === 'roach' ? 'hRoach' : 'hHuman')}</button>)}</fieldset>
-    <fieldset className="seg" id="reacts"><legend>{t('reacts')}</legend><button aria-pressed={reacts} onClick={() => set({ reacts: true })}>{t('on')}</button><button aria-pressed={!reacts} onClick={() => set({ reacts: false })}>{t('off')}</button></fieldset>{g && <MemeSettings g={g} set={set} />}</>;
-}
-function MemeSettings({ g, set }: { g: Game; set: Set }) {
-  const t = useT(), m = useStore((s) => s.meme), [own, setOwn] = useState(() => g.foot.memes.names()), [bad, setBad] = useState<Key | null>(null); useEffect(() => { let on = true; void g.foot.memes.load().then(() => { if (on) setOwn(g.foot.memes.names()); }); return () => { on = false; }; }, [g]);
-  const take = async (c: Cue, f?: File) => { if (!f) return; const r = await g.foot.memes.choose(c, f); setBad(r === 'big' ? 'mmBig' : r === 'long' ? 'mmLong' : r === 'bad' ? 'mmBad' : null); setOwn(g.foot.memes.names()); };
-  return <fieldset className="seg meme" id="meme"><legend>{t('mmTitle')}</legend><button data-meme="on" aria-pressed={m.on} onClick={() => set({ meme: { ...m, on: true } })}>{t('on')}</button><button data-meme="off" aria-pressed={!m.on} onClick={() => { g.foot.memes.quiet(); set({ meme: { ...m, on: false } }); }}>{t('off')}</button>
-    <label><span>{t('mmVol')} <b>{Math.round(m.vol * 100)}%</b></span><input id="meme-vol" type="range" min={0} max={1} step={0.05} value={m.vol} disabled={!m.on} onChange={(e) => set({ meme: { ...m, vol: +e.target.value } })} /></label>
-    <ul>{CUES.map((c) => <li key={c} data-cue={c}><span>{t(LABEL[c])}<small>{own[c] ?? t(TAPES[c] ? 'mmTape' : 'mmOurs')}</small></span><button aria-label={`${t('mmPlay')}: ${t(LABEL[c])}`} disabled={!m.on} onClick={() => { g.sound.start(); g.foot.memes.play(c); }}>▶</button><label className="file">{t('mmOwn')}<input type="file" accept="audio/*" aria-label={`${t('mmOwn')}: ${t(LABEL[c])}`} onChange={(e) => { void take(c, e.target.files?.[0]); e.target.value = ''; }} /></label>{own[c] && <button aria-label={`${t('mmDrop')}: ${t(LABEL[c])}`} onClick={() => void g.foot.memes.drop(c).then(() => setOwn(g.foot.memes.names()))}>×</button>}</li>)}</ul>
-    <p data-bad={!!bad} role="status">{t(bad ?? 'mmNote')}</p></fieldset>;
+    <fieldset className="seg" id="reacts"><legend>{t('reacts')}</legend><button aria-pressed={reacts} onClick={() => set({ reacts: true })}>{t('on')}</button><button aria-pressed={!reacts} onClick={() => set({ reacts: false })}>{t('off')}</button></fieldset></>;
 }

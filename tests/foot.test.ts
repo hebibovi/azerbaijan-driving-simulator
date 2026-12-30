@@ -6,8 +6,6 @@ import { rng } from '../src/core/rng';
 import { Board, fromCar, type Stage, stand, toCar, way } from '../src/foot/board';
 import { Figure } from '../src/foot/figure';
 import { CAST, type Cast, readPerson, setPerson } from '../src/foot/people';
-import { CUES, TUNES } from '../src/foot/meme';
-import { cleanMeme } from '../src/foot/memeSet';
 import { type Doing, Owners } from '../src/foot/npc';
 import { CLIPS, type ClipName, EMOTES, NAMES } from '../src/foot/rig';
 import { BODY, HL, HW, RUN, shove, WALK, Walker } from '../src/foot/walker';
@@ -69,9 +67,6 @@ describe('figures', () => {
   it('feet stay on the ground while standing, walking and dancing', () => { const v = new THREE.Vector3(); for (const h of all) for (const c of ['idle', 'walk', 'lulu', 'doctor'] as const) { const f = new Figure(h, false), rest = 0.09; f.play(c, 0); let low = 9; for (let i = 0; i < 60; i++) { f.update(CLIPS[c].sec / 60); f.root.updateMatrixWorld(true); const y = Math.min(...(['footL', 'footR'] as const).map((b) => v.setFromMatrixPosition(f.bones![b].matrixWorld).y)); low = Math.min(low, y); expect(y, `${h} ${c}`).toBeGreaterThan(rest - 0.09); expect(y, `${h} ${c}`).toBeLessThan(rest + (c === 'lulu' ? 0.24 : 0.09)); } expect(Math.abs(low - rest), `${h} ${c}`).toBeLessThan(0.07); f.dispose(); } });
   it('two figures share their mesh and picture, not their bones', () => { const a = new Figure('roach', false), b = new Figure('roach', false); expect(a.mesh!.geometry).toBe(b.mesh!.geometry); expect(a.mesh!.material).toBe(b.mesh!.material); expect(a.mesh!.skeleton).not.toBe(b.mesh!.skeleton); a.dispose(); b.dispose(); });
   it('has every movement that was asked for', () => { expect([...EMOTES]).toEqual(['lulu', 'doctor', 'panic', 'celebrate', 'funny', 'jump']); for (const c of ['idle', 'walk', 'run', 'jump', 'getin', 'getout', 'door', 'sit', 'lulu', 'doctor', 'panic', 'celebrate', 'funny']) expect(Object.keys(CLIPS)).toContain(c); });
-});
-describe('sounds of the movements', () => {
-  it('are short tunes of the game, and settings survive nonsense', () => { for (const c of CUES) { const q = TUNES[c]; expect(q.notes.length).toBeGreaterThan(2); for (const n of q.notes) { expect(n.at + n.len).toBeLessThanOrEqual(q.sec + 0.01); expect(n.f0).toBeGreaterThan(60); expect(n.f1).toBeLessThan(2500); } } expect(cleanMeme(undefined)).toEqual({ on: true, vol: 0.6 }); expect(cleanMeme({ on: false, vol: 9 })).toEqual({ on: false, vol: 1 }); expect(cleanMeme({ vol: 'x' }).vol).toBe(0.6); });
 });
 describe('cars of other people', () => {
   const [X, Z] = toWorld(49.8465, 40.3795), city = new City(); city.need(X, Z, 500); const G = city.ground;

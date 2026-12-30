@@ -35,6 +35,8 @@ Job places: Overture Maps 2026-12-16.0 land use, from OpenStreetMap (ODbL).
 
 Filling station positions: AllThePlaces (CC0), from the station finders of Azpetrol and LUKOIL, via Overture Maps 2026-12-16.0.
 
-Sound on getting out of the car (`src/assets/exit.mp3`): from the video "Lülülü doktor yok mu orjinal" (YouTube, @izliyormusun). Supplied by the project owner, who states that they have permission to use it. Not covered by any licence of this project.
+Sound on getting out of the car (`public/assets/audio/meme/exit-song.mp3`): from the video "Lülülü doktor yok mu orjinal" (YouTube, @izliyormusun). Supplied by the project owner, who states that they have permission to use it. Not covered by any licence of this project.
 
 Surface pictures (`public/data/pbr-*.webp`): computed by `tools/pbr_textures.py`, no outside material.
+
+Sounds (`public/assets/audio/`): made for this game by `tools/make_sounds.py`, no recordings and no outside material. "La Cucaracha" (horn) is a traditional tune in the public domain. The viral "Lülülülü" recording is not included.
