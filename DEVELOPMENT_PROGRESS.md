@@ -2,11 +2,16 @@
 
 Updated 2026-12-30.
 
+## The sound of the video on getting out (v1.19.1, 2026-12-30)
+
+- Getting out of the car now plays the sound of the video: `src/assets/exit.mp3` (9.3 s, 150 KB), cut from a screen recording the project owner supplied. The owner states that they have permission to use it in the game; that was not checked independently. The recording lacks about 0.6 s at the start and 1.7 s at the end of the video.
+- `TAPES` in `src/foot/meme.ts` lists the recordings that come with the game. The tune written for the game plays only if the file cannot be read. A player's own file still goes first.
+
 ## The cockroach of the video, and a song on getting out (v1.19.0, 2026-12-30)
 
 - The cockroach now looks like the one in the video the user named ("Lülülü doktor yok mu"): ringed cream belly, large white eyes, wing cases, four arms, red trainers, no vest. It is modelled anew in code (`roach()` in `src/foot/figure.ts`) after still pictures; no file, mesh or picture of the video is in the game. The trunk bends softly now.
 - It is the character the game starts with. The choice is kept as `who`; `hero` of v1.18.0 is not read, so everyone starts with the cockroach once.
-- A song starts when the player gets out and ends when they get in again: cue `exit` in `src/foot/meme.ts`. The built-in one is a tune written for this game. The sound and song of the video are not in the game, because nothing shows they may be passed on; a player can choose an own file for this moment in the settings (4 MB, now up to 60 s), and it stays in the browser.
+- A song starts when the player gets out and ends when they get in again: cue `exit` in `src/foot/meme.ts`. The built-in one is a tune written for this game. (Replaced in v1.19.1.) A player can choose an own file for this moment in the settings (4 MB, now up to 60 s), and it stays in the browser.
 
 ## On foot, and the cockroach (v1.18.0, 2026-12-30)
 

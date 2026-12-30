@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Key } from '../core/i18n';
 import { useStore } from '../core/store';
 import { HEROES, type Hero } from '../foot/figure';
-import { type Cue, CUES } from '../foot/meme';
+import { type Cue, CUES, TAPES } from '../foot/meme';
 import type { MemeSet } from '../foot/memeSet';
 import { type Emote, EMOTES } from '../foot/rig';
 import { keysFor } from '../game/bindings';
@@ -51,6 +51,6 @@ function MemeSettings({ g, set }: { g: Game; set: Set }) {
   const take = async (c: Cue, f?: File) => { if (!f) return; const r = await g.foot.memes.choose(c, f); setBad(r === 'big' ? 'mmBig' : r === 'long' ? 'mmLong' : r === 'bad' ? 'mmBad' : null); setOwn(g.foot.memes.names()); };
   return <fieldset className="seg meme" id="meme"><legend>{t('mmTitle')}</legend><button data-meme="on" aria-pressed={m.on} onClick={() => set({ meme: { ...m, on: true } })}>{t('on')}</button><button data-meme="off" aria-pressed={!m.on} onClick={() => { g.foot.memes.quiet(); set({ meme: { ...m, on: false } }); }}>{t('off')}</button>
     <label><span>{t('mmVol')} <b>{Math.round(m.vol * 100)}%</b></span><input id="meme-vol" type="range" min={0} max={1} step={0.05} value={m.vol} disabled={!m.on} onChange={(e) => set({ meme: { ...m, vol: +e.target.value } })} /></label>
-    <ul>{CUES.map((c) => <li key={c} data-cue={c}><span>{t(LABEL[c])}<small>{own[c] ?? t('mmOurs')}</small></span><button aria-label={`${t('mmPlay')}: ${t(LABEL[c])}`} disabled={!m.on} onClick={() => { g.sound.start(); g.foot.memes.play(c); }}>▶</button><label className="file">{t('mmOwn')}<input type="file" accept="audio/*" aria-label={`${t('mmOwn')}: ${t(LABEL[c])}`} onChange={(e) => { void take(c, e.target.files?.[0]); e.target.value = ''; }} /></label>{own[c] && <button aria-label={`${t('mmDrop')}: ${t(LABEL[c])}`} onClick={() => void g.foot.memes.drop(c).then(() => setOwn(g.foot.memes.names()))}>×</button>}</li>)}</ul>
+    <ul>{CUES.map((c) => <li key={c} data-cue={c}><span>{t(LABEL[c])}<small>{own[c] ?? t(TAPES[c] ? 'mmTape' : 'mmOurs')}</small></span><button aria-label={`${t('mmPlay')}: ${t(LABEL[c])}`} disabled={!m.on} onClick={() => { g.sound.start(); g.foot.memes.play(c); }}>▶</button><label className="file">{t('mmOwn')}<input type="file" accept="audio/*" aria-label={`${t('mmOwn')}: ${t(LABEL[c])}`} onChange={(e) => { void take(c, e.target.files?.[0]); e.target.value = ''; }} /></label>{own[c] && <button aria-label={`${t('mmDrop')}: ${t(LABEL[c])}`} onClick={() => void g.foot.memes.drop(c).then(() => setOwn(g.foot.memes.names()))}>×</button>}</li>)}</ul>
     <p data-bad={!!bad} role="status">{t(bad ?? 'mmNote')}</p></fieldset>;
 }
