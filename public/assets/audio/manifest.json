@@ -166,6 +166,42 @@
    "credit": "ADS"
   },
   {
+   "id": "doctor",
+   "name": {
+    "az": "Həkim",
+    "en": "Doctor"
+   },
+   "file": "meme/doctor.mp3",
+   "category": "meme",
+   "seconds": 1.7,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "funny",
+   "name": {
+    "az": "Gülməli hərəkət",
+    "en": "Funny move"
+   },
+   "file": "meme/funny.mp3",
+   "category": "meme",
+   "seconds": 1.2,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
    "id": "step",
    "name": {
     "az": "Addım",
@@ -245,7 +281,7 @@
    },
    "file": "character/enter.mp3",
    "category": "character",
-   "seconds": 0.75,
+   "seconds": 0.7,
    "volume": 0.6,
    "loop": false,
    "repeat": "single",
@@ -263,7 +299,7 @@
    },
    "file": "character/exit.mp3",
    "category": "character",
-   "seconds": 0.7,
+   "seconds": 0.5,
    "volume": 0.6,
    "loop": false,
    "repeat": "single",
@@ -608,6 +644,12 @@
   ],
   "denied": [
    "denied"
+  ],
+  "doctor": [
+   "doctor"
+  ],
+  "funny": [
+   "funny"
   ]
  }
 }

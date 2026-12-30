@@ -1,7 +1,7 @@
 import type { AudioEngine, Played } from './engine';
 import type { AudioPrefs } from './settings';
 /** Things that make a sound by themselves. The sounds for them are in the manifest, under "cues". */
-export type Cue = 'step' | 'runStep' | 'jump' | 'land' | 'enter' | 'exit' | 'idle' | 'panic' | 'celebrate' | 'talk' | 'npcReact' | 'crash' | 'scrape' | 'water' | 'win' | 'lose' | 'arrive' | 'memeEnter' | 'click' | 'open' | 'denied';
+export type Cue = 'step' | 'runStep' | 'jump' | 'land' | 'enter' | 'exit' | 'idle' | 'dance' | 'doctor' | 'funny' | 'panic' | 'celebrate' | 'talk' | 'npcReact' | 'crash' | 'scrape' | 'water' | 'win' | 'lose' | 'arrive' | 'memeEnter' | 'click' | 'open' | 'denied';
 /** Jokes about what happens on the road: only in Meme Mode, and not one after another. */
 const JOKES: ReadonlySet<Cue> = new Set<Cue>(['crash', 'scrape', 'water', 'win', 'lose', 'arrive']); export const REST = 5;
 export class Cues {

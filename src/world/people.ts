@@ -6,7 +6,7 @@ import type { Road } from './pack';
 
 /** A stretch of pavement: road points in world metres, and how far from the middle of the road people walk. */
 interface Way { p: Float32Array; cum: Float32Array; len: number; off: number }
-interface Walker { on: boolean; way: Way; s: number; dir: 1 | -1; side: 1 | -1; v: number; x: number; y: number; z: number; yaw: number; phase: number; px: number; pz: number; look: number; size: number }
+interface Walker { on: boolean; way: Way; s: number; dir: 1 | -1; side: 1 | -1; v: number; x: number; y: number; z: number; yaw: number; phase: number; px: number; pz: number; look: number; size: number; /** seconds it still runs away */ fear: number }
 export interface Mover { x: number; z: number; yaw: number; speed: number }
 const REACH = 120, END = 9;
 /** Half width and half length of the space a car keeps free of people. */
@@ -30,7 +30,7 @@ const walkable = (r: Road) => r.cls >= 1 && r.cls <= 6 && !r.link && !r.unpaved 
 export class People {
   all: Walker[] = []; mesh: THREE.Mesh | null = null; private ways: Way[] = []; private at = { x: NaN, z: 0 }; private tick = 0; private geo: THREE.InstancedBufferGeometry | null = null; private pose!: THREE.InstancedBufferAttribute; private gait!: THREE.InstancedBufferAttribute; private top!: THREE.InstancedBufferAttribute; private leg!: THREE.InstancedBufferAttribute;
   constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'walls' | 'nearestRoad'>, private max: number, view = true, private rnd: () => number = Math.random) {
-    for (let i = 0; i < max; i++) this.all.push({ on: false, way: null as unknown as Way, s: 0, dir: 1, side: 1, v: 1.3, x: 0, y: 0, z: 0, yaw: 0, phase: 0, px: 0, pz: 0, look: 0, size: 1 }); if (!view) return;
+    for (let i = 0; i < max; i++) this.all.push({ on: false, way: null as unknown as Way, s: 0, dir: 1, side: 1, v: 1.3, x: 0, y: 0, z: 0, yaw: 0, phase: 0, px: 0, pz: 0, look: 0, size: 1, fear: 0 }); if (!view) return;
     const b = figure(), g = (this.geo = new THREE.InstancedBufferGeometry()); for (const k of ['position', 'normal', 'color', 'part']) g.setAttribute(k, b.getAttribute(k)); const A = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPose', (this.pose = A(4))); g.setAttribute('iGait', (this.gait = A(2))); g.setAttribute('iTop', (this.top = A(3))); g.setAttribute('iLeg', (this.leg = A(3))); g.instanceCount = 0;
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -49,26 +49,30 @@ export class People {
   }
   /** a wall, or the carriageway of another road */
   private blocked(w: Walker) { return this.ground.walls(w.x, w.z, 0.45, w.y + 0.5, []).length > 0 || !!this.ground.nearestRoad(w.x, w.z, 0.35, undefined, (r) => roadWidth(r.cls, r.oneway, r.link) / 2); }
-  private spawn(w: Walker, me: Mover, from: number) {
+  /** somebody has just got a fright */ onScare: ((w: Walker) => void) | null = null;
+  private spawn(w: Walker, me: { x: number; z: number }, from: number) {
     const way = this.ways[(this.rnd() * this.ways.length) | 0]; if (!way) return; w.way = way; w.s = END + this.rnd() * (way.len - END * 2); w.side = this.rnd() < 0.5 ? 1 : -1; w.dir = this.rnd() < 0.5 ? 1 : -1; w.px = w.pz = 0; this.spot(w);
-    const d = Math.hypot(w.x - me.x, w.z - me.z); if (d < from || d > REACH) return; w.y = this.ground.height(w.x, w.z, Infinity); if (this.blocked(w)) return; w.v = 1.05 + this.rnd() * 0.55; w.phase = this.rnd() * 6; w.look = (this.rnd() * 997) | 0; w.size = 0.92 + this.rnd() * 0.13; w.on = true;
+    const d = Math.hypot(w.x - me.x, w.z - me.z); if (d < from || d > REACH) return; w.y = this.ground.height(w.x, w.z, Infinity); if (this.blocked(w)) return; w.v = 1.05 + this.rnd() * 0.55; w.phase = this.rnd() * 6; w.look = (this.rnd() * 997) | 0; w.fear = 0; w.size = 0.92 + this.rnd() * 0.13; w.on = true;
   }
   /** `share` 0..1: how busy the streets are at this hour and in this weather. */
-  update(dt: number, me: Mover, share: number, ox: number, oz: number) {
-    const fresh = !(Math.hypot(me.x - this.at.x, me.z - this.at.z) < 200), want = Math.round(this.max * share); this.tick++;
-    if (fresh) this.all.forEach((w) => (w.on = false)); if (fresh || !this.ways.length || Math.hypot(me.x - this.at.x, me.z - this.at.z) > 35) { if (fresh || this.tick % 20 === 0) { this.ways = pavements(this.ground, me.x, me.z); this.at = { x: me.x, z: me.z }; if (fresh && !this.ways.length) this.at.x = NaN; } }
+  update(dt: number, me: Mover, share: number, ox: number, oz: number, walker: { x: number; z: number; /** people run from it */ scary: boolean } | null = null) {
+    const mid = walker ?? me;
+    const fresh = !(Math.hypot(mid.x - this.at.x, mid.z - this.at.z) < 200), want = Math.round(this.max * share); this.tick++;
+    if (fresh) this.all.forEach((w) => (w.on = false)); if (fresh || !this.ways.length || Math.hypot(mid.x - this.at.x, mid.z - this.at.z) > 35) { if (fresh || this.tick % 20 === 0) { this.ways = pavements(this.ground, mid.x, mid.z); this.at = { x: mid.x, z: mid.z }; if (fresh && !this.ways.length) this.at.x = NaN; } }
     const fx = Math.sin(me.yaw), fz = -Math.cos(me.yaw), stop = 1 + Math.min(4, Math.abs(me.speed) * 0.16); let n = 0;
     this.all.forEach((w, i) => {
-      if (i >= want) { if (w.on && Math.hypot(w.x - me.x, w.z - me.z) > 60) w.on = false; if (!w.on) return; }
-      if (!w.on) { if (fresh || (this.tick + i) % 15 === 0) for (let k = 0; k < (fresh ? 6 : 1) && !w.on; k++) this.spawn(w, me, fresh ? 7 : 65); if (!w.on) return; }
-      w.s += w.v * dt * w.dir; w.phase += dt * w.v * 4.4; if (w.s < END || w.s > w.way.len - END) { w.s = Math.min(w.way.len - END, Math.max(END, w.s)); w.dir = -w.dir as 1 | -1; }
-      this.spot(w); if ((this.tick + i) % 24 === 0) { if (Math.hypot(w.x - me.x, w.z - me.z) > REACH + 25) { w.on = false; return; } w.y = this.ground.height(w.x, w.z, w.y + 3); }
+      if (i >= want) { if (w.on && Math.hypot(w.x - mid.x, w.z - mid.z) > 60) w.on = false; if (!w.on) return; }
+      if (!w.on) { if (fresh || (this.tick + i) % 15 === 0) for (let k = 0; k < (fresh ? 6 : 1) && !w.on; k++) this.spawn(w, mid, fresh ? 7 : 65); if (!w.on) return; }
+      const near = walker ? Math.hypot(w.x - walker.x, w.z - walker.z) : 99; if (walker && walker.scary && near < 4.2 && w.fear <= 0 && w.look % 5) { w.fear = 2.4; w.s += 0.4 * w.dir; const s1 = w.s, x0 = w.x, z0 = w.z; this.spot(w); if (Math.hypot(w.x - walker.x, w.z - walker.z) < near) w.dir = -w.dir as 1 | -1; w.s = s1; w.x = x0; w.z = z0; this.onScare?.(w); } w.fear = Math.max(0, w.fear - dt); const pace = w.fear > 0 ? 3.4 : w.v;
+      w.s += pace * dt * w.dir; w.phase += dt * pace * (w.fear > 0 ? 3.4 : 4.4); if (w.s < END || w.s > w.way.len - END) { w.s = Math.min(w.way.len - END, Math.max(END, w.s)); w.dir = -w.dir as 1 | -1; }
+      this.spot(w); if ((this.tick + i) % 24 === 0) { if (Math.hypot(w.x - mid.x, w.z - mid.z) > REACH + 25) { w.on = false; return; } w.y = this.ground.height(w.x, w.z, w.y + 3); }
       if ((this.tick + i) % 12 === 0) { const s0 = w.s, now = Math.hypot(w.x - me.x, w.z - me.z); w.s = Math.min(w.way.len - END, Math.max(END, s0 + w.dir * (0.6 + w.v * 0.5))); this.spot(w); const ax = w.x - me.x, az = w.z - me.z, no = this.blocked(w) || (Math.abs(me.speed) < 1 && Math.abs(ax * fx + az * fz) < HALF.l + 1.2 && Math.abs(az * fx - ax * fz) < HALF.w + 1.4 && Math.hypot(ax, az) < now); w.s = s0; if (no) w.dir = -w.dir as 1 | -1; this.spot(w); }   // looks ahead, and turns round before a wall, a road or a standing car
       // a step aside from the car, early when it is fast; it eases back once the car has gone
       const e = Math.exp(-dt * 0.9); w.px *= e; w.pz *= e; const dx = w.x + w.px - me.x, dz = w.z + w.pz - me.z, l = dx * fx + dz * fz, s = -dx * fz + dz * fx, k = Math.sign(s) || 1, free = HALF.l + (l * me.speed > 0 ? stop * 1.6 : 0.4);
       if (Math.abs(l) < free && Math.abs(s) < HALF.w + 1.1) { const near = Math.abs(l) < HALF.l && Math.abs(s) < HALF.w, to = HALF.w + (near ? 0 : 1.1), m = near ? to - Math.abs(s) : Math.min(to - Math.abs(s), dt * (3 + Math.abs(me.speed))); w.px -= fz * k * m; w.pz += fx * k * m; }
+      if (walker && near < 1.2) { const ax = w.x + w.px - walker.x, az = w.z + w.pz - walker.z, d = Math.hypot(ax, az) || 1; if (d < 0.75) { const m = Math.max(0.5 - d, Math.min(0.75 - d, dt * 3)); w.px += (ax / d) * m; w.pz += (az / d) * m; } }
       w.x += w.px; w.z += w.pz; w.y += (this.ground.height(w.x, w.z, w.y + 1.2) - w.y) * (Math.abs(w.px) + Math.abs(w.pz) > 0.1 || (this.tick + i) % 4 === 0 ? 1 : 0);
-      if (this.geo) { this.pose.setXYZW(n, w.x - ox, w.y + 0.07, w.z - oz, w.yaw); this.gait.setXY(n, w.phase, w.size); const a = TOP[w.look % TOP.length], b = LEG[w.look % LEG.length]; this.top.setXYZ(n, a.r, a.g, a.b); this.leg.setXYZ(n, b.r, b.g, b.b); } n++;
+      if (this.geo) { this.pose.setXYZW(n, w.x - ox, w.y + 0.07 + (w.fear > 2 ? Math.sin(((2.4 - w.fear) / 0.4) * Math.PI) * 0.28 : 0), w.z - oz, w.yaw); this.gait.setXY(n, w.phase, w.size); const a = TOP[w.look % TOP.length], b = LEG[w.look % LEG.length]; this.top.setXYZ(n, a.r, a.g, a.b); this.leg.setXYZ(n, b.r, b.g, b.b); } n++;
     });
     if (this.geo) { this.geo.instanceCount = n; this.mesh!.visible = n > 0; for (const a of [this.pose, this.gait, this.top, this.leg]) a.needsUpdate = true; } return n;
   }

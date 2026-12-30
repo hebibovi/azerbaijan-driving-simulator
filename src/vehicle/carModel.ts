@@ -5,6 +5,7 @@ import { gunzip } from '../world/pack';
 import { type LampSpots, type Pane, spots, windscreen, Wipers } from './lamps';
 import { drawPlate, PLATE_H, PLATE_W } from './plate';
 import { crush, dentGloss, dentUniforms, dentVertex, type DentUniforms } from './dents';
+import { Doors, type DoorSpec, type Side } from './door';
 import type { Zones } from './service';
 import { INTERIORS, LIGHTS, type Look, RIMS, type WheelStyle } from './customization';
 
@@ -177,12 +178,12 @@ const cache = new Map<string, ReturnType<typeof build>>(), wheels = new Map<stri
 const shape = (k: CarKind, lo: boolean) => cache.get(k + lo) ?? cache.set(k + lo, build(k, lo)).get(k + lo)!;
 const styled = (w: Exclude<WheelStyle, 'original'>) => wheels.get(w) ?? wheels.set(w, wheelGeo(true, false, w)).get(w)!;
 /** Seats, dashboard and floor, sized to the windows: only what can be seen through them. The converted models have no cabin of their own. */
-interface Cabin { z0: number; z1: number; half: number; belt: number; top: number }
-function cabinGeo({ z0, z1, half, belt, top }: Cabin) {
+interface Cabin { /** backrest of the front seats; the middle if it is not known */ f?: number; z0: number; z1: number; half: number; belt: number; top: number }
+function cabinGeo({ z0, z1, half, belt, top, f: seats }: Cabin) {
   const S = new Soup(), L = z1 - z0, SEAT: Mat = { ...lin(0xffffff, 0.02), k: SEAT_PART }, DASH = lin(0x141618, 0.05), w = half * 0.47, box = (a: number, b: number, c: number, x: number, y: number, z: number, m: Mat) => S.add(new THREE.BoxGeometry(a, b, c).translate(x, y, z), m);
   box(half * 1.9, 0.04, L * 0.9, 0, 0.36, z0 + L * 0.5, DASH); box(half * 1.7, 0.16, 0.42, 0, belt - 0.1, z0 + 0.42, DASH); box(half * 1.6, 0.05, L * 0.16, 0, belt - 0.05, z1 - L * 0.13, SEAT);
   const seat = (x: number, z: number, wide: number, h: number) => { S.add(new THREE.CapsuleGeometry(0.13, h - 0.55 - 0.26, 3, 12).scale(wide, 1, 0.55).rotateX(0.16).translate(x, (h + 0.55) / 2, z), SEAT); S.add(new THREE.CapsuleGeometry(0.13, 0.26, 3, 12).rotateX(Math.PI / 2).scale(wide, 0.6, 1).translate(x, 0.55, z - 0.28), SEAT); };
-  const rest = (x: number, z: number, y: number) => S.add(new THREE.CapsuleGeometry(0.062, 0.13, 3, 10).rotateZ(Math.PI / 2).scale(1, 1.15, 0.75).translate(x, y, z), SEAT), f = z0 + L * 0.5, b = z0 + L * 0.76, hf = Math.min(belt + 0.12, top - 0.34), hb = Math.min(belt + 0.06, top - 0.42);
+  const rest = (x: number, z: number, y: number) => S.add(new THREE.CapsuleGeometry(0.062, 0.13, 3, 10).rotateZ(Math.PI / 2).scale(1, 1.15, 0.75).translate(x, y, z), SEAT), f = seats ?? z0 + L * 0.5, b = Math.max(f + 0.7, Math.min(z0 + L * 0.76, f + 1)), hf = Math.min(belt + 0.12, top - 0.34), hb = Math.min(belt + 0.06, top - 0.42);
   for (const q of [-1, 1]) { seat(q * w, f, 1.75, hf); rest(q * w, f + 0.07, hf + 0.09); seat(q * w * 0.92, b, 2.3, hb); rest(q * w, b + 0.05, hb + 0.08); }
   S.add(new THREE.TorusGeometry(0.17, 0.016, 6, 24).rotateX(-0.4).translate(-w, belt + 0.0, z0 + 0.72), DASH); return S.geo();
 }
@@ -278,7 +279,7 @@ const trims: Partial<Record<'street' | 'studio', THREE.MeshPhongMaterial>> = {};
 
 /** Converted artist-made cars (tools/convert_car.py, credits in CREDITS.md). A kind that has not loaded falls back to the built-in body. */
 export const REAL = ['e60', 'gt63', 'eqs', 'modelx', 'veloster-hi', 'q3-hi', 'lada-hi', 'm4', 'm340', 'e30', 'rs6', 'supra', 'r34', 'lfa', 'sls', 'lc200-hi', 'macan-hi', 'lada', 'veloster', 'q3', 'camry', 'lc200', 'macan', 'lada-far', 'veloster-far', 'q3-far', 'camry-far', 'lc200-far', 'macan-far'] as const; export type RealKind = (typeof REAL)[number];
-interface RealCar { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry; tail: THREE.BufferGeometry; wheel: THREE.BufferGeometry; wheels: number[][]; z: number[]; top: number; /** made on first use by a customised car */ split?: { rest: THREE.BufferGeometry; glass: THREE.BufferGeometry; cabin: THREE.BufferGeometry; /** upper half of the dark inner body (tools/fill_car.py), only wanted behind black glass */ dark: THREE.BufferGeometry; /** body panels around the cabin, to be seen from inside */ lining: THREE.BufferGeometry } }
+interface RealCar { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry; tail: THREE.BufferGeometry; wheel: THREE.BufferGeometry; wheels: number[][]; z: number[]; top: number; /** made on first use by a customised car */ split?: { rest: THREE.BufferGeometry; glass: THREE.BufferGeometry; cabin: THREE.BufferGeometry; /** upper half of the dark inner body (tools/fill_car.py), only wanted behind black glass */ dark: THREE.BufferGeometry; /** body panels around the cabin, to be seen from inside */ lining: THREE.BufferGeometry; /** where the windows are */ at: Cabin } }
 /** The converter gives every source material one colour, so a colour tells the part. */
 const GLASS = 0x0a0d10, RIM_HEX = new Set([0xe4e5e4, 0x0b0c0e, 0xb4bac0, 0xc9ccce, 0xa9afb4, 0x9ba0a5, 0x8a8f94, 0x24272a, 0xffffff]), LAMP_HEX = new Set([0xffffff, 0xeef3f7, 0x4c5661, 0xc9d2d8, 0xf0f4f7, 0xe9edf0, 0xf4f7fa]);
 const FALLBACK: Partial<Record<RealKind, CarKind>> = { m4: 'sport', m340: 'sport', e30: 'sedan', rs6: 'suv', supra: 'sport', r34: 'sport', lfa: 'sport', sls: 'sport', 'lc200-hi': 'suv', 'macan-hi': 'suv', e60: 'sport', gt63: 'sport', eqs: 'sedan', modelx: 'suv', 'veloster-hi': 'hatch', 'q3-hi': 'suv', 'lada-hi': 'sedan', lada: 'sedan', veloster: 'hatch', q3: 'suv' }, real = new Map<RealKind, RealCar>(), pending = new Map<RealKind, Promise<void>>();
@@ -298,8 +299,8 @@ export function parseCar(buf: ArrayBuffer): RealCar {
   return { ...(out as unknown as RealCar), wheels: h.wheels, z: h.z, top: h.top };
 }
 /** Windows apart from the rest of the trim. Both halves use the vertex data already in memory; only the index is new. Mirrors and lamps share the glass colour and stay with the trim. */
-export function splitGlass(R: RealCar) {
-  if (R.split) return R.split; const t = R.trim, I = t.getIndex()!.array, p = t.getAttribute('position'), K = t.getAttribute('kind'), A: number[] = [], B: number[] = [], E: number[] = [], wide = Math.max(...[0, 1].map((i) => R.wheels[i][0])) + 0.09, c: Cabin = { z0: 9, z1: -9, half: 0, belt: 9, top: 0 };
+export function splitGlass(R: RealCar, seats?: number) {
+  if (R.split) return R.split; const t = R.trim, I = t.getIndex()!.array, p = t.getAttribute('position'), K = t.getAttribute('kind'), A: number[] = [], B: number[] = [], E: number[] = [], wide = Math.max(...[0, 1].map((i) => R.wheels[i][0])) + 0.09, c: Cabin = { z0: 9, z1: -9, half: 0, belt: 9, top: 0, f: seats };
   for (let i = 0; i < I.length; i += 3) {
     const v = [I[i], I[i + 1], I[i + 2]], m = (f: (n: number) => number) => (f(v[0]) + f(v[1]) + f(v[2])) / 3, y = m((n) => p.getY(n)), x = m((n) => Math.abs(p.getX(n))), z = m((n) => p.getZ(n));
     if (R.wheels.some((w) => x > w[0] - 0.13 && Math.hypot(y - w[1], z - w[2]) < w[3] * 0.8)) continue;   // brake parts fixed to the body would stick out of a turned wheel
@@ -308,7 +309,7 @@ export function splitGlass(R: RealCar) {
   }
   const J = R.paint.getIndex()!.array, q = R.paint.getAttribute('position'), D: number[] = []; for (let i = 0; i < J.length; i += 3) { const z = q.getZ(J[i]); if (q.getY(J[i]) > 0.6 && z > c.z0 - 0.15 && z < c.z1 + 0.15) D.push(J[i], J[i + 1], J[i + 2]); }
   const geo = (ix: number[], from = t) => { const g = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'color', 'kind']) g.setAttribute(n, from.getAttribute(n)); g.setIndex(new THREE.BufferAttribute(Uint16Array.from(ix), 1)); return g; };
-  return (R.split = { rest: geo(A), glass: geo(B), cabin: cabinGeo(c), dark: geo(E), lining: geo(D, R.paint) });
+  return (R.split = { rest: geo(A), glass: geo(B), cabin: cabinGeo(c), dark: geo(E), lining: geo(D, R.paint), at: c });
 }
 /** Fetches the named car meshes once; built-in bodies need nothing. Never rejects: ask `hasCar` afterwards. */
 export async function loadCars(base: string, want: readonly ModelRef[]) {
@@ -322,7 +323,7 @@ export const hasCar = (k: ModelRef) => !isReal(k) || real.has(k);
 /** Meshes in memory now. */
 export const loadedCars = () => [...real.keys()];
 /** Frees every converted mesh except the named ones. */
-export function keepCars(keep: readonly ModelRef[]) { for (const [k, c] of real) if (!keep.includes(k)) { for (const g of [c.paint, c.trim, c.tail, c.wheel, ...(c.split ? Object.values(c.split) : [])]) g.dispose(); real.delete(k); } }
+export function keepCars(keep: readonly ModelRef[]) { for (const [k, c] of real) if (!keep.includes(k)) { for (const g of [c.paint, c.trim, c.tail, c.wheel, ...(c.split ? Object.values(c.split) : [])]) if (g instanceof THREE.BufferGeometry) g.dispose(); real.delete(k); } }
 /** Whether a car could be loaded, without downloading it. */
 export async function canLoad(base: string, k: ModelRef) {
   if (!isReal(k) || hasCar(k)) return true; const url = fileOf(base, k);
@@ -359,20 +360,32 @@ export function carParts(k: RealKind) {
   const plates1 = plateAt(k).map((q) => new THREE.Matrix4().makeRotationFromEuler(q.r).setPosition(q.p));
   return { paint: R.paint, trim: R.trim, tail: R.tail as THREE.BufferGeometry | undefined, wheel: R.wheel, wheelScale: 1, wheels: R.wheels, len: R.z[1] - R.z[0], plate: plates(), plates: plates1 };
 }
+/** Where the front doors are: z of hinge and lock, sill, measured on each mesh; what is missing here is worked out from the windows and the front wheels. */
+const DOORS: Partial<Record<ModelRef, [z0: number, z1: number, y0?: number]>> = {
+  e60: [-0.95, 0.28], gt63: [-0.95, 0.32], m4: [-0.92, 0.56], m340: [-0.93, 0.27], e30: [-0.82, 0.48], sls: [-0.05, 0.98], rs6: [-0.95, 0.32], supra: [-0.42, 0.86], r34: [-0.85, 0.5], lfa: [-0.55, 0.78], 'lc200-hi': [-0.9, 0.3, 0.44], 'macan-hi': [-0.9, 0.35, 0.4],
+  eqs: [-1.05, 0.3], modelx: [-0.98, 0.42], 'veloster-hi': [-0.85, 0.5], 'q3-hi': [-0.86, 0.45], 'lada-hi': [-0.78, 0.23], offroad: [-0.79, 0.31, 0.5],
+};
+const seatOf = (k: ModelRef) => (DOORS[k] ? DOORS[k]![1] + 0.12 : undefined);
+function doorOf(want: ModelRef, c: Cabin, x: number, arch: number): DoorSpec {
+  const q = DOORS[want], z0 = q?.[0] ?? Math.max(arch + 0.1, c.z0 + 0.05), z1 = q?.[1] ?? z0 + 1.2, f = c.f ?? c.z0 + (c.z1 - c.z0) * 0.5, hf = Math.min(c.belt + 0.12, c.top - 0.34);
+  return { x, z0, z1, y0: q?.[2] ?? 0.34, y1: c.top - 0.06, belt: c.belt - 0.03, zt: Math.max(z0 + 0.1, c.z0 + 0.95), seat: [-c.half * 0.47, Math.min(0.62, hf - 0.3), f - 0.22], roof: c.top };
+}
 /** lean of each wheel when `wheels` is wrecked, radians: front left, front right, rear left, rear right */
 const BEND = [0.2, 0.09, 0.06, 0.15];
 export interface CarOptions { color?: number; cast?: boolean; /** a built-in body with fewer triangles, for traffic */ lo?: boolean; taxi?: boolean; /** reflect the showroom instead of a street */ studio?: boolean; /** the player's own car: every part can be changed with `apply` */ look?: Look }
 export class CarModel {
-  root = new THREE.Group(); body = new THREE.Group(); private wheels: THREE.Mesh[] = []; private tail: THREE.MeshPhongMaterial; paint: THREE.MeshPhongMaterial; shadow: THREE.Mesh; /** front and rear end, metres from the centre */ ends: [number, number] = [-2.3, 2.3]; look: Look | null = null;
+  root = new THREE.Group(); body = new THREE.Group(); private wheels: THREE.Mesh[] = []; private tail: THREE.MeshPhongMaterial; paint: THREE.MeshPhongMaterial; shadow: THREE.Mesh; /** front and rear end, metres from the centre */ ends: [number, number] = [-2.3, 2.3]; look: Look | null = null; /** the front doors; only a car with a look has them */ door: DoorSpec | null = null; private doors: Doors | null = null;
   private own: THREE.Material[] = []; private seeIn: THREE.Object3D[] = []; private black: THREE.Mesh | null = null; private stock: { geo: THREE.BufferGeometry; scale: number }; private radius: number; private u = { uTint: { value: 1 }, uRim: { value: new THREE.Vector4(0, 0, 0, -1) }, uLamp: { value: new THREE.Vector4(0, 0, 0, -1) }, uSeat: { value: new THREE.Color(0) } }; private dents = dentUniforms(); private tags: { m: THREE.Mesh; z: number; tilt: number }[] = []; private bent = 0;
   constructor(want: ModelRef = 'sedan', { color = 0xffffff, cast = false, lo = false, taxi = false, studio: inStudio = false, look }: CarOptions = {}) {
     const R = real.get(want as RealKind), kind = FALLBACK[want as RealKind] ?? (want as CarKind), F = FORM[kind], S = R ?? shape(kind, lo), sp = kind === 'sport', wk = `${sp}${lo}`, wheel = R ? R.wheel : wheels.get(wk) ?? wheels.set(wk, wheelGeo(sp, lo)).get(wk)!, big = R ? 1 : (F.big ?? 1);
     const keep = <T extends THREE.Material>(m: T) => { this.own.push(m); return m; }, trimMat = look ? keep(gloss(0xffffff, 0.1, 110, null, inStudio, 'custom', this.u, this.dents)) : (trims[inStudio ? 'studio' : 'street'] ??= gloss(0xffffff, 0.1, 110, null, inStudio)); this.paint = keep(gloss(look?.paint ?? color, 0.09, 150, R ? null : F, inStudio, look && !R ? 'custom' : 'plain', this.u, look ? this.dents : null)); this.tail = keep(lens(gloss(0x9a100e, 0.12, 150, null, inStudio, 'plain', this.u, look ? this.dents : null)));
-    const cut = look && R ? splitGlass(R) : null, a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(cut?.rest ?? S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); this.body.add(a, b, c); this.root.add(this.body);
+    const cut = look && R ? splitGlass(R, seatOf(want)) : null, a = new THREE.Mesh(S.paint, this.paint), b = new THREE.Mesh(cut?.rest ?? S.trim, trimMat), c = new THREE.Mesh(S.tail, this.tail); this.body.add(a, b, c); this.root.add(this.body);
     if (look) {
       if (cut) { const g = new THREE.Mesh(cut.glass, keep(gloss(0xffffff, 0.1, 150, null, inStudio, 'glass', this.u, this.dents))); g.renderOrder = 1; this.body.add(g); } else a.renderOrder = 1;   // after the cabin behind the glass
-      const cabin = cut?.cabin ?? cabins.get(kind) ?? cabins.set(kind, cabinGeo({ z0: F.c0 + 0.1, z1: F.c1 - 0.1, half: F.CAB(0) - 0.05, belt: F.DECK(0), top: F.ROOF(0.4) })).get(kind)!, lining = new THREE.Mesh(cut?.lining ?? S.paint, keep(new THREE.MeshBasicMaterial({ color: 0x08090a, side: THREE.BackSide }))); lining.material.onBeforeCompile = (q) => dentVertex(q, this.dents);
+      const at: Cabin = cut?.at ?? { z0: F.c0 + 0.1, z1: F.c1 - 0.1, half: F.CAB(0) - 0.05, belt: F.DECK(0), top: F.ROOF(0.4), f: seatOf(kind) }, cabin = cut?.cabin ?? cabins.get(kind) ?? cabins.set(kind, cabinGeo(at)).get(kind)!, lining = new THREE.Mesh(cut?.lining ?? S.paint, keep(new THREE.MeshBasicMaterial({ color: 0x08090a, side: THREE.BackSide }))); lining.material.onBeforeCompile = (q) => dentVertex(q, this.dents);
       this.seeIn = [new THREE.Mesh(cabin, trimMat), lining]; this.body.add(...this.seeIn); if (cut?.dark.getIndex()!.count) { this.black = new THREE.Mesh(cut.dark, trimMat); this.body.add(this.black); }
+      let wide = 0; const P = S.paint.getAttribute('position'); for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i)) < 0.5 && P.getY(i) > 0.4 && P.getY(i) < at.belt - 0.05) wide = Math.max(wide, Math.abs(P.getX(i)));
+      this.door = doorOf(want, at, wide, R ? R.wheels[0][2] + R.wheels[0][3] : ZF + WR * big); this.doors = new Doors(this.body, this.body.children.filter((q) => q instanceof THREE.Mesh && q !== this.seeIn[0] && q !== c && q !== this.black) as THREE.Mesh[], this.door);
     }
     if (look) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 128; const t = (this.plateT = new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -419,8 +432,10 @@ export class CarModel {
     const w = this.dents.uDmg.value; this.bent = 1 - c.wheels; if (w.x === 1 - c.front && w.y === 1 - c.rear && w.z === 1 - c.left && w.w === 1 - c.right) return; w.set(1 - c.front, 1 - c.rear, 1 - c.left, 1 - c.right); this.moved = null;
     for (const { m, z, tilt } of this.tags) { const f = z < 0, d = f ? w.x : w.y, by = crush(d, m.position.y, f ? z - this.ends[0] : this.ends[1] - z); m.position.z = f ? z + by : z - by; m.rotation.z = tilt + Math.max(0, d - 0.3) * 0.3; }
   }
+  /** Open a front door, 0 shut to 1 wide; after `pose`. */
+  swing(side: Side, open: number) { this.doors?.set(side, open); }
   /** Meshes are shared between cars; only this car's own materials go. */
-  dispose() { this.wipers?.dispose(); this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
+  dispose() { this.doors?.dispose(); this.wipers?.dispose(); this.root.removeFromParent(); for (const m of this.own) m.dispose(); this.plateT?.dispose(); this.plateT = null; this.shadow.geometry.dispose(); }
   /** `pitch` and `roll` are the slope of the road and carry the wheels; `dive` and `lean` move the body on its springs. Positive: nose up, right side up. */
   pose(yaw: number, pitch: number, roll: number, bounce: number, steer: number, spin: number, braking: boolean, dive = 0, lean = 0) {
     this.root.rotation.set(pitch, -yaw, roll); this.body.position.y = bounce; this.body.rotation.set(dive, 0, lean); const b = this.bent; this.wheels.forEach((w, i) => { const k = b * BEND[i], s = i % 2 ? -1 : 1; w.rotation.set(-spin, (i < 2 ? -steer : 0) + k * 0.5 * Math.sin(spin), s * k); });   // a bent wheel leans in and wobbles as it turns

@@ -21,6 +21,13 @@ export class Sound {
   tick(up: boolean) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = up ? 1900 : 1350; g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.025); o.connect(g).connect(this.master); o.start(); o.stop(t + 0.03); }
   hit(k: number) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.18); g.gain.setValueAtTime(Math.min(0.9, k * 0.09), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28); o.connect(g).connect(this.master); o.start(); o.stop(t + 0.3); }
   setHorn(on: boolean) { const c = this.c; if (!c || on === this.horn.length > 0) return; if (on) for (const f of [392, 494]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = 0.06; o.connect(g).connect(this.master); o.start(); this.horn.push(o); } else { this.horn.forEach((o) => o.stop()); this.horn = []; } }
+  /** A short knock of filtered tone: doors, steps. */
+  private thud(f: number, g: number, len: number) { const c = this.c; if (!c) return; const o = c.createOscillator(), a = c.createGain(), t = c.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.45, t + len); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(a).connect(this.master); o.start(); o.stop(t + len + 0.02); }
+  doorway(shut: boolean, near = 1) { if (shut) { this.thud(150, 0.5 * near, 0.16); this.thud(420, 0.12 * near, 0.05); } else { this.thud(640, 0.1 * near, 0.04); this.thud(240, 0.12 * near, 0.09); } }
+  /** Somebody else's horn; `near` 0..1. */
+  honk(near: number, len = 0.35) { const c = this.c; if (!c || near <= 0) return; const t = c.currentTime, g = c.createGain(); g.gain.setValueAtTime(0.07 * near, t); g.gain.setValueAtTime(0.07 * near, t + len); g.gain.linearRampToValueAtTime(0, t + len + 0.03); g.connect(this.master); for (const f of [349, 440]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + len + 0.05); } }
+  /** The locked car answers. */
+  chirp() { this.thud(1500, 0.12, 0.07); setTimeout(() => this.thud(1500, 0.12, 0.07), 130); }
   suspend() { this.engine.suspend(); }
   /** The context stays: another game picture may already use it. */
   dispose() { this.setHorn(false); for (const s of this.made) { s.stop(); s.disconnect(); } this.made = []; if (this.c) this.master.disconnect(); this.c = null; }

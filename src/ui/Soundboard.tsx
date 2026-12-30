@@ -42,7 +42,7 @@ function Card({ a, set, close }: { a: Asset; set: Save; close: () => void }) {
     <div className="s-act"><button className="s-play" aria-label={`${w('play')}: ${name}`} title={w('play')} disabled={!has || st === 'loading'} hidden={st === 'playing'} onClick={() => { if (st === 'paused') audio.resume(a.id); else void audio.play(a.id).then(tell); }}><Ic d={PLAY} /></button>
       <button className="s-play" aria-label={`${w('pause')}: ${name}`} title={w('pause')} hidden={st !== 'playing'} onClick={() => audio.pause(a.id)}><Ic d={PAUSE} /></button>
       <button className="s-stop" aria-label={`${w('stop')}: ${name}`} title={w('stop')} disabled={st === 'idle'} onClick={() => audio.stop(a.id)}><Ic d={STOP} /></button>
-      {isDance(a.id) && dance.dancer && has && <button className="s-dance" onClick={() => { audio.stop(a.id); close(); void dance.start(a.id); }}>{w('dance')}</button>}
+      {isDance(a.id) && dance.dancer && has && <button className="s-dance" onClick={() => { audio.stop(a.id); close(); dance.stop(); void dance.start('lulu', a.id); }}>{w('dance')}</button>}
       <Slide bare id={`own-${a.id}`} label={`${w('volOf')}: ${name}`} value={p.own[a.id] ?? 1} on={(v) => change(set, { own: { ...useStore.getState().audio.own, [a.id]: v } })} /></div>
     <details open={!has || undefined}><summary>{w('licence')}</summary><p>{mine ? w('yours') : a.license || '–'}</p><p>{w('local')}</p><label className="s-file"><input type="file" accept=".mp3,.ogg,.wav,audio/mpeg,audio/ogg,audio/wav" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />{w('add')}</label>{mine && <button onClick={() => { setBad(''); void audio.replace(a.id, null); }}>{w('remove')}</button>}</details>
     {bad && <p className="s-bad" role="alert">{w(bad)}</p>}

@@ -80,8 +80,11 @@ def jump(): return boing(.38, 240, 760)
 def land(): t = T(.26); return mix(.26, (0, np.sin(2 * np.pi * np.cumsum(70 + 90 * np.exp(-t * 30)) / SR) * np.exp(-t * 18)), (0, noise(len(t), 200, 1800) * np.exp(-t * 32) * .5))
 def door(shut): t = T(.24); x = np.sin(2 * np.pi * np.cumsum((85 if shut else 160) + 60 * np.exp(-t * 40)) / SR) * np.exp(-t * (20 if shut else 34)) * (1 if shut else .35) + noise(len(t), 600, 3600) * np.exp(-t * 55) * .55; return x
 def pop(f=700): t = T(.09); return np.sin(2 * np.pi * np.cumsum(f * (1 + 1.4 * t / .09)) / SR) * np.exp(-t * 30)
-def enter(): return mix(.75, (0, door(False) * .8), (.2, boing(.3, 260, 480) * .5), (.5, door(True)))
-def leave(): return mix(.7, (0, door(False) * .8), (.16, pop() * .6), (.42, door(True)))
+# the doors themselves are calculated in the game, so these are only the figure
+def enter(): return mix(.7, (0, boing(.3, 260, 480) * .6), (.38, pop(300)), (.42, noise(int(.2 * SR), 200, 900) * np.exp(-T(.2) * 22) * .6))
+def leave(): return mix(.5, (0, pop(420)), (.14, boing(.3, 200, 420) * .6))
+def doctor(): return mix(1.7, *syllables([(0, .13, 250, 230, .9), (.19, .26, 300, 215, 1), (.7, .13, 250, 230, .9), (.89, .26, 300, 215, 1), (1.32, .3, 220, 330, .8)], 'o', .03))
+def funny(): return mix(1.2, (0, boing(.4, 200, 620) * .7), (.36, voice(curve(T(.3), [(0, 520), (.3, 300)]), mouth(T(.3), [(0, 'i'), (.3, 'o')]), env(len(T(.3)), .02, .15)) * .35), (.75, pop(600) * .8), (.9, pop(900) * .8))
 def idle1(): t = T(.75); return voice(curve(t, [(0, 300), (.35, 290), (.75, 470)]), mouth(t, [(0, 'm'), (.6, 'm'), (.75, 'u')]), env(len(t), .05, .15))
 def idle2(): t = T(.9); return voice(curve(t, [(0, 380), (.9, 250)]), mouth(t, [(0, 'u'), (.9, 'u')]), env(len(t), .03, .3) * (.45 + .55 * (np.sin(2 * np.pi * 24 * t) > -.2)), breath=.05)
 def chatter(seq, f=400, s=.11):
@@ -116,7 +119,7 @@ def menuloop():
     for i, m in enumerate([69, 72, 76, 72, 74, 72, 69, 67, 65, 69, 72, 69, 71, 69, 67, 65, 64, 67, 72, 76, 74, 72, 71, 67, 67, 71, 74, 71, 72, 71, 69, 67]): parts.append((i * b, tone(midi(m), .3, 'sine', .008, .2) * .22)); parts.append((i * b + b * .75, tone(midi(m), .14, 'sine', .008, .1) * .08))
     return mix(L, *parts)
 
-MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll,
+MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny,
         'character/step': step, 'character/run': run, 'character/jump': jump, 'character/land': land, 'character/enter': enter, 'character/exit': leave, 'character/idle1': idle1, 'character/idle2': idle2, 'character/talk': talk, 'character/npc': react,
         'vehicle/horn-duck': hornduck, 'vehicle/horn-clown': hornclown, 'vehicle/horn-goat': horngoat, 'vehicle/horn-cucaracha': cucaracha, 'vehicle/funny-start': funnystart, 'vehicle/boing': boing,
         'ui/click': click, 'ui/open': opened, 'ui/denied': denied, 'music/menu': menuloop}

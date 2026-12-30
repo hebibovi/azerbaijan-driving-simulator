@@ -12,11 +12,13 @@ export const dance = new Dance(audio, tell);
 export const isDance = (id: string) => (audio.manifest.cues.dance ?? []).includes(id);
 /** A quick key: once to play, again to stop. The dance sound also makes the character dance. */
 export async function slot(i: number) {
-  const id = useStore.getState().audio.slots[i]; await audio.init(); if (isDance(id)) { const r = await dance.toggle(audio.has(id) ? id : ''); if (!dance.dancer || r !== 'playing') tell(r); return; }
+  const id = useStore.getState().audio.slots[i]; await audio.init(); if (isDance(id)) { const r = await dance.toggle('lulu', audio.has(id) ? id : ''); if (!dance.active) tell(r); return; }
   if (audio.state(id) !== 'idle') audio.stop(id); else tell(await audio.play(id));
 }
 /** The horn that was chosen. Without its file, or with meme sounds off, the car's own one sounds: a horn must always work. */
 export const hornOf = () => { const { audio: p } = useStore.getState(); return p.memes && p.horn && audio.has(p.horn) ? p.horn : ''; };
+/** Into the driver's seat: the funny engine and the joke that goes with it, if they are wanted. */
+export function seated() { const { audio: a } = useStore.getState(), joke = () => say('memeEnter'); if (a.start && a.memes && audio.has('funny-start')) void audio.play('funny-start', { onEnd: (w) => { if (w === 'done') joke(); } }); else joke(); }
 const say = (c: Cue, gain?: number) => void cues.play(c, gain);
 /** Follows the state of the game, so that neither the game nor its screens have to know about sounds. Returns the way out. */
 export function follow() {
@@ -27,7 +29,7 @@ export function follow() {
   const off = useStore.subscribe((s) => {
     const q = p; p = s; if (s.audio !== q.audio || s.mute !== q.mute) { audio.configure(s.audio, s.mute); if (q.mute && !s.mute) audio.unlock(); }
     if (s.phase !== q.phase || s.audio !== q.audio || s.mute !== q.mute) music();
-    if (q.phase === 'loading' && s.phase === 'driving' && !s.benching) { const joke = () => say('memeEnter'); if (s.audio.start && s.audio.memes && audio.has('funny-start')) void audio.play('funny-start', { onEnd: (w) => { if (w === 'done') joke(); } }); else joke(); }
+    if (q.phase === 'loading' && s.phase === 'driving' && !s.benching && !s.foot) seated();
     if (s.phase === 'menu' && q.phase !== 'menu') { dance.stop(); audio.stopAll('vehicle'); }
     const over: [unknown, unknown, boolean | undefined][] = [[s.result, q.result, s.result?.passed], [s.raceResult, q.raceResult, s.raceResult?.passed], [s.jobDone, q.jobDone, s.jobDone?.ok], [s.workDone, q.workDone, s.workDone?.ok], [s.tripDone, q.tripDone, true]];
     for (const [now, was, ok] of over) if (now && !was) say(ok ? 'win' : 'lose'); if (s.toast !== q.toast && (s.toast === 'water' || s.toast === 'arrive')) say(s.toast);

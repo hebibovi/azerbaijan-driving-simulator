@@ -8,7 +8,12 @@ export type Why = 'done' | 'stopped';
 export interface PlayOptions { /** 0..1, on top of all settings */ gain?: number; rate?: number; loop?: boolean; onEnd?: (why: Why) => void }
 interface Voice { a: Asset; buf: AudioBuffer; src: AudioBufferSourceNode | null; g: GainNode; gain: number; /** when it began, on the clock of the context, less what was played before a pause */ from: number; /** seconds played before the pause, or -1 */ held: number; rate: number; loop: boolean; n: number; onEnd?: (why: Why) => void }
 export const MAX_VOICES = 12, /** unpacked sounds kept in memory */ KEEP = 6e6, MAX_FILE = 5e6, MAX_SECONDS = 60;
-const own = (id: string) => 'sound:' + id;
+const own = (id: string) => 'sound:' + id, /** files chosen in v1.18.0, by movement, and the sounds they belong to now */ BEFORE: Record<string, string> = { lululu: 'lulu', doctor: 'doctor', scream: 'panic', victory: 'celebrate', funny: 'funny' };
+/** The player's file for a sound; one from before is moved over. */
+async function kept(id: string): Promise<Blob | undefined> {
+  const b = await kvGet<Blob>(own(id)); if (b instanceof Blob || !BEFORE[id]) return b; const k = 'meme-' + BEFORE[id], o = await kvGet<{ type: string; data: ArrayBuffer } | null>(k); if (!o?.data) return undefined;
+  const n = new Blob([o.data], { type: o.type }); await kvSet(own(id), n); if ((await kvGet<Blob>(own(id))) instanceof Blob) await kvSet(k, null); return n;
+}
 /** The only place that owns an AudioContext. The engine noise of the car (src/game/audio.ts) and every sound file go through it. */
 export class AudioEngine {
   ctx: AudioContext | null = null; manifest: Manifest = { sounds: [], preload: [], cues: {} }; /** sounds whose file could not be had */ missing = new Set<string>(); /** sounds played from the player's own file */ mine = new Set<string>();
@@ -22,7 +27,7 @@ export class AudioEngine {
   init() {
     return (this.ready ??= (async () => {
       try { const r = await this.get(this.base + 'manifest.json'); if (!r.ok) throw new Error(String(r.status)); this.manifest = readManifest(await r.json()); } catch (e) { this.ready = null; console.warn('no sound list', e); return; }
-      const m = await Promise.all(this.manifest.sounds.map((a) => kvGet<Blob>(own(a.id)).then((b) => (b instanceof Blob ? a.id : '')))); this.mine = new Set(m.filter(Boolean)); this.tell();
+      const m = await Promise.all(this.manifest.sounds.map((a) => kept(a.id).then((b) => (b instanceof Blob ? a.id : '')))); this.mine = new Set(m.filter(Boolean)); this.tell();
     })());
   }
   /** Browsers allow sound only after a click or key: call this from one. */

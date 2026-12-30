@@ -19,6 +19,7 @@ const O: Spot = { x: 0, z: 0, tx: 0, tz: 0 }, Q: Spot = { x: 0, z: 0, tx: 0, tz:
 export class Traffic {
   /** The pool: slots, their paths and buffers are made once and reused. */
   agents: Agent[] = []; fleet: Fleet | null = null; group = new THREE.Group(); graph = new LaneGraph(); max = 4; /** share of the dry grip: drivers slow down and leave more room */ mu = 1; /** seconds, the clock of every traffic light */ time = 0; /** work done in the last update, for tests */ stats = { near: 0, far: 0, thoughts: 0 };
+  /** other things on or beside the road: cars that stand for now, and somebody on foot */ solids: readonly { x: number; y: number; z: number; yaw: number }[] = []; walker: { x: number; y: number; z: number; vx: number; vz: number } | null = null; private spare: Car['obstacles'][number][] = [];
   private parked: { x: number; y: number; z: number; yaw: number; kind: number; color: THREE.Color; ob: Car['obstacles'][number][] }[] = [];
   private spawnT = 0; private fill = 0; private tick = 0; private poses: Pose[] = []; private bodies: Body[] = []; private me: Body = { x: 0, z: 0, y: 0, vx: 0, vz: 0, hx: 0, hz: 0, agent: null };
   constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'get'>, view: { cast: boolean; glow: THREE.ShaderMaterial } | null, private source: () => number = Math.random) {
@@ -57,12 +58,15 @@ export class Traffic {
   clear() { for (const a of this.agents) a.on = false; this.fill = 3; }
 
   // ---------------------------------------------------------------- driving
-  update(dt: number, car: Car) {
-    const s = car.s, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), pv = Math.hypot(s.vx, s.vz), G = this.graph; this.spawnT -= dt; this.fill -= dt; this.tick++; this.time += dt; this.stats.near = this.stats.far = this.stats.thoughts = 0;
+  /** `at` is where the player is, if not in the car. */
+  update(dt: number, car: Car, at: { x: number; z: number; yaw: number; vx: number; vz: number } = car.s) {
+    const c = car.s, s = at, fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw), pv = Math.hypot(s.vx, s.vz), G = this.graph; this.spawnT -= dt; this.fill -= dt; this.tick++; this.time += dt; this.stats.near = this.stats.far = this.stats.thoughts = 0;
     // denser where there are many roads around (cities), sparse in the countryside
     const target = Math.min(this.max, G.links.length > 60 ? this.max : G.links.length > 12 ? Math.ceil(this.max * 0.6) : Math.min(2, G.links.length)); let n = 0; for (const a of this.agents) if (a.on) n++; car.obstacles.length = 0;
     for (const p of this.parked) { const y = this.ground.height(p.x, p.z, Infinity); p.y = y; for (const b of p.ob) { b.y = y; car.obstacles.push(b); } }
-    Object.assign(this.me, { x: s.x, z: s.z, y: s.y, vx: s.vx, vz: s.vz, hx: fx, hz: fz }); this.bodies.length = 0; this.bodies.push(this.me); for (const a of this.agents) if (a.on) { const hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw); this.bodies.push({ x: a.x, z: a.z, y: a.y, vx: hx * a.v, vz: hz * a.v, hx, hz, agent: a }); }
+    Object.assign(this.me, { x: c.x, z: c.z, y: c.y, vx: c.vx, vz: c.vz, hx: Math.sin(c.yaw), hz: -Math.cos(c.yaw) }); this.bodies.length = 0; this.bodies.push(this.me); const w = this.walker; if (w) this.bodies.push({ x: w.x, z: w.z, y: w.y, vx: w.vx, vz: w.vz, hx: 0, hz: 0, agent: null });
+    this.solids.forEach((q, i) => { const hx = Math.sin(q.yaw), hz = -Math.cos(q.yaw); this.bodies.push({ x: q.x, z: q.z, y: q.y, vx: 0, vz: 0, hx, hz, agent: null }); for (const e of [-1.2, 1.2]) { const b = (this.spare[i * 2 + (e > 0 ? 1 : 0)] ??= { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1 }); b.x = q.x + hx * e; b.y = q.y; b.z = q.z + hz * e; car.obstacles.push(b); } });
+    for (const a of this.agents) if (a.on) { const hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw); this.bodies.push({ x: a.x, z: a.z, y: a.y, vx: hx * a.v, vz: hz * a.v, hx, hz, agent: a }); }
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i]; if (!a.on) { if (i < this.max && n < target && this.spawnT <= 0) { this.spawnT = this.fill > 0 ? 0 : 0.35; this.spawn(a, s.x, s.z, fx, fz); if (a.on) n++; } continue; }
       // back to the pool: too far, left behind by a moving player, stuck out of sight, over the limit, or off the loaded map
@@ -71,7 +75,7 @@ export class Traffic {
       // far cars decide about eight times a second and lie flat on the road; near ones look around on every other frame, lean, steer and indicate
       a.think -= dt; if (a.think <= 0) { a.think = a.far ? 0.12 : 0.03; this.decide(a); this.stats.thoughts++; }
       if (a.stun > 0) { a.stun -= dt; a.acc = -8; } a.v = Math.max(0, a.v + a.acc * dt); const moved = a.v * dt; a.s += moved; a.wait = a.v < 0.3 && !a.held ? a.wait + dt : 0; a.brake = a.acc < -0.9 || a.v < 0.2; this.pose(a, i, dt, moved);
-      if (D < 30) for (let k = 0; k < 2; k++) { const o = k ? 1.2 : -1.2, hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw), b = a.ob[k]; b.x = a.x + hx * o; b.y = a.y; b.z = a.z + hz * o; b.vx = hx * a.v; b.vz = hz * a.v; car.obstacles.push(b); }
+      if (Math.hypot(a.x - c.x, a.z - c.z) < 30) for (let k = 0; k < 2; k++) { const o = k ? 1.2 : -1.2, hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw), b = a.ob[k]; b.x = a.x + hx * o; b.y = a.y; b.z = a.z + hz * o; b.vx = hx * a.v; b.vz = hz * a.v; car.obstacles.push(b); }
     }
   }
   /** Set the acceleration: the intelligent driver model for the road ahead, the car in front and the next line to stop at. */
