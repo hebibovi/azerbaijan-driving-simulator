@@ -204,10 +204,28 @@
   {
    "id": "exit-song",
    "name": {
-    "az": "Maşından düşəndə mahnı",
-    "en": "Song on getting out"
+    "az": "Maşından düşəndə (videodakı səs)",
+    "en": "Getting out (sound of the video)"
    },
    "file": "meme/exit-song.mp3",
+   "category": "meme",
+   "seconds": 9.33,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": false,
+   "license": "From the video \"Lülülü doktor yok mu orjinal\"; supplied by the project owner, who states that they have permission to use it",
+   "credit": "YouTube, @izliyormusun"
+  },
+  {
+   "id": "exit-tune",
+   "name": {
+    "az": "Maşından düşmə melodiyası",
+    "en": "Tune on getting out"
+   },
+   "file": "meme/exit-tune.mp3",
    "category": "meme",
    "seconds": 7.68,
    "volume": 0.8,
@@ -670,7 +688,8 @@
    "funny"
   ],
   "song": [
-   "exit-song"
+   "exit-song",
+   "exit-tune"
   ]
  }
 }

@@ -1,5 +1,6 @@
 import { audio, cues, dance, seated, song } from '../audio/play';
 import { type Dancer, type Move } from '../audio/dance';
+import { wanted } from '../audio/settings';
 import { kvSet } from '../core/idb';
 import { type FootView, useStore } from '../core/store';
 import type { Game } from '../game/Game';
@@ -32,7 +33,7 @@ export class Foot {
   /** Human or cockroach. */
   hero() { const h = useStore.getState().hero; if (this.fig?.hero === h) return; const old = this.fig?.now; this.fig?.dispose(); this.fig = new Figure(h, this.g.P.shadows > 0); seen(this.fig.root); this.board.tall = this.fig.tall; this.fig.play(old && old !== 'jump' ? old : 'idle', 0); }
   /** Back in the seat at once: a new start, a lesson, a test. */
-  reset() { this.board.go('seated'); this.into = 'own'; this.stopEmote(); song(false); this.fig.root.visible = false; this.bubbles.clear(); this.owners.clearAll(); set({ foot: null, wheel: false }); this.g.model.swing(-1, 0); for (const m of this.models.values()) m.dispose(); this.models.clear(); this.yardT = 0; /* made anew, with the look and the dents of now */ }
+  reset() { this.board.go('seated'); this.into = 'own'; this.stopEmote(); song.stop(); this.fig.root.visible = false; this.bubbles.clear(); this.owners.clearAll(); set({ foot: null, wheel: false }); this.g.model.swing(-1, 0); for (const m of this.models.values()) m.dispose(); this.models.clear(); this.yardT = 0; /* made anew, with the look and the dents of now */ }
   /** Start on foot, from a saved game. */
   begin(x: number, z: number, yaw: number) { this.w.place(x, z, yaw); this.board.go('free'); }
   private door(id: 'own' | VehicleId): { m: CarModel; d: DoorSpec; c: { x: number; y: number; z: number; yaw: number } } | null { const m = id === 'own' ? this.g.model : this.models.get(id), c = id === 'own' ? this.g.car.s : useStore.getState().yard.find((p) => p.id === id); return m?.door && c ? { m, d: m.door, c } : null; }
@@ -49,9 +50,9 @@ export class Foot {
   }
   leave() {
     const g = this.g; if (g.lesson || g.benchS || g.pendingSpawn) return; if (g.mission) return g.toast('fTask'); if (Math.abs(g.car.speed) > 1.5 || !g.car.s.grounded) return g.toast('fHalt'); this.gather(); const d = g.model.door; if (!d) return; const side = this.side(g.car.s, d); if (!side) return g.toast('fNoRoom');
-    g.parkCar(); this.into = 'own'; this.board.leave(side); this.stopEmote(); void audio.load(dance.sound()); song(true); this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
+    g.parkCar(); this.into = 'own'; this.board.leave(side); this.stopEmote(); void audio.load(dance.sound()); song.fresh(); this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
   }
-  enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); song(false); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
+  enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
   /** What the E key means here. */
   private target(): { kind: 'own'; id: 'own' | VehicleId; name: string } | { kind: 'load'; name: string } | { kind: 'busy' | 'locked'; x: number; z: number; react: () => void } | null {
     const { x, y, z } = this.w, st = useStore.getState(), own: { id: 'own' | VehicleId; x: number; y: number; z: number; yaw: number; name: string }[] = [{ ...this.g.car.s, id: 'own', name: vehicleOf(st.car).name }, ...st.yard.map((p) => ({ ...p, name: vehicleOf(p.id).name }))], m = nearest(own, x, y, z, REACH); if (m) return m.id === 'own' || this.models.has(m.id) ? { kind: 'own', id: m.id, name: m.name } : { kind: 'load', name: m.name };
@@ -65,7 +66,7 @@ export class Foot {
   /** Play a movement; the running one again stops it. */
   act(e: Emote) { set({ wheel: false }); if (!this.out || this.board.busy) return; if (e === 'jump') { this.stopEmote(); this.jump(); return; } void dance.toggle(e); }
   /** Sound and length come from the dance (src/audio/dance.ts); the figure only moves. */
-  private dancer: Dancer = { startEmote: (e: Move, sec) => { if (!this.out || this.board.busy || this.w.air) return false; const c = CLIPS[e].sec; song(false); this.emote = e; this.idleT = 0; this.pace = (c * Math.max(1, Math.round(sec / c))) / sec; return true; }, stopEmote: () => { this.emote = null; } };
+  private dancer: Dancer = { startEmote: (e: Move, sec) => { if (!this.out || this.board.busy || this.w.air) return false; const c = CLIPS[e].sec; this.emote = e; this.idleT = 0; this.pace = (c * Math.max(1, Math.round(sec / c))) / sec; return true; }, stopEmote: () => { this.emote = null; } };
   stopEmote() { if (!this.emote) return; this.emote = null; dance.interrupted(); }
   jump() { if (this.out && !this.board.busy && this.w.jump()) { this.idleT = 0; void cues.play('jump'); if (this.emote && this.emote !== 'panic') this.stopEmote(); } }
 
@@ -99,6 +100,7 @@ export class Foot {
     if (this.out && free && g.stream.has(this.w.x, this.w.z)) this.live(dt, cam);
     // after a change of cars: the one just taken is no obstacle to itself
     g.traffic.solids = free ? [...useStore.getState().yard.filter((p) => Math.hypot(p.x - g.me.x, p.z - g.me.z) < 220), ...this.owners.cars] : []; g.traffic.walker = free && this.out ? this.w : null;
+    song.play((driving || st.phase === 'paused') && this.out && !this.emote && !['walk', 'open', 'in', 'shut'].includes(this.board.stage), !st.mute && wanted(st.audio, 'meme'), !driving);
     this.draw(dt); this.bubbles.update(driving ? dt : 0, g.origin.x, g.origin.z, g.cam.position);
   }
   private live(dt: number, cam: number) {
@@ -141,5 +143,5 @@ export class Foot {
   }
   /** For the screen. */
   view(): FootView | null { if (!this.out) return null; const b = this.board; if (b.busy) return { stage: b.stage, prompt: b.stage === 'walk' ? 'stop' : '', name: '', emote: null, speed: 0 }; const t = this.target(); return { stage: b.stage, prompt: t ? (t.kind === 'load' ? 'load' : t.kind) : '', name: t && 'name' in t ? t.name : '', emote: this.emote, speed: this.w.speed }; }
-  dispose() { if (dance.dancer === this.dancer) { dance.stop(); dance.dancer = null; song(false); } this.fig.dispose(); this.owners.dispose(); this.bubbles.dispose(); for (const m of this.models.values()) m.dispose(); this.models.clear(); }
+  dispose() { if (dance.dancer === this.dancer) { dance.stop(); dance.dancer = null; song.stop(); } this.fig.dispose(); this.owners.dispose(); this.bubbles.dispose(); for (const m of this.models.values()) m.dispose(); this.models.clear(); }
 }

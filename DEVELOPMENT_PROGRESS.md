@@ -2,21 +2,30 @@
 
 Updated 2026-12-30.
 
-## Sounds (ADS Update 24, v1.20.0, not released yet)
+## Sounds (ADS Update 24, v1.20.0, 2026-12-30)
 
 - One audio engine for the whole page (`src/audio/engine.ts`): one AudioContext, five channels (meme, character, vehicle, interface, music). The calculated engine, tyre, rain and horn noise (`src/game/audio.ts`) now goes into its vehicle channel; before it had a context of its own.
-- 31 sounds of our own, about 430 KB in all, from `tools/make_sounds.py`. The list with licences is `public/assets/audio/manifest.json`; how to swap one is in the README beside it. The viral "Lülülülü" recording is listed as missing, because nobody has given permission; ours is called an original ADS sound.
+- 31 sounds of our own from `tools/make_sounds.py`, about 430 KB, and the recording of v1.19.1 (150 KB). The list with licences is `public/assets/audio/manifest.json`; how to swap one is in the README beside it. The dance has no viral recording: that entry is listed as missing until a file is added; ours is called an original ADS sound.
 - Nothing is fetched before the first click. Then the list and seven very short sounds; the rest when first played. At most 6 MB of unpacked sound is kept, at most 12 sounds play at once, never the same one twice.
 - `src/audio/play.ts` follows the state of the game (start, finish, water, pause), so the game itself knows little about sounds. Jokes at a crash and the like come only in Meme Mode, which is off at first; so is the music.
 - Movements: `src/audio/dance.ts` starts the figure (`src/foot/foot.ts`, `dancer`) and the sound together, after the sound is unpacked. The Lülülülü dance lasts exactly as long as its sound, measured 6.02 s for a 6 s file; the clip runs a little faster or slower so that whole rounds fit. Walking, jumping, the door, the key again and "stop all" end both. Without a file it says so and dances in silence.
-- The sounds of the movements from v1.18.0 and v1.19.0 (`src/foot/meme.ts`, with its own settings) are gone; there is one system. A file the player had chosen there and the volume are taken over on the next visit (`kept` in `engine.ts`, `cleanAudio`). Steps, jump, landing, getting in and out, and the song on getting out (`song` in `play.ts`), come from files; car doors, other people's horns and the lock are still calculated.
+- The sounds of the movements from v1.18.0 to v1.19.2 (`src/foot/meme.ts`, with its own settings) are gone; there is one system. A file the player had chosen there and the volume are taken over on the next visit (`kept` in `engine.ts`, `cleanAudio`). Steps, jump, landing, getting in and out, and the song on getting out (`src/audio/song.ts`: it repeats on foot, waits in the pause, key 9 silences it until the next time; our own tune if the recording cannot be read), come from files; car doors, other people's horns and the lock are still calculated.
 - Keys: 1 to 4 quick sounds, 9 stops all, 0 opens the sound board; all can be changed.
+
+## The song goes on (v1.19.2, 2026-12-30)
+
+- The sound of getting out repeats for as long as the player is on foot (`Memes.song`, asked every frame). It stops on getting in, in the pause and in the menu, gives way to the sound of a movement and starts again after it.
+
+## The sound of the video on getting out (v1.19.1, 2026-12-30)
+
+- Getting out of the car now plays the sound of the video: `src/assets/exit.mp3` (9.3 s, 150 KB), cut from a screen recording the project owner supplied. The owner states that they have permission to use it in the game; that was not checked independently. The recording lacks about 0.6 s at the start and 1.7 s at the end of the video.
+- `TAPES` in `src/foot/meme.ts` lists the recordings that come with the game. The tune written for the game plays only if the file cannot be read. A player's own file still goes first.
 
 ## The cockroach of the video, and a song on getting out (v1.19.0, 2026-12-30)
 
 - The cockroach now looks like the one in the video the user named ("Lülülü doktor yok mu"): ringed cream belly, large white eyes, wing cases, four arms, red trainers, no vest. It is modelled anew in code (`roach()` in `src/foot/figure.ts`) after still pictures; no file, mesh or picture of the video is in the game. The trunk bends softly now.
 - It is the character the game starts with. The choice is kept as `who`; `hero` of v1.18.0 is not read, so everyone starts with the cockroach once.
-- A song starts when the player gets out and ends when they get in again: cue `exit` in `src/foot/meme.ts`. The built-in one is a tune written for this game. The sound and song of the video are not in the game, because nothing shows they may be passed on; a player can choose an own file for this moment in the settings (4 MB, now up to 60 s), and it stays in the browser.
+- A song starts when the player gets out and ends when they get in again: cue `exit` in `src/foot/meme.ts`. The built-in one is a tune written for this game. (Replaced in v1.19.1.) A player can choose an own file for this moment in the settings (4 MB, now up to 60 s), and it stays in the browser.
 
 ## On foot, and the cockroach (v1.18.0, 2026-12-30)
 

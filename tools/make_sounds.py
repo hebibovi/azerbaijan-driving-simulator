@@ -125,7 +125,7 @@ def menuloop():
     for i, m in enumerate([69, 72, 76, 72, 74, 72, 69, 67, 65, 69, 72, 69, 71, 69, 67, 65, 64, 67, 72, 76, 74, 72, 71, 67, 67, 71, 74, 71, 72, 71, 69, 67]): parts.append((i * b, tone(midi(m), .3, 'sine', .008, .2) * .22)); parts.append((i * b + b * .75, tone(midi(m), .14, 'sine', .008, .1) * .08))
     return mix(L, *parts)
 
-MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny, 'meme/exit-song': song,
+MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny, 'meme/exit-tune': song,
         'character/step': step, 'character/run': run, 'character/jump': jump, 'character/land': land, 'character/enter': enter, 'character/exit': leave, 'character/idle1': idle1, 'character/idle2': idle2, 'character/talk': talk, 'character/npc': react,
         'vehicle/horn-duck': hornduck, 'vehicle/horn-clown': hornclown, 'vehicle/horn-goat': horngoat, 'vehicle/horn-cucaracha': cucaracha, 'vehicle/funny-start': funnystart, 'vehicle/boing': boing,
         'ui/click': click, 'ui/open': opened, 'ui/denied': denied, 'music/menu': menuloop}

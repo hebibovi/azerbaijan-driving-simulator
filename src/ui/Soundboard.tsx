@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../core/store';
-import { audio, dance, isDance, tell } from '../audio/play';
+import { audio, dance, hush, isDance, tell } from '../audio/play';
 import { type Asset, type Cat, CATS } from '../audio/manifest';
 import { type AudioPrefs, SLOTS, wanted } from '../audio/settings';
 import { CAT, type SoundText, word } from '../audio/text';
@@ -54,7 +54,7 @@ export function Soundboard({ set, close, keys }: { set: Save; close: () => void;
   const horns = all.filter((q) => q.id.startsWith('horn-')), blocked = mute ? 'isMuted' : wanted(a, tab) ? '' : 'isOff';
   return <section className="board" role="dialog" aria-modal="true" aria-label={w('title')} ref={box} tabIndex={-1}>
     <header className="s-top"><h1>{w('title')}</h1><div className="s-now" role="status" data-on={now.length > 0}>{now.length ? <><small>{w('now')}</small><b>{now[now.length - 1].name[lang]}</b></> : <small>{w('none')}</small>}</div>
-      <button id="stop-all" data-quiet aria-label={w('stopAll')} disabled={!now.length} onClick={() => { dance.stop(); audio.stopAll(); }}><Ic d={STOP} /><span>{w('stopAll')}</span></button><button id="board-close" onClick={close}>{w('close')}</button></header>
+      <button id="stop-all" data-quiet aria-label={w('stopAll')} disabled={!now.length} onClick={() => hush}><Ic d={STOP} /><span>{w('stopAll')}</span></button><button id="board-close" onClick={close}>{w('close')}</button></header>
     <div className="s-main"><nav role="tablist">{CATS.map((c) => <button key={c} role="tab" data-tab={c} aria-selected={tab === c} onClick={() => setTab(c)}>{w(CAT[c])}</button>)}</nav>
       {blocked && <p className="s-off" id="board-off">{w(blocked)} <button onClick={() => (mute ? set({ mute: false }) : change(set, tab === 'meme' ? { memes: true } : { characters: true }))}>{w('turnOn')}</button></p>}
       {!all.length && read && <p className="s-off">{w('failed')} <button onClick={load}>{w('retry')}</button></p>}

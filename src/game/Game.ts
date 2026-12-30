@@ -4,7 +4,7 @@ import { CHUNK, laneOffset, roadWidth, toWorld } from '../core/geo';
 import { tr } from '../core/i18n';
 import { kvGet, kvSet } from '../core/idb';
 import { getBytes } from '../core/net';
-import { audio, cues, dance, hornOf, slot } from '../audio/play';
+import { audio, cues, dance, hornOf, hush, slot } from '../audio/play';
 import { useStore, type Bench, type JobToast, type Toast } from '../core/store';
 import { Nav } from '../nav/client';
 import type { Route } from '../nav/graph';
@@ -280,7 +280,7 @@ export class Game {
   /** Keys for sounds work in the menu, on the road and in the pause. */
   private audible(a: Action | 'pause') {
     const st = useStore.getState(); if (this.benchS || st.phase === 'loading') return false; if (a === 'sounds' || (a === 'pause' && st.sounds)) { this.board(!st.sounds); return true; }
-    if (a === 'hush') { dance.stop(); audio.stopAll(); return true; } const i = ['meme1', 'meme2', 'meme3', 'meme4'].indexOf(a); if (i >= 0) { void slot(i); return true; } return st.sounds;
+    if (a === 'hush') { hush(); return true; } const i = ['meme1', 'meme2', 'meme3', 'meme4'].indexOf(a); if (i >= 0) { void slot(i); return true; } return st.sounds;
   }
   /** The sound board; the road waits while it is open, and longer if `back` is false. */
   board(on: boolean, back = true) { const st = useStore.getState(); if (on === st.sounds) return; if (on) { this.boardFrom = st.phase === 'driving'; if (this.boardFrom) this.pause(true); } set({ sounds: on, wheel: false }); if (!on && back && this.boardFrom && useStore.getState().phase === 'paused') this.pause(false); }
