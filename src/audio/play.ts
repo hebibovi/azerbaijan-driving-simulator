@@ -14,7 +14,7 @@ export const song = new Song(audio);
 export const isDance = (id: string) => (audio.manifest.cues.dance ?? []).includes(id);
 /** A quick key: once to play, again to stop. The dance sound also makes the character dance. */
 export async function slot(i: number) {
-  const id = useStore.getState().audio.slots[i]; await audio.init(); if (isDance(id)) { const r = await dance.toggle('lulu', audio.has(id) ? id : ''); if (!dance.active) tell(r); return; }
+  const id = useStore.getState().audio.slots[i]; await audio.init(); if (isDance(id)) { const r = await dance.toggle('lulu', id !== audio.manifest.cues.dance[0] && audio.has(id) ? id : ''); if (!dance.active) tell(r); return; }
   if (audio.state(id) !== 'idle') audio.stop(id); else tell(await audio.play(id));
 }
 /** The horn that was chosen. Without its file, or with meme sounds off, the car's own one sounds: a horn must always work. */

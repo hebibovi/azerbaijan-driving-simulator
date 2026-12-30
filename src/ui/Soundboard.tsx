@@ -38,7 +38,7 @@ function Card({ a, set, close }: { a: Asset; set: Save; close: () => void }) {
   return <li data-sound={a.id} data-state={has ? st : 'missing'}>
     <header><h3>{name}</h3><span className="s-state">{w(!has ? 'missing' : st === 'idle' ? (mine ? 'yours' : 'ready') : st)}</span></header>
     <p>{w(CAT[a.category])}{has && audio.length(a.id) > 0 && `, ${audio.length(a.id).toFixed(1)} ${w('sec')}`}{has && !mine && a.original && `, ${w('original')}`}</p>
-    {!has && <p className="s-need">{a.id === 'lululu-viral' ? w('needs') : a.file}</p>}{busy && <Bar id={a.id} />}
+    {!has && <p className="s-need">{a.file}</p>}{busy && <Bar id={a.id} />}
     <div className="s-act"><button className="s-play" aria-label={`${w('play')}: ${name}`} title={w('play')} disabled={!has || st === 'loading'} hidden={st === 'playing'} onClick={() => { if (st === 'paused') audio.resume(a.id); else void audio.play(a.id).then(tell); }}><Ic d={PLAY} /></button>
       <button className="s-play" aria-label={`${w('pause')}: ${name}`} title={w('pause')} hidden={st !== 'playing'} onClick={() => audio.pause(a.id)}><Ic d={PAUSE} /></button>
       <button className="s-stop" aria-label={`${w('stop')}: ${name}`} title={w('stop')} disabled={st === 'idle'} onClick={() => audio.stop(a.id)}><Ic d={STOP} /></button>

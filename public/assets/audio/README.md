@@ -3,7 +3,7 @@
 `manifest.json` lists every sound: id, file, category, length, volume, loop, availability, licence. No code has to change to swap one.
 
 - Swap a sound: put a new file (MP3, OGG or WAV) in its place, or point `file` to another one and set `seconds`, `license` and `credit`.
-- Add the viral "Lülülülü" recording: only with permission of its owner. Save it as `meme/lululu-viral.mp3`, set `"available": true`, and fill in `seconds`, `license` and `credit`. The dance then uses it before our own sound, because it comes first in `cues.dance`.
+- The dance plays the first sound of `cues.dance` that is there: the recording (`lululu-viral`, the same file as `exit-song`), else our own `lululu`. Another recording: only with permission of its owner; change `file`, `seconds`, `license` and `credit`. Two entries may share a file.
 - `cues` says which sounds belong to what happens in the game; with several, one is picked at random.
 - A wrong entry is left out, a missing file is shown as missing. Nothing else is played in its place.
 

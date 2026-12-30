@@ -3,6 +3,24 @@
  "note": "Swap a file or point \"file\" to another one: no code has to change. mp3, ogg and wav work. \"available\": false shows the sound as missing.",
  "sounds": [
   {
+   "id": "lululu-viral",
+   "name": {
+    "az": "Lülülülü (videodakı səs)",
+    "en": "Lülülülü (sound of the video)"
+   },
+   "file": "meme/exit-song.mp3",
+   "category": "meme",
+   "seconds": 9.33,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 5,
+   "available": true,
+   "original": false,
+   "license": "From the video \"Lülülü doktor yok mu orjinal\"; supplied by the project owner, who states that they have permission to use it",
+   "credit": "YouTube, @izliyormusun"
+  },
+  {
    "id": "lululu",
    "name": {
     "az": "Lülülülü (ADS-in öz səsi)",
@@ -20,24 +38,6 @@
    "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
    "credit": "ADS",
    "beat": 0.5
-  },
-  {
-   "id": "lululu-viral",
-   "name": {
-    "az": "Lülülülü (viral yazı)",
-    "en": "Lülülülü (viral recording)"
-   },
-   "file": "meme/lululu-viral.mp3",
-   "category": "meme",
-   "seconds": 0,
-   "volume": 0.9,
-   "loop": false,
-   "repeat": "single",
-   "priority": 5,
-   "available": false,
-   "original": false,
-   "license": "Not included: needs a file whose owner allows its use",
-   "credit": ""
   },
   {
    "id": "laugh",
