@@ -202,6 +202,24 @@
    "credit": "ADS"
   },
   {
+   "id": "exit-song",
+   "name": {
+    "az": "Maşından düşəndə mahnı",
+    "en": "Song on getting out"
+   },
+   "file": "meme/exit-song.mp3",
+   "category": "meme",
+   "seconds": 7.68,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
    "id": "step",
    "name": {
     "az": "Addım",
@@ -650,6 +668,9 @@
   ],
   "funny": [
    "funny"
+  ],
+  "song": [
+   "exit-song"
   ]
  }
 }

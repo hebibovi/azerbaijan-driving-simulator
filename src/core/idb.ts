@@ -17,6 +17,8 @@ async function run<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectS
 export const kvGet = <T>(k: string) => run<T>('kv', 'readonly', (s) => s.get(k) as IDBRequest<T>);
 /** Committed at once: otherwise a slow page that is closed right after a change loses it. */
 export const kvSet = (k: string, v: unknown) => run('kv', 'readwrite', (s) => { const q = s.put(v, k); s.transaction.commit?.(); return q; });
+export const kvKeys = () => run('kv', 'readonly', (s) => s.getAllKeys()) as Promise<IDBValidKey[] | undefined>;
+export const kvDel = (k: string) => run('kv', 'readwrite', (s) => { const q = s.delete(k); s.transaction.commit?.(); return q; });
 
 interface Cached { v: string; data: ArrayBuffer; used: number }
 export async function packGet(name: string, version: string) {

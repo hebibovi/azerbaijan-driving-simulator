@@ -85,6 +85,12 @@ def enter(): return mix(.7, (0, boing(.3, 260, 480) * .6), (.38, pop(300)), (.42
 def leave(): return mix(.5, (0, pop(420)), (.14, boing(.3, 200, 420) * .6))
 def doctor(): return mix(1.7, *syllables([(0, .13, 250, 230, .9), (.19, .26, 300, 215, 1), (.7, .13, 250, 230, .9), (.89, .26, 300, 215, 1), (1.32, .3, 220, 330, .8)], 'o', .03))
 def funny(): return mix(1.2, (0, boing(.4, 200, 620) * .7), (.36, voice(curve(T(.3), [(0, 520), (.3, 300)]), mouth(T(.3), [(0, 'i'), (.3, 'o')]), env(len(T(.3)), .02, .15)) * .35), (.75, pop(600) * .8), (.9, pop(900) * .8))
+def song():   # a bass note and an answer above it, eight bars; the melody of v1.19.0
+    parts = []
+    for b, r in enumerate([0, -4, 5, -2, 0, -4, -5, 0]):
+        for k, (n, v) in enumerate(((r - 12, 'o'), (r + 4, 'a'), (r + 7, 'i'), (r + (2 if b % 2 else 9), 'a'))):
+            s = .23 if b == 7 and k == 3 else .18; t = T(s); f = 330 * 2 ** (n / 12); x = voice(curve(t, [(0, f), (s, f * (2 ** (2 / 12) if k == 3 else 1))]), [np.full(len(t), VOWEL[v][q]) for q in range(3)], env(len(t), .012, .06)); parts.append((b * .96 + k * .24, x / np.abs(x).max() * (.8 if k else 1)))
+    return mix(7.68, *parts)
 def idle1(): t = T(.75); return voice(curve(t, [(0, 300), (.35, 290), (.75, 470)]), mouth(t, [(0, 'm'), (.6, 'm'), (.75, 'u')]), env(len(t), .05, .15))
 def idle2(): t = T(.9); return voice(curve(t, [(0, 380), (.9, 250)]), mouth(t, [(0, 'u'), (.9, 'u')]), env(len(t), .03, .3) * (.45 + .55 * (np.sin(2 * np.pi * 24 * t) > -.2)), breath=.05)
 def chatter(seq, f=400, s=.11):
@@ -119,7 +125,7 @@ def menuloop():
     for i, m in enumerate([69, 72, 76, 72, 74, 72, 69, 67, 65, 69, 72, 69, 71, 69, 67, 65, 64, 67, 72, 76, 74, 72, 71, 67, 67, 71, 74, 71, 72, 71, 69, 67]): parts.append((i * b, tone(midi(m), .3, 'sine', .008, .2) * .22)); parts.append((i * b + b * .75, tone(midi(m), .14, 'sine', .008, .1) * .08))
     return mix(L, *parts)
 
-MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny,
+MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny, 'meme/exit-song': song,
         'character/step': step, 'character/run': run, 'character/jump': jump, 'character/land': land, 'character/enter': enter, 'character/exit': leave, 'character/idle1': idle1, 'character/idle2': idle2, 'character/talk': talk, 'character/npc': react,
         'vehicle/horn-duck': hornduck, 'vehicle/horn-clown': hornclown, 'vehicle/horn-goat': horngoat, 'vehicle/horn-cucaracha': cucaracha, 'vehicle/funny-start': funnystart, 'vehicle/boing': boing,
         'ui/click': click, 'ui/open': opened, 'ui/denied': denied, 'music/menu': menuloop}

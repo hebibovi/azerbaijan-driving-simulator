@@ -19,7 +19,7 @@ export function skeleton() { const all = {} as Record<Bone, THREE.Bone>; for (co
 /** One moment of a movement: turns in radians, `at` moves the hips, `size` stretches a bone. A hanging limb swings forward with +x and to the right with +z; the body leans forward with -x. */
 export interface Pose { turn: Partial<Record<Bone, readonly [number, number, number]>>; at?: readonly [number, number, number]; size?: Partial<Record<Bone, readonly [number, number, number]>> }
 const S = Math.sin, C = Math.cos, TAU = Math.PI * 2, ease = (t: number) => { const q = Math.min(1, Math.max(0, t)); return q * q * (3 - 2 * q); }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const OPEN = 2.0, HALF = 1.45, WIDE = 2.4;   // eyelids
+const OPEN = 2.5, HALF = 1.6, WIDE = 2.9;   // eyelids
 const lids = (a: number, b = a) => ({ lidL: [a, 0, 0] as const, lidR: [b, 0, 0] as const }), look = (y: number, x = 0) => ({ eyeL: [x, y, 0] as const, eyeR: [x, y, 0] as const });
 const say = (h: number, w = 1) => ({ mouth: [w, h, 1] as const }), feelers = (a: number, b: number, c = 0.2) => ({ antL: [0.35 + a, 0, 0.35 + b] as const, antR: [0.35 + a, 0, -0.35 + b] as const, tipL: [c + a, 0, 0.25] as const, tipR: [c + a, 0, -0.25] as const });
 const blink = (t: number, at: number) => (Math.abs(t - at) < 0.025 ? 0 : OPEN);

@@ -67,7 +67,6 @@ const T = {
   fBring: ['Maşın çağır', 'Bring a car'], fBringHint: ['Seçdiyiniz maşın yaxındakı səkinin yanına gətirilir.', 'The car you pick is brought to the kerb nearby.'], fHere: ['# yaxında dayanıb', '# is parked nearby'], fNoSpot: ['Burada maşın qoymağa yer yoxdur, küçəyə çıxın', 'No room for a car here, go to a street'], fCrowd: ['Burada artıq 3 maşınınız var', 'Three of your cars are here already'], fFail: ['Maşın yüklənmədi', 'The car could not be loaded'],
   fNoCar: ['Yaxında maşın yoxdur', 'No car nearby'], fLoad: ['Yüklənir', 'Loading'], fLocked: ['Kilidlidir, sizin deyil', 'Locked, it is not yours'], fTask: ['Tapşırıq vaxtı maşından düşmək olmaz', 'You cannot get out during a mission'], fHalt: ['Əvvəl dayanın', 'Stop first'], fNoRoom: ['Qapını açmağa yer yoxdur', 'No room to open the door'], fOutFirst: ['Əvvəl maşından düşün', 'Get out of the car first'],
   fBack: ['Geri', 'Back'], fOn: ['İrəli', 'Forward'], eLulu: ['Lülülülü rəqsi', 'Lululu dance'], eDoctor: ['Doktor pozası', 'Doctor pose'], ePanic: ['Panika', 'Panic run'], eCelebrate: ['Sevinc', 'Celebrate'], eFunny: ['Məzəli duruş', 'Silly idle'], eJump: ['Tullan', 'Jump'],
- 
   byHand: ['Tapşırıqda özünüz sürməlisiniz', 'In a mission you drive yourself'],
 } satisfies Record<string, [string, string]>;
 export type Key = keyof typeof T;

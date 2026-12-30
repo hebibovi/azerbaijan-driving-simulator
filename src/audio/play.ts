@@ -19,18 +19,22 @@ export async function slot(i: number) {
 export const hornOf = () => { const { audio: p } = useStore.getState(); return p.memes && p.horn && audio.has(p.horn) ? p.horn : ''; };
 /** Into the driver's seat: the funny engine and the joke that goes with it, if they are wanted. */
 export function seated() { const { audio: a } = useStore.getState(), joke = () => say('memeEnter'); if (a.start && a.memes && audio.has('funny-start')) void audio.play('funny-start', { onEnd: (w) => { if (w === 'done') joke(); } }); else joke(); }
+/** The song of getting out of the car: until it ends, the player gets in again, or another movement begins. It rests while the game rests. */
+const tune = () => (audio.manifest.cues.song ?? []).find((id) => audio.has(id)) ?? ''; let sung = '';
+export function song(on: boolean) { if (sung) audio.stop(sung, 0.3); sung = on ? tune() : ''; if (sung) void audio.play(sung); }
 const say = (c: Cue, gain?: number) => void cues.play(c, gain);
 /** Follows the state of the game, so that neither the game nor its screens have to know about sounds. Returns the way out. */
 export function follow() {
-  let p = useStore.getState(); audio.configure(p.audio, p.mute); let song = false;
-  const music = () => { const s = useStore.getState(), want = s.phase === 'menu' && s.audio.vol.music > 0 && !s.mute && !!audio.ctx; if (want === song) return; song = want; if (want) void audio.play('menu-music').then((r) => { if (r !== 'playing' && r !== 'busy') song = false; }); else audio.stop('menu-music', 0.5); };
+  let p = useStore.getState(); audio.configure(p.audio, p.mute); let loop = false;
+  const music = () => { const s = useStore.getState(), want = s.phase === 'menu' && s.audio.vol.music > 0 && !s.mute && !!audio.ctx; if (want === loop) return; loop = want; if (want) void audio.play('menu-music').then((r) => { if (r !== 'playing' && r !== 'busy') loop = false; }); else audio.stop('menu-music', 0.5); };
   const first = () => { if (!useStore.getState().mute) { audio.unlock(); music(); } }, press = (e: Event) => { const b = (e.target as HTMLElement | null)?.closest?.('button'); if (b && !b.closest('[data-quiet]')) say('click'); };
   addEventListener('pointerdown', first, true); addEventListener('keydown', first, true); addEventListener('click', press, true);
   const off = useStore.subscribe((s) => {
     const q = p; p = s; if (s.audio !== q.audio || s.mute !== q.mute) { audio.configure(s.audio, s.mute); if (q.mute && !s.mute) audio.unlock(); }
     if (s.phase !== q.phase || s.audio !== q.audio || s.mute !== q.mute) music();
     if (q.phase === 'loading' && s.phase === 'driving' && !s.benching && !s.foot) seated();
-    if (s.phase === 'menu' && q.phase !== 'menu') { dance.stop(); audio.stopAll('vehicle'); }
+    if (sung && s.phase !== q.phase) { if (s.phase === 'paused' && audio.state(sung) === 'playing') audio.pause(sung); else if (s.phase === 'driving' && audio.state(sung) === 'paused') audio.resume(sung); }
+    if (s.phase === 'menu' && q.phase !== 'menu') { dance.stop(); song(false); audio.stopAll('vehicle'); }
     const over: [unknown, unknown, boolean | undefined][] = [[s.result, q.result, s.result?.passed], [s.raceResult, q.raceResult, s.raceResult?.passed], [s.jobDone, q.jobDone, s.jobDone?.ok], [s.workDone, q.workDone, s.workDone?.ok], [s.tripDone, q.tripDone, true]];
     for (const [now, was, ok] of over) if (now && !was) say(ok ? 'win' : 'lose'); if (s.toast !== q.toast && (s.toast === 'water' || s.toast === 'arrive')) say(s.toast);
     if (s.sounds !== q.sounds && s.sounds) say('open');

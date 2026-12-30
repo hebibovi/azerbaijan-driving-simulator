@@ -1,4 +1,4 @@
-import { kvGet, kvSet } from '../core/idb';
+import { kvDel, kvGet, kvKeys, kvSet } from '../core/idb';
 import { type Asset, type Cat, CATS, type Manifest, readManifest } from './manifest';
 import { type AudioPrefs, loud, newAudio, wanted } from './settings';
 
@@ -8,11 +8,12 @@ export type Why = 'done' | 'stopped';
 export interface PlayOptions { /** 0..1, on top of all settings */ gain?: number; rate?: number; loop?: boolean; onEnd?: (why: Why) => void }
 interface Voice { a: Asset; buf: AudioBuffer; src: AudioBufferSourceNode | null; g: GainNode; gain: number; /** when it began, on the clock of the context, less what was played before a pause */ from: number; /** seconds played before the pause, or -1 */ held: number; rate: number; loop: boolean; n: number; onEnd?: (why: Why) => void }
 export const MAX_VOICES = 12, /** unpacked sounds kept in memory */ KEEP = 6e6, MAX_FILE = 5e6, MAX_SECONDS = 60;
-const own = (id: string) => 'sound:' + id, /** files chosen in v1.18.0, by movement, and the sounds they belong to now */ BEFORE: Record<string, string> = { lululu: 'lulu', doctor: 'doctor', scream: 'panic', victory: 'celebrate', funny: 'funny' };
-/** The player's file for a sound; one from before is moved over. */
-async function kept(id: string): Promise<Blob | undefined> {
-  const b = await kvGet<Blob>(own(id)); if (b instanceof Blob || !BEFORE[id]) return b; const k = 'meme-' + BEFORE[id], o = await kvGet<{ type: string; data: ArrayBuffer } | null>(k); if (!o?.data) return undefined;
-  const n = new Blob([o.data], { type: o.type }); await kvSet(own(id), n); if ((await kvGet<Blob>(own(id))) instanceof Blob) await kvSet(k, null); return n;
+const own = (id: string) => 'sound:' + id, /** files chosen in v1.18.0 and v1.19.0, by movement, and the sounds they belong to now */ BEFORE: Record<string, string> = { lululu: 'lulu', doctor: 'doctor', scream: 'panic', victory: 'celebrate', funny: 'funny', 'exit-song': 'exit' };
+/** The sounds the player has an own file for; files from before are moved over. One look at the names: reading every file took seconds on a busy computer. */
+async function kept(): Promise<Set<string>> {
+  const k = new Set(((await kvKeys()) ?? []).map(String)), mine = new Set([...k].filter((n) => n.startsWith('sound:')).map((n) => n.slice(6)));
+  for (const [id, was] of Object.entries(BEFORE)) { const o = k.has('meme-' + was) ? await kvGet<{ type: string; data: ArrayBuffer } | null>('meme-' + was) : null; if (o?.data && !mine.has(id)) { await kvSet(own(id), new Blob([o.data], { type: o.type })); if (!((await kvGet<Blob>(own(id))) instanceof Blob)) continue; mine.add(id); } if (k.has('meme-' + was)) await kvDel('meme-' + was); }
+  return mine;
 }
 /** The only place that owns an AudioContext. The engine noise of the car (src/game/audio.ts) and every sound file go through it. */
 export class AudioEngine {
@@ -26,8 +27,9 @@ export class AudioEngine {
   /** Reads the list. It is small; no sound is fetched here. */
   init() {
     return (this.ready ??= (async () => {
-      try { const r = await this.get(this.base + 'manifest.json'); if (!r.ok) throw new Error(String(r.status)); this.manifest = readManifest(await r.json()); } catch (e) { this.ready = null; console.warn('no sound list', e); return; }
-      const m = await Promise.all(this.manifest.sounds.map((a) => kept(a.id).then((b) => (b instanceof Blob ? a.id : '')))); this.mine = new Set(m.filter(Boolean)); this.tell();
+      const own = kept(); let list: Manifest; try { const r = await this.get(this.base + 'manifest.json'); if (!r.ok) throw new Error(String(r.status)); list = readManifest(await r.json()); } catch (e) { this.ready = null; console.warn('no sound list', e); return; }
+      // both at once: a list without the player's own files would call them missing
+      this.mine = await own; this.manifest = list; this.tell();
     })());
   }
   /** Browsers allow sound only after a click or key: call this from one. */
@@ -83,7 +85,7 @@ export class AudioEngine {
   /** The player's own file for a sound. It stays in this browser. Returns what is wrong with it, or ''. */
   async replace(id: string, f: Blob | null): Promise<'' | 'big' | 'long' | 'bad'> {
     let took: AudioBuffer | null = null; if (f) { if (f.size > MAX_FILE) return 'big'; this.unlock(); if (!this.ctx) return 'bad'; let b: AudioBuffer; try { b = await this.ctx.decodeAudioData(await f.arrayBuffer()); } catch { return 'bad'; } if (b.duration > MAX_SECONDS) return 'long'; if (b.duration < 0.02) return 'bad'; took = b; }
-    this.stop(id); this.loads.delete(id); this.bufs.delete(id); if (took) this.bufs.set(id, { b: took, n: ++this.n }); await kvSet(own(id), f ?? undefined); if (f) this.mine.add(id); else this.mine.delete(id); this.tell(); return '';
+    this.stop(id); this.loads.delete(id); this.bufs.delete(id); if (took) this.bufs.set(id, { b: took, n: ++this.n }); await (f ? kvSet(own(id), f) : kvDel(own(id))); if (f) this.mine.add(id); else this.mine.delete(id); this.tell(); return '';
   }
 }
 /** One for the whole page: the game is built anew at another graphics step, the sound goes on. */

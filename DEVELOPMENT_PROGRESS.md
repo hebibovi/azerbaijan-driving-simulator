@@ -2,6 +2,22 @@
 
 Updated 2026-12-30.
 
+## Sounds (ADS Update 24, v1.20.0, not released yet)
+
+- One audio engine for the whole page (`src/audio/engine.ts`): one AudioContext, five channels (meme, character, vehicle, interface, music). The calculated engine, tyre, rain and horn noise (`src/game/audio.ts`) now goes into its vehicle channel; before it had a context of its own.
+- 31 sounds of our own, about 430 KB in all, from `tools/make_sounds.py`. The list with licences is `public/assets/audio/manifest.json`; how to swap one is in the README beside it. The viral "Lülülülü" recording is listed as missing, because nobody has given permission; ours is called an original ADS sound.
+- Nothing is fetched before the first click. Then the list and seven very short sounds; the rest when first played. At most 6 MB of unpacked sound is kept, at most 12 sounds play at once, never the same one twice.
+- `src/audio/play.ts` follows the state of the game (start, finish, water, pause), so the game itself knows little about sounds. Jokes at a crash and the like come only in Meme Mode, which is off at first; so is the music.
+- Movements: `src/audio/dance.ts` starts the figure (`src/foot/foot.ts`, `dancer`) and the sound together, after the sound is unpacked. The Lülülülü dance lasts exactly as long as its sound, measured 6.02 s for a 6 s file; the clip runs a little faster or slower so that whole rounds fit. Walking, jumping, the door, the key again and "stop all" end both. Without a file it says so and dances in silence.
+- The sounds of the movements from v1.18.0 and v1.19.0 (`src/foot/meme.ts`, with its own settings) are gone; there is one system. A file the player had chosen there and the volume are taken over on the next visit (`kept` in `engine.ts`, `cleanAudio`). Steps, jump, landing, getting in and out, and the song on getting out (`song` in `play.ts`), come from files; car doors, other people's horns and the lock are still calculated.
+- Keys: 1 to 4 quick sounds, 9 stops all, 0 opens the sound board; all can be changed.
+
+## The cockroach of the video, and a song on getting out (v1.19.0, 2026-12-30)
+
+- The cockroach now looks like the one in the video the user named ("Lülülü doktor yok mu"): ringed cream belly, large white eyes, wing cases, four arms, red trainers, no vest. It is modelled anew in code (`roach()` in `src/foot/figure.ts`) after still pictures; no file, mesh or picture of the video is in the game. The trunk bends softly now.
+- It is the character the game starts with. The choice is kept as `who`; `hero` of v1.18.0 is not read, so everyone starts with the cockroach once.
+- A song starts when the player gets out and ends when they get in again: cue `exit` in `src/foot/meme.ts`. The built-in one is a tune written for this game. The sound and song of the video are not in the game, because nothing shows they may be passed on; a player can choose an own file for this moment in the settings (4 MB, now up to 60 s), and it stays in the browser.
+
 ## On foot, and the cockroach (v1.18.0, 2026-12-30)
 
 - The player can leave the car. `src/foot/`: `walker.ts` (walking, running, jumping against the same walls, heights and water as the car), `board.ts` (the steps of getting in and out), `foot.ts` (keys, the player's cars, reactions), `rig.ts` and `figure.ts` (one skeleton and 14 movements for every figure; one mesh per figure: cockroach 4,836 triangles, human 2,226), `npc.ts` (drivers of other cars), `meme.ts` (sounds).
@@ -14,16 +30,6 @@ Updated 2026-12-30.
 - Cost in the driver's seat: 3 draw calls and 7,000 triangles more with shadows and mirror on (the driver in the picture, the shadow and the mirror).
 - Found while testing: right after a change of cars the new car was still listed as an obstacle and pushed itself 4.5 m away.
 - Limits: figures are simple, hands do not grip the wheel or the handle exactly, tall figures are made smaller in low cars, and the player cannot be hurt by traffic. Not measured on a real graphics card.
-
-## Sounds (ADS Update 24, v1.19.0, not released yet)
-
-- One audio engine for the whole page (`src/audio/engine.ts`): one AudioContext, five channels (meme, character, vehicle, interface, music). The calculated engine, tyre, rain and horn noise (`src/game/audio.ts`) now goes into its vehicle channel; before it had a context of its own.
-- 30 sounds of our own, about 370 KB in all, from `tools/make_sounds.py`. The list with licences is `public/assets/audio/manifest.json`; how to swap one is in the README beside it. The viral "Lülülülü" recording is listed as missing, because nobody has given permission; ours is called an original ADS sound.
-- Nothing is fetched before the first click. Then the list and seven very short sounds; the rest when first played. At most 6 MB of unpacked sound is kept, at most 12 sounds play at once, never the same one twice.
-- `src/audio/play.ts` follows the state of the game (start, finish, water, pause), so the game itself knows little about sounds. Jokes at a crash and the like come only in Meme Mode, which is off at first; so is the music.
-- Movements: `src/audio/dance.ts` starts the figure (`src/foot/foot.ts`, `dancer`) and the sound together, after the sound is unpacked. The Lülülülü dance lasts exactly as long as its sound, measured 6.02 s for a 6 s file; the clip runs a little faster or slower so that whole rounds fit. Walking, jumping, the door, the key again and "stop all" end both. Without a file it says so and dances in silence.
-- The sounds of the movements from v1.18.0 (`src/foot/meme.ts`, with its own settings) are gone; there is one system. A file the player had chosen there and the volume are taken over on the next visit (`kept` in `engine.ts`, `cleanAudio`). Steps, jump, landing, getting in and out come from files; car doors, other people's horns and the lock are still calculated.
-- Keys: 1 to 4 quick sounds, 9 stops all, 0 opens the sound board; all can be changed.
 
 ## Fast driving (v1.17.1, 2026-12-30)
 
