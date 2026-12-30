@@ -55,10 +55,10 @@ const LOOK: Record<(typeof TYPES)[number], { c: number[]; layer: number[]; brick
 const GLSL = `attribute vec3 off;attribute vec4 info,size,tint;
 vec3 shape(){return info.z>size.x||info.w>size.y?vec3(0.,-6.,1.):position*size.xyz+off;}
 void facadeOf(out vec4 c,out float layer,out vec2 u){
-  float p=info.x,s=size.w,r1=fract(s*17.31),r2=fract(s*91.7);vec3 q=position*size.xyz+off;float brick=step(90.,tint.a);c=vec4(tint.rgb,brick>.5?.00785:1.);layer=tint.a-100.*brick;
+  float p=info.x,s=size.w,r1=fract(s*17.31),r2=fract(s*91.7);vec3 q=position*size.xyz+off;float brick=step(90.,tint.a);c=vec4(tint.rgb,brick>.5?.00785:.1+.85*r2);layer=tint.a-100.*brick;
   float wide=(p>.5&&p<1.5)||(p>2.5&&p<3.5)||abs(normal.x)>.5?size.z:size.x,along=abs(normal.x)>.5?position.z:.5+(normal.z<0.?-position.x:position.x);
   if(p<1.5){float hb=size.y-info.y;u=vec2(along*max(1.,floor(wide/3.2+.5)),(q.y-info.y)/hb*max(1.,floor(hb/3.1+.3)))/4.+floor(vec2(r1,r2)*4.)/4.;if(layer>8.5&&layer<31.5)layer=3.;}
-  else if(p<3.5){layer=fract(r1*7.)>.5?10.:39.;c.a=1.;u=vec2(along*max(1.,floor(wide/4.4+.5))/4.+floor(r1*4.)/4.,(floor(r2*4.)+clamp(q.y/3.8,.001,.999))/4.);if(p>2.5){layer=15.;c.rgb*=.8;c.a=brick>.5?.00785:1.;u=vec2(along*wide,q.y)/12.6;}}
+  else if(p<3.5){layer=fract(r1*7.)>.5?10.:39.;c.a=.1+.85*r2;u=vec2(along*max(1.,floor(wide/4.4+.5))/4.+floor(r1*4.)/4.,(floor(r2*4.)+clamp(q.y/3.8,.001,.999))/4.);if(p>2.5){layer=15.;c.rgb*=.8;c.a=brick>.5?.00785:1.;u=vec2(along*wide,q.y)/12.6;}}
   else{layer=15.;c.a=1.;u=abs(normal.y)>.5?q.xz/12.6:vec2(abs(normal.x)>.5?q.z:q.x,q.y)/12.6;
     if(p<4.5)c.rgb=mix(tint.rgb,vec3(.93,.9,.84),brick>.5?.75:.35);else if(p<5.5)c.rgb=mix(vec3(.62,.6,.56),vec3(.5,.48,.46),r1);
     else if(p<6.5){float k=floor(fract(r1+floor(off.x/4.4)*.37)*6.);c.rgb=k<.5?vec3(.72,.16,.14):k<1.5?vec3(.1,.34,.62):k<2.5?vec3(.1,.45,.3):k<3.5?vec3(.86,.6,.14):k<4.5?vec3(.2,.2,.24):vec3(.62,.3,.12);layer=11.;}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK, SEA, toWorld } from '../core/geo';
+import { CHUNK, SEA } from '../core/geo';
 import type { Profile } from '../core/config';
 import { ENV, FOG } from './daytime';
 import type { Materials } from './materials';
@@ -67,9 +67,4 @@ export function water(noise: THREE.Texture) {
   };
   const w = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000, 24, 24).rotateX(-Math.PI / 2), m); w.position.y = SEA; w.frustumCulled = false; w.renderOrder = -1;
   return { mesh: w, u };
-}
-/** Baku TV Tower (310 m, position from OpenStreetMap) - a simple lathe with beacon bulb. */
-export function tvTower() {
-  const pts = [[11, 0], [7, 14], [5, 60], [4.2, 170], [9, 174], [10, 178], [10, 188], [5, 193], [3, 196], [2.2, 240], [1.1, 262], [0.6, 310]].map(([r, y]) => new THREE.Vector2(r, y));
-  const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 14), new THREE.MeshLambertMaterial({ color: 0xcfcac0 })), [x, z] = toWorld(49.823371, 40.351558); m.userData = { x, z }; return m;
 }

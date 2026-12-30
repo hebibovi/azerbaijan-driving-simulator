@@ -2,7 +2,7 @@
 
 Updated 2026-12-28.
 
-## Fast driving (v1.16.2, 2026-12-29)
+## Fast driving (v1.17.1, 2026-12-30)
 
 - Measured on the built game at real frame rate with the drawing left out and a processor made four times slower, 22 s at 120 km/h from Nizami street, three runs each: frames over 50 ms 16, 16, 19 before and 1, 3, 6 after; work in long stretches 1.4 to 1.8 s before and about 0.4 s after.
 - What it was: the traffic lanes were worked out again for the whole city at every new street (now each street once, roundabouts 1 ms per frame); the made-up houses got their colours anew every 20 m (now once per street); everything that follows from a new street ran in one frame (now one piece per frame, `Game.due`).
@@ -10,7 +10,17 @@ Updated 2026-12-28.
 - Streets in full detail start further ahead the faster the car is: at 120 km/h at least 650 m instead of 425 m. They stay in full when the car stops, instead of being built again.
 - Parked cars are seen from 165 to 330 m instead of 45 to 158 m; beyond 85 m they are a few boxes in one draw call.
 - The menu showed the hour as 9 and an undamaged car for the first seconds on a slow computer; the saved values now come with the first frame.
+- These figures were taken before v1.17.0 was merged in.
 - Not measured on a real graphics card.
+
+## Behind the glass, and the new centre (v1.17.0, 2026-12-29)
+
+- Windows and shop windows (`src/world/interiors.ts`): behind each pane the shader looks into a box with a back wall, sides, floor and ceiling. Flats have furnished rooms, offices run along the whole floor, and the shop fits its sign: medicine behind APTEK, bread behind ÇÖRƏK, mannequins behind GEYİM. Six more layers of the facade picture (512 x 512 each), painted at start; nothing to download. Beyond 55 m, and on the plain step, only a flat picture.
+- By day glass mostly mirrors the sky. At night rooms are lit one by one; a room is lit as a whole (before, bands of light cut through a window). The seed per house is in the alpha of its colour.
+- Signs of shops are boxes that stand out from the wall; every fourth quiet shop has a real awning.
+- 25 more well-known buildings, from their mapped outlines: FinTech Plaza, Port Baku towers, Ritz-Carlton, Property Tower, Raffle Tower, Marriott Absheron, Hilton, Dəmirçi Plaza, Azure, Globus Center, Caspian Plaza, ISR Plaza, Landmark, Central Bank, Azercell, 28 Mall, Park Bulvar, Gənclik Mall, Crescent Mall, Gymnastics Arena, Convention Center, Aquatic Palace, Tofiq Bahramov stadium, Museum Centre. The TV tower has a better model in place of the old one. Names are plain letters, not company logos.
+- Not exact: shapes are simplified and made from outline, height and general knowledge, without plans or photos. FinTech Plaza stands on the outline mapped as "E-manat" in Narimanov, because news reports say the renovated eManat building got that name; its height (26 m) and its front are guesses. The published heights of the Port Baku towers differ between sources (120 and 167 m used).
+- Cost in software rendering, v1.16.1 against this version in turns, 960x540, start place, by day: plain step 216 against 224 ms a frame (+4%), step 2 about 520 against 580 ms (+11%). A first build was slower and failed four browser tests; so the plain step now skips rooms by day, rooms go flat from 55 m, and towers beyond 800 m are drawn without their fins. The first picture of the menu comes 0.2 to 0.3 s later; one browser test now waits up to 20 s for it instead of 5, as v1.16.1 already needed 4.9 to 5.3 s. The upgrades test may take 3 minutes instead of 2 (1.7 minutes before, 1.8 to 2.1 now). No real graphics card was at hand.
 
 ## Smoother driving (v1.16.1, 2026-12-29)
 
