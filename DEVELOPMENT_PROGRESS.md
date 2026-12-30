@@ -1,6 +1,19 @@
 # Development progress
 
-Updated 2026-12-28.
+Updated 2026-12-30.
+
+## On foot, and the cockroach (v1.18.0, 2026-12-30)
+
+- The player can leave the car. `src/foot/`: `walker.ts` (walking, running, jumping against the same walls, heights and water as the car), `board.ts` (the steps of getting in and out), `foot.ts` (keys, the player's cars, reactions), `rig.ts` and `figure.ts` (one skeleton and 14 movements for every figure; one mesh per figure: cockroach 4,836 triangles, human 2,226), `npc.ts` (drivers of other cars), `meme.ts` (sounds).
+- The cockroach is a design of its own, made in code: ringed belly, big eyes, four arms, blue vest, slippers. Nobody's model or picture was used.
+- E: get in or out. The figure walks round the car to the driver's door, opens it, sits down and shuts it; the other door is used when a wall or a car is in the way. The doors are real pieces of each body, cut out while they are open (`src/vehicle/door.ts`), for all 18 cars. At a station with something to buy, or with an empty tank, E still refuels and repairs first.
+- The player's cars stay where they are left, with fuel, damage and look, also after a reload (`yard` in IndexedDB). "Bring a car" sets one of the player's cars down at a kerb nearby; at most three others stand close together. Choosing a car in the garage of the menu still swaps it in place, as before.
+- Not possible: getting out in lessons, highway challenges, missions and while moving. Jobs and trips wait while the player walks.
+- Drivers: one (Low) or two (Medium, High) cars at a time pull over, their driver gets out, walks off, comes back and joins the traffic again. Their cars and roadside cars are locked for the player; drivers in traffic answer. These cars have a plain door panel, not a cut-out one. Everybody else in the traffic stays a car without a visible driver.
+- Y: wheel of movements (dance, doctor, panic, celebration, silly idle, jump). Settings: character, reactions of people, meme sounds with volume, and an own sound file per movement (4 MB, 30 s), kept in the browser only. The built-in sounds are tones made for this game, not the viral recording.
+- Cost in the driver's seat: 3 draw calls and 7,000 triangles more with shadows and mirror on (the driver in the picture, the shadow and the mirror).
+- Found while testing: right after a change of cars the new car was still listed as an obstacle and pushed itself 4.5 m away.
+- Limits: figures are simple, hands do not grip the wheel or the handle exactly, tall figures are made smaller in low cars, and the player cannot be hurt by traffic. Not measured on a real graphics card.
 
 ## Fast driving (v1.17.1, 2026-12-30)
 

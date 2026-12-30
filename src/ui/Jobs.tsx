@@ -32,7 +32,7 @@ export function JobBoard({ take, resume, at }: { take: (j: Job) => void; resume?
 
 /** The job board on the road. */
 export function Board({ g, take, close }: { g: Game; take: (j: Job) => void; close: () => void }) {
-  const t = useT(), { x, z } = g.car.s, box = useRef<HTMLElement>(null); useEffect(() => box.current?.focus(), []);
+  const t = useT(), { x, z } = g.me, box = useRef<HTMLElement>(null); useEffect(() => box.current?.focus(), []);
   return <div className="home boards" id="board"><section className="h-panel" ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('jBoard')}><header><button className="line" id="board-close" onClick={close}>‹ {t('mDriveOn')}</button><h2>{t('jTitle')}</h2></header><JobBoard take={take} at={{ x, z }} /></section></div>;
 }
 

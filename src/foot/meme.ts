@@ -1,0 +1,41 @@
+import { kvGet, kvSet } from '../core/idb';
+import type { Sound } from '../game/audio';
+import type { MemeSet } from './memeSet';
+import type { Emote } from './rig';
+
+/** Sounds for the movements. What the game brings is made here from plain tones; a file the player chooses stays in this browser and is never sent anywhere. */
+export const CUES = ['lulu', 'doctor', 'panic', 'celebrate', 'funny'] as const satisfies readonly Emote[];
+export type Cue = (typeof CUES)[number];
+export const LIMIT = { bytes: 4e6, sec: 30 };
+interface Stored { name: string; type: string; data: ArrayBuffer }
+/** One note: when, how long, pitch at start and end (Hz), loudness, and which vowel the filter makes of it. */
+export interface Note { at: number; len: number; f0: number; f1: number; g: number; v: 'u' | 'a' | 'i' | 'o' }
+const VOWEL = { u: [330, 900], a: [760, 1250], i: [290, 2250], o: [470, 880] } as const, st = (n: number) => 330 * 2 ** (n / 12);
+/** The placeholder sounds: melodies written for this game. */
+export const TUNES: Record<Cue, { sec: number; notes: Note[] }> = {
+  // a tongue-trill on a small rising and falling tune, in time with the dance: 4 beats of 0.48 s
+  lulu: { sec: 3.84, notes: Array.from({ length: 48 }, (_, i) => { const b = Math.floor(i / 6), t = [0, 3, 5, 3, 7, 5, 3, -2][b]; return { at: i * 0.08, len: 0.075, f0: st(t + (i % 2 ? 1.5 : 0)), f1: st(t + (i % 2 ? 0 : 1.5)), g: i % 6 === 5 ? 0.35 : 1, v: i % 2 ? 'i' : 'u' } as Note; }) },
+  doctor: { sec: 1.5, notes: [{ at: 0, len: 0.16, f0: st(-8), f1: st(-9), g: 1, v: 'o' }, { at: 0.2, len: 0.3, f0: st(-5), f1: st(-10), g: 1, v: 'u' }, { at: 0.75, len: 0.55, f0: st(-10), f1: st(-6), g: 0.8, v: 'o' }] },
+  panic: { sec: 1.6, notes: Array.from({ length: 8 }, (_, i) => ({ at: i * 0.2, len: 0.19, f0: st(14 + (i % 3)), f1: st(9 + (i % 2) * 8), g: 0.8, v: 'a' }) as Note) },
+  celebrate: { sec: 1.2, notes: [0, 4, 7, 12, 7, 12].map((n, i) => ({ at: i * 0.14 + (i > 3 ? 0.08 : 0), len: i === 5 ? 0.4 : 0.13, f0: st(n), f1: st(n + (i === 5 ? 1 : 0)), g: 0.9, v: 'a' }) as Note) },
+  funny: { sec: 0.9, notes: [{ at: 0, len: 0.22, f0: st(2), f1: st(12), g: 0.7, v: 'u' }, { at: 0.3, len: 0.14, f0: st(9), f1: st(5), g: 0.7, v: 'i' }, { at: 0.5, len: 0.3, f0: st(12), f1: st(-3), g: 0.7, v: 'o' }] },
+};
+export class Memes {
+  private own = new Map<Cue, { name: string; buf: AudioBuffer | null; raw: Stored }>(); private stop: (() => void) | null = null; /** what was played last, for the tests */ last: { cue: Cue; own: boolean } | null = null;
+  constructor(private sound: Sound, private set: () => MemeSet) {}
+  /** Files chosen on an earlier visit. */
+  async load() { for (const c of CUES) { const s = await kvGet<Stored | null>('meme-' + c); if (s?.data && s.name) this.own.set(c, { name: s.name, buf: null, raw: s }); } }
+  names(): Partial<Record<Cue, string>> { return Object.fromEntries([...this.own].map(([k, v]) => [k, v.name])); }
+  /** Take a sound file for one movement. Says why not if it does not fit. */
+  async choose(cue: Cue, file: File): Promise<'' | 'big' | 'long' | 'bad'> {
+    if (file.size > LIMIT.bytes) return 'big'; const data = await file.arrayBuffer(); let buf: AudioBuffer | null = null; try { buf = await this.sound.decode(data.slice(0)); } catch { return 'bad'; } if (!buf) return 'bad'; if (buf.duration > LIMIT.sec) return 'long';
+    const raw: Stored = { name: file.name.slice(0, 80), type: file.type, data }; this.own.set(cue, { name: raw.name, buf, raw }); await kvSet('meme-' + cue, raw); return '';
+  }
+  async drop(cue: Cue) { this.own.delete(cue); await kvSet('meme-' + cue, null); }
+  /** Play the sound of a movement; `again` in a loop, at the end of the last one. Returns its length in seconds. */
+  play(cue: Cue): number {
+    const m = this.set(); if (!m.on || m.vol <= 0) return 0; this.quiet(); const o = this.own.get(cue); this.last = { cue, own: !!o }; if (!o) { this.stop = this.sound.sing(TUNES[cue].notes.map((n) => ({ ...n, form: VOWEL[n.v] })), m.vol); return TUNES[cue].sec; }
+    if (o.buf) { this.stop = this.sound.clip(o.buf, m.vol); return o.buf.duration; } let off = false; this.stop = () => { off = true; }; void this.sound.decode(o.raw.data.slice(0)).then((b) => { o.buf = b; if (!off && b) this.stop = this.sound.clip(b, m.vol); }).catch(() => this.own.delete(cue)); return 2;
+  }
+  quiet() { this.stop?.(); this.stop = null; }
+}
