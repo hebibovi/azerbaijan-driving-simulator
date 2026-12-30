@@ -2,6 +2,12 @@
 
 Updated 2026-12-30.
 
+## The cockroach of the video, and a song on getting out (v1.19.0, 2026-12-30)
+
+- The cockroach now looks like the one in the video the user named ("Lülülü doktor yok mu"): ringed cream belly, large white eyes, wing cases, four arms, red trainers, no vest. It is modelled anew in code (`roach()` in `src/foot/figure.ts`) after still pictures; no file, mesh or picture of the video is in the game. The trunk bends softly now.
+- It is the character the game starts with. The choice is kept as `who`; `hero` of v1.18.0 is not read, so everyone starts with the cockroach once.
+- A song starts when the player gets out and ends when they get in again: cue `exit` in `src/foot/meme.ts`. The built-in one is a tune written for this game. The sound and song of the video are not in the game, because nothing shows they may be passed on; a player can choose an own file for this moment in the settings (4 MB, now up to 60 s), and it stays in the browser.
+
 ## On foot, and the cockroach (v1.18.0, 2026-12-30)
 
 - The player can leave the car. `src/foot/`: `walker.ts` (walking, running, jumping against the same walls, heights and water as the car), `board.ts` (the steps of getting in and out), `foot.ts` (keys, the player's cars, reactions), `rig.ts` and `figure.ts` (one skeleton and 14 movements for every figure; one mesh per figure: cockroach 4,836 triangles, human 2,226), `npc.ts` (drivers of other cars), `meme.ts` (sounds).

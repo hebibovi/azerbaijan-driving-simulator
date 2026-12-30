@@ -48,9 +48,9 @@ export class Foot {
   }
   leave() {
     const g = this.g; if (g.lesson || g.benchS || g.pendingSpawn) return; if (g.mission) return g.toast('fTask'); if (Math.abs(g.car.speed) > 1.5 || !g.car.s.grounded) return g.toast('fHalt'); this.gather(); const d = g.model.door; if (!d) return; const side = this.side(g.car.s, d); if (!side) return g.toast('fNoRoom');
-    g.parkCar(); this.into = 'own'; this.board.leave(side); this.emote = null; this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
+    g.parkCar(); this.into = 'own'; this.board.leave(side); this.emote = null; this.memes.play('exit'); this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
   }
-  enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
+  enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); this.memes.quiet(); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
   /** What the E key means here. */
   private target(): { kind: 'own'; id: 'own' | VehicleId; name: string } | { kind: 'load'; name: string } | { kind: 'busy' | 'locked'; x: number; z: number; react: () => void } | null {
     const { x, y, z } = this.w, st = useStore.getState(), own: { id: 'own' | VehicleId; x: number; y: number; z: number; yaw: number; name: string }[] = [{ ...this.g.car.s, id: 'own', name: vehicleOf(st.car).name }, ...st.yard.map((p) => ({ ...p, name: vehicleOf(p.id).name }))], m = nearest(own, x, y, z, REACH); if (m) return m.id === 'own' || this.models.has(m.id) ? { kind: 'own', id: m.id, name: m.name } : { kind: 'load', name: m.name };

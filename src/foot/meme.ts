@@ -1,18 +1,20 @@
 import { kvGet, kvSet } from '../core/idb';
 import type { Sound } from '../game/audio';
 import type { MemeSet } from './memeSet';
-import type { Emote } from './rig';
 
 /** Sounds for the movements. What the game brings is made here from plain tones; a file the player chooses stays in this browser and is never sent anywhere. */
-export const CUES = ['lulu', 'doctor', 'panic', 'celebrate', 'funny'] as const satisfies readonly Emote[];
+/** `exit`: the song that starts when the player gets out of a car */
+export const CUES = ['exit', 'lulu', 'doctor', 'panic', 'celebrate', 'funny'] as const;
 export type Cue = (typeof CUES)[number];
-export const LIMIT = { bytes: 4e6, sec: 30 };
+export const LIMIT = { bytes: 4e6, sec: 60 };
 interface Stored { name: string; type: string; data: ArrayBuffer }
 /** One note: when, how long, pitch at start and end (Hz), loudness, and which vowel the filter makes of it. */
 export interface Note { at: number; len: number; f0: number; f1: number; g: number; v: 'u' | 'a' | 'i' | 'o' }
 const VOWEL = { u: [330, 900], a: [760, 1250], i: [290, 2250], o: [470, 880] } as const, st = (n: number) => 330 * 2 ** (n / 12);
 /** The placeholder sounds: melodies written for this game. */
 export const TUNES: Record<Cue, { sec: number; notes: Note[] }> = {
+  // a merry walk out of the car: a bass note and an answer above it, eight bars of 0.96 s
+  exit: { sec: 7.68, notes: [0, -4, 5, -2, 0, -4, -5, 0].flatMap((r, b) => [[0, r - 12, 'o'], [1, r + 4, 'a'], [2, r + 7, 'i'], [3, r + (b % 2 ? 2 : 9), 'a']].map(([k, n, v]) => ({ at: b * 0.96 + (k as number) * 0.24, len: b === 7 && k === 3 ? 0.23 : 0.18, f0: st(n as number), f1: st((n as number) + (k === 3 ? 2 : 0)), g: k ? 0.8 : 1, v }) as Note)) },
   // a tongue-trill on a small rising and falling tune, in time with the dance: 4 beats of 0.48 s
   lulu: { sec: 3.84, notes: Array.from({ length: 48 }, (_, i) => { const b = Math.floor(i / 6), t = [0, 3, 5, 3, 7, 5, 3, -2][b]; return { at: i * 0.08, len: 0.075, f0: st(t + (i % 2 ? 1.5 : 0)), f1: st(t + (i % 2 ? 0 : 1.5)), g: i % 6 === 5 ? 0.35 : 1, v: i % 2 ? 'i' : 'u' } as Note; }) },
   doctor: { sec: 1.5, notes: [{ at: 0, len: 0.16, f0: st(-8), f1: st(-9), g: 1, v: 'o' }, { at: 0.2, len: 0.3, f0: st(-5), f1: st(-10), g: 1, v: 'u' }, { at: 0.75, len: 0.55, f0: st(-10), f1: st(-6), g: 0.8, v: 'o' }] },
