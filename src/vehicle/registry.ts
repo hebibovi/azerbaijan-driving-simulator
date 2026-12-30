@@ -33,6 +33,7 @@ export const VEHICLES = [
   { id: 'veloster', name: 'Hyundai Veloster', category: 'hatchback', maxSpeed: 144, zeroTo100: 6.8, mass: 1215, fuel: { capacity: 50, unit: 'L', type: 'ai92' }, handling: { engine: 5.6, top: 52, brake: 11.4, grip: 9.5, maxSteer: 0.63, offroad: 0 }, model: 'veloster-hi', color: 0xa3161d },
   { id: 'q3', name: 'Audi Q3 Sportback', category: 'suv', maxSpeed: 147, zeroTo100: 6.5, mass: 1460, fuel: { capacity: 58, unit: 'L', type: 'ai95' }, handling: { engine: 5.8, top: 53, brake: 11.7, grip: 9.2, maxSteer: 0.6, offroad: 0.4 }, model: 'q3-hi', color: 0x24406b },
   { id: 'lada', name: 'LADA 2107', category: 'sedan', maxSpeed: 117, zeroTo100: 11.7, mass: 1030, fuel: { capacity: 39, unit: 'L', type: 'ai92' }, handling: { engine: 4, top: 42, brake: 9.6, grip: 8.2, maxSteer: 0.6, offroad: 0.15 }, model: 'lada-hi', color: 0xe8e4da },
+  { id: 'camry', name: 'Toyota Camry', category: 'sedan', maxSpeed: 152, zeroTo100: 6, mass: 1590, fuel: { capacity: 60, unit: 'L', type: 'ai92' }, handling: { engine: 6.1, top: 55, brake: 11.6, grip: 9.2, maxSteer: 0.61, offroad: 0.05 }, model: 'camry', color: 0xe8e8e4 },
   { id: 'shahdag', name: 'Şahdağ 4x4', category: 'offroad', maxSpeed: 126, zeroTo100: 8.5, mass: 1850, fuel: { capacity: 80, unit: 'L', type: 'ai92' }, handling: { engine: 5, top: 44, brake: 10.7, grip: 8.6, maxSteer: 0.64, offroad: 1 }, model: 'offroad', color: 0x5d6a4a },
 ] as const satisfies readonly Vehicle[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];

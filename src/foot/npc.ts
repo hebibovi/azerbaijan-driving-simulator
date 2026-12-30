@@ -4,8 +4,10 @@ import { along, type Dir, type Link, offsetOf, type Spot } from '../traffic/lane
 import type { Traffic } from '../traffic/traffic';
 import type { DoorSpec } from '../vehicle/door';
 import type { Ground } from '../world/ground';
+import { seen } from '../world/pbr';
 import { Board, toCar } from './board';
-import { DRESSES, Figure } from './figure';
+import { DRIVERS, Figure } from './figure';
+import { CAST } from './people';
 import { free, kerb } from './yard';
 import { BODY, HL, shove, type Solid } from './walker';
 
@@ -14,21 +16,21 @@ export type Doing = 'arrive' | 'leaving' | 'away' | 'parked' | 'coming' | 'board
 interface Curve { p: Float64Array; L: number }
 export interface Owned extends Solid { id: number; does: Doing; t: number; pose: Pose; board: Board; dress: number; /** the owner, while outside */ who: { x: number; y: number; z: number; yaw: number; speed: number } | null; path: { x: number; z: number }[]; curve: Curve | null; u: number; v: number; to: { link: Link; dir: Dir; at: number } | null; upset: number; fig: Figure | null; flash: number }
 /** Doors of the traffic cars, near enough for a look from the street. */
-const GATE: DoorSpec = { x: 0.92, z0: -0.85, z1: 0.32, y0: 0.36, y1: 1.32, belt: 0.95, zt: -0.1, seat: [-0.38, 0.55, 0.2], roof: 1.45 }, DOOR_H = GATE.belt - GATE.y0, O: Spot = { x: 0, z: 0, tx: 0, tz: 0 };
+export const GATE: DoorSpec = { x: 0.92, z0: -0.85, z1: 0.32, y0: 0.36, y1: 1.32, belt: 0.95, zt: -0.1, seat: [-0.38, 0.55, 0.2], roof: 1.45 }, DOOR_H = GATE.belt - GATE.y0, O: Spot = { x: 0, z: 0, tx: 0, tz: 0 };
 const PACE = 1.45, COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c];
 function curve(x0: number, z0: number, yaw0: number, x1: number, z1: number, yaw1: number): Curve { const D = Math.hypot(x1 - x0, z1 - z0), h = D * 0.42, ax = x0 + Math.sin(yaw0) * h, az = z0 - Math.cos(yaw0) * h, bx = x1 - Math.sin(yaw1) * h, bz = z1 + Math.cos(yaw1) * h, p = new Float64Array(66); let L = 0; for (let i = 0; i <= 32; i++) { const t = i / 32, q = 1 - t, a = q * q * q, b = 3 * q * q * t, c = 3 * q * t * t, d = t * t * t; p[i * 2] = a * x0 + b * ax + c * bx + d * x1; p[i * 2 + 1] = a * z0 + b * az + c * bz + d * z1; if (i) L += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]); } return { p, L }; }
 const onCurve = (c: Curve, u: number) => { const k = Math.min(31.999, Math.max(0, u * 32)), i = Math.floor(k), t = k - i, p = c.p, dx = p[i * 2 + 2] - p[i * 2], dz = p[i * 2 + 3] - p[i * 2 + 1]; return { x: p[i * 2] + dx * t, z: p[i * 2 + 1] + dz * t, yaw: Math.atan2(dx, -dz) }; };
 
 /** The part of the street life that knows doors. Few at a time and only near the player, so it costs next to nothing. */
 export class Owners {
-  cars: Owned[] = []; group = new THREE.Group(); /** how many at a time */ max = 2; poses: Pose[] = []; private nextT = 3; private n = 0; private flap: { g: THREE.Group; door: THREE.Mesh; paint: THREE.MeshPhongMaterial; hole: THREE.Mesh } | null = null;
+  cars: Owned[] = []; /** people whose car somebody else has taken */ folk: Owned[] = []; group = new THREE.Group(); /** how many at a time */ max = 2; poses: Pose[] = []; private nextT = 3; private n = 0; private flap: { g: THREE.Group; door: THREE.Mesh; paint: THREE.MeshPhongMaterial; hole: THREE.Mesh } | null = null;
   constructor(private ground: Ground, private traffic: Traffic, private view: boolean, private rnd: () => number = Math.random, public onDoor: (shut: boolean, x: number, z: number) => void = () => {}) {}
   private make(x: number, z: number, yaw: number, kind: number, color: THREE.Color | number, taxi: boolean): Owned {
-    const y = this.ground.height(x, z, Infinity), c = new THREE.Color(color), o: Owned = { id: ++this.n, does: 'parked', t: 0, x, y, z, yaw, board: new Board(0.93), dress: Math.floor(this.rnd() * DRESSES.length) % DRESSES.length, who: null, path: [], curve: null, u: 0, v: 0, to: null, upset: 0, fig: null, flash: 0, pose: { kind, x, y, z, yaw, pitch: 0, spin: 0, steer: 0, color: c, brake: false, taxi, blink: 0, off: false } }; this.cars.push(o); return o;
+    const y = this.ground.height(x, z, Infinity), c = new THREE.Color(color), dress = Math.floor(this.rnd() * DRIVERS.length) % DRIVERS.length, o: Owned = { id: ++this.n, does: 'parked', t: 0, x, y, z, yaw, board: new Board(CAST[DRIVERS[dress]]), dress, who: null, path: [], curve: null, u: 0, v: 0, to: null, upset: 0, fig: null, flash: 0, pose: { kind, x, y, z, yaw, pitch: 0, spin: 0, steer: 0, color: c, brake: false, taxi, blink: 0, off: false } }; this.cars.push(o); return o;
   }
   private drop(o: Owned) { this.hide(o); this.cars.splice(this.cars.indexOf(o), 1); }
   private hide(o: Owned) { o.who = null; o.fig?.dispose(); o.fig = null; }
-  private show(o: Owned) { if (this.view && !o.fig) { o.fig = new Figure('human', false, DRESSES[o.dress]); this.group.add(o.fig.root); } }
+  private show(o: Owned) { if (this.view && !o.fig) { o.fig = new Figure(DRIVERS[o.dress], false, seen); this.group.add(o.fig.root); } }
   /** A car of the traffic pulls over to the kerb ahead of it. */
   arrive(solids: readonly Solid[], me: { x: number; z: number }, from = 22, to = 110): Owned | null {
     for (const a of this.traffic.agents) {
@@ -37,6 +39,16 @@ export class Owners {
       const o = this.make(a.x, a.z, a.yaw, a.kind, a.color, a.taxi); o.y = a.y; o.does = 'arrive'; o.curve = curve(a.x, a.z, a.yaw, x, z, yaw); o.v = Math.max(3, a.v); o.pose.spin = a.spin; o.pose.blink = 1; a.on = false; return o;
     } return null;
   }
+  /** The driver gets out, wherever the car is, and leaves it. */
+  /** The driver goes a step ahead of the door, or behind it, so that the player can reach the seat. */
+  aside(o: Owned, k: number) { o.path.unshift(toCar(o, -2.1, GATE.z1 - 1.5 * k)); }
+  evict(o: Owned) { if (o.does === 'leaving') return; Object.assign(o, { does: 'leaving', t: 0, v: 0, u: 0, curve: null, to: null, flash: 0 }); Object.assign(o.pose, { off: true, brake: false, steer: 0, blink: 0 }); if (o.board.stage !== 'shut') this.onDoor(false, o.x, o.z); o.board.leave(-1); this.show(o); }
+  /** The same with a car of the traffic. */
+  pull(a: Traffic['agents'][number]) { const o = this.make(a.x, a.z, a.yaw, a.kind, a.color, a.taxi); o.y = a.y; o.pose.spin = a.spin; a.on = false; this.evict(o); return o; }
+  /** A car that simply stands there. */
+  leave(kind: number, c: { x: number; y: number; z: number; yaw: number }, color: number) { const o = this.make(c.x, c.z, c.yaw, kind, color, false); o.y = c.y; o.pose.off = true; return o; }
+  /** Somebody else drives away in it. Its owner, if about, stares and then goes on by foot. */
+  lose(o: Owned) { const i = this.cars.indexOf(o); if (i < 0) return; this.cars.splice(i, 1); if (!o.who) { this.hide(o); return; } o.upset = 2.6; o.t = 0; o.does = 'away'; const w = o.who, far = o.path.at(-1), a = far && Math.hypot(far.x - o.x, far.z - o.z) > 20 ? null : { x: w.x - Math.sin(o.yaw) * 40, z: w.z + Math.cos(o.yaw) * 40 }; if (a) o.path = [a]; this.folk.push(o); }
   /** A car that already stands there, with its owner on the way to it. */
   stand(solids: readonly Solid[], me: { x: number; z: number }, from = 34, to = 80, away = 16): Owned | null {
     const p = kerb(this.ground, me.x, me.z, from, to, solids, this.rnd); if (!p) return null; const ready = KINDS.map((_, i) => i).filter((i) => !this.traffic.fleet || this.traffic.fleet.ready(i)); if (!ready.length) return null;
@@ -49,9 +61,10 @@ export class Owners {
   /** The nearest of these cars and what it is about: `in` somebody sits inside. */
   static inside(o: Owned) { return o.does === 'arrive' || o.does === 'wait' || o.does === 'depart' || (o.does === 'boarding' && o.board.stage === 'shut'); }
   update(dt: number, me: { x: number; z: number }, solids: readonly Solid[], active: boolean, ox: number, oz: number) {
-    if (!active) { if (this.cars.length) this.clearAll(); return; } this.nextT -= dt;
+    if (!active) { if (this.cars.length || this.folk.length) this.clearAll(); return; } this.nextT -= dt;
     if (this.nextT <= 0) { this.nextT = 5; if (this.cars.length < this.max) { const o = this.rnd() < 0.55 ? this.arrive(solids, me) : null; if (!o) this.stand(solids, me); } }
     this.poses.length = 0; let flap: Owned | null = null; for (const o of [...this.cars]) { this.live(o, dt, me, solids); if (!this.cars.includes(o)) continue; const p = o.pose; p.x = o.x - ox; p.y = o.y + 0.05; p.z = o.z - oz; p.yaw = o.yaw; o.flash = Math.max(0, o.flash - dt); p.blink = o.flash > 0 ? (o.flash % 0.4 > 0.2 ? 1 : -1) : o.does === 'arrive' || o.does === 'wait' || o.does === 'depart' ? (this.traffic.time % 0.8 < 0.45 ? (o.does === 'arrive' ? 1 : -1) : 0) : 0; this.poses.push(p); if (o.board.door > 0 && !flap) flap = o; this.pose(o, dt, ox, oz); }
+    for (const o of [...this.folk]) { o.t += dt; o.upset = Math.max(0, o.upset - dt); if (o.who) this.walk(o, dt, solids, me); if (!o.who || !o.path.length || o.t > 24 || Math.hypot(o.who.x - me.x, o.who.z - me.z) > 150) { this.hide(o); this.folk.splice(this.folk.indexOf(o), 1); } else this.pose(o, dt, ox, oz); }
     if (this.view) this.gate(flap, ox, oz);
   }
   private live(o: Owned, dt: number, me: { x: number; z: number }, solids: readonly Solid[]) {
@@ -81,6 +94,6 @@ export class Owners {
     if (!this.flap) { const L = GATE.z1 - GATE.z0, paint = new THREE.MeshPhongMaterial({ shininess: 90, specular: 0x666666 }), door = new THREE.Mesh(new THREE.BoxGeometry(0.05, DOOR_H, L).translate(0, GATE.y0 + DOOR_H / 2, L / 2), paint), hole = new THREE.Mesh(new THREE.PlaneGeometry(L, DOOR_H).rotateY(-Math.PI / 2).translate(0, GATE.y0 + DOOR_H / 2, GATE.z0 + L / 2), new THREE.MeshBasicMaterial({ color: 0x08090a })), rim = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, L * 0.8).translate(0.04, GATE.belt + 0.3, L * 0.55), paint), bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03).translate(0.02, GATE.belt + 0.15, L * 0.95), paint), g = new THREE.Group(); door.add(rim, bar); door.position.set(-GATE.x, 0, GATE.z0); hole.position.x = -GATE.x - 0.012; g.add(door, hole); this.group.add(g); this.flap = { g, door, paint, hole }; }
     const F = this.flap; F.g.visible = true; F.paint.color.copy(o.pose.color); F.g.position.set(o.x - ox, o.y + 0.05, o.z - oz); F.g.rotation.y = -o.yaw; F.door.rotation.y = -o.board.door * 1.1;
   }
-  clearAll() { for (const o of [...this.cars]) this.drop(o); this.poses.length = 0; if (this.flap) this.flap.g.visible = false; this.nextT = 3; }
+  clearAll() { for (const o of [...this.cars]) this.drop(o); for (const o of this.folk) this.hide(o); this.folk.length = 0; this.poses.length = 0; if (this.flap) this.flap.g.visible = false; this.nextT = 3; }
   dispose() { this.clearAll(); if (this.flap) for (const m of this.flap.g.children) m.traverse((q) => { if (q instanceof THREE.Mesh) { q.geometry.dispose(); (q.material as THREE.Material).dispose(); } }); this.group.removeFromParent(); }
 }

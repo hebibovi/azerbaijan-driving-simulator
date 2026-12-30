@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { towed } from './towed';
 import type { Profile } from '../core/config';
 import { CHUNK, chunkKey } from '../core/geo';
 import { Ground } from './ground';
@@ -100,6 +101,7 @@ export class Streamer {
     b.computeBoundingSphere(); return b;
   }
   private install(m: ChunkMesh) {
+    towed(m, m.phys.edges);
     const key = chunkKey(m.cx, m.cz), prev = this.slots.get(key), g = new THREE.Group(), P = this.profile; g.position.set(m.cx * CHUNK, 0, m.cz * CHUNK);
     const tex = new THREE.DataTexture(m.tex as Uint8Array<ArrayBuffer>, m.texN, m.texN); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = P.aniso; tex.needsUpdate = true;
     const slot: Slot = { fader: null, cx: m.cx, cz: m.cz, lod: m.lod, group: g, tex, texBytes: m.tex.byteLength * 1.33, geoBytes: 0, fade: null, bld: null, own: [], old: null, lit: new THREE.DataTexture(m.lit as Uint8Array<ArrayBuffer>, LN, LN, THREE.RGFormat), glow: null, trees: [], props: m.props, boards: m.boards, lots: m.lots, parked: m.parked };

@@ -26,11 +26,11 @@ import { MEME, type MemeSet } from '../foot/memeSet';
 import type { Emote } from '../foot/rig';
 import type { Parked } from '../foot/yard';
 /** The player outside the car: what the E key would do here, with which car. */
-export interface FootView { stage: Stage; prompt: '' | 'own' | 'load' | 'busy' | 'locked' | 'stop'; name: string; emote: Emote | null; speed: number }
+export interface FootView { stage: Stage; prompt: '' | 'own' | 'load' | 'ask' | 'stop'; name: string; emote: Emote | null; speed: number }
 /** The challenge being driven. count: seconds to the start; score: the most that can still be reached; gate: the next checkpoint, gateIn seconds are left for it. */
 export interface RaceState { id: ChallengeId; count: number; seconds: number; metres: number; credit: number; score: number; kept: number; gate: number; gates: number; gateIn: number; mistakes: number; lost: boolean; note: Remark | null }
 export type RaceResult = Outcome & { place: number; best: boolean; coins: number };
-export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral' | 'noLesson' | 'found' | 'mWarn' | 'mLoaded' | 'mLeft' | 'byHand' | 'tripHand' | JobToast | 'jLeft' | 'fNoCar' | 'fLoad' | 'fLocked' | 'fTask' | 'fHalt' | 'fNoRoom' | 'fOutFirst';
+export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral' | 'noLesson' | 'found' | 'mWarn' | 'mLoaded' | 'mLeft' | 'byHand' | 'tripHand' | JobToast | 'jLeft' | 'fNoCar' | 'fLoad' | 'fFail' | 'fTask' | 'fHalt' | 'fNoRoom' | 'fOutFirst';
 export type JobToast = 'jLoaded' | 'jHanded' | 'jBoarded' | 'jWorked';
 /** How the order stands; `left` in metres, `doing` 0..1 of what has to be done at this stop. */
 export interface WorkView extends Work { left: number; here: boolean; doing: number }

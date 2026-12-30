@@ -1,20 +1,14 @@
 import * as THREE from 'three';
+import { CAST, type Cast } from './people';
 
-/** The one skeleton every figure uses, so that every clip fits every figure. Metres, feet at 0, looking towards -z, right is +x. */
+/** The one skeleton every figure uses, so that every clip fits every figure: which bone hangs on which. Where the joints are comes with each figure (people.ts). Feet at 0, looking towards -z, right is +x. The order is the one of tools/people.py. */
 export const BONES = {
-  root: ['', 0, 0, 0], hips: ['root', 0, 0.86, 0], spine: ['hips', 0, 0.16, 0], chest: ['spine', 0, 0.2, 0], head: ['chest', 0, 0.3, 0],
-  armL: ['chest', -0.215, 0.18, 0], foreL: ['armL', 0, -0.28, 0], handL: ['foreL', 0, -0.25, 0], armR: ['chest', 0.215, 0.18, 0], foreR: ['armR', 0, -0.28, 0], handR: ['foreR', 0, -0.25, 0],
-  legL: ['hips', -0.1, -0.02, 0], shinL: ['legL', 0, -0.4, 0], footL: ['shinL', 0, -0.38, 0], legR: ['hips', 0.1, -0.02, 0], shinR: ['legR', 0, -0.4, 0], footR: ['shinR', 0, -0.38, 0],
-  midL: ['spine', -0.19, 0.02, -0.04], clawL: ['midL', 0, -0.2, 0], midR: ['spine', 0.19, 0.02, -0.04], clawR: ['midR', 0, -0.2, 0],
-  antL: ['head', -0.07, 0.29, -0.05], tipL: ['antL', 0, 0.26, 0], antR: ['head', 0.07, 0.29, -0.05], tipR: ['antR', 0, 0.26, 0],
-  lidL: ['head', -0.085, 0.215, -0.13], lidR: ['head', 0.085, 0.215, -0.13], eyeL: ['head', -0.085, 0.215, -0.13], eyeR: ['head', 0.085, 0.215, -0.13], mouth: ['head', 0, 0.055, -0.16], steth: ['chest', 0, 0.12, 0],
-} as const satisfies Record<string, readonly [string, number, number, number]>;
+  root: '', hips: 'root', spine: 'hips', chest: 'spine', head: 'chest', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', legL: 'hips', shinL: 'legL', footL: 'shinL', legR: 'hips', shinR: 'legR', footR: 'shinR',
+  midL: 'spine', clawL: 'midL', midR: 'spine', clawR: 'midR', antL: 'head', tipL: 'antL', antR: 'head', tipR: 'antR', lidL: 'head', lidR: 'head', eyeL: 'head', eyeR: 'head', mouth: 'head', steth: 'chest',
+} as const satisfies Record<string, string>;
 export type Bone = keyof typeof BONES;
 export const NAMES = Object.keys(BONES) as Bone[];
-/** Where a bone is while the figure stands straight. */
-export function restOf(b: Bone): [number, number, number] { const p: [number, number, number] = [0, 0, 0]; for (let k: string = b; k; k = BONES[k as Bone][0]) { const q = BONES[k as Bone]; p[0] += q[1]; p[1] += q[2]; p[2] += q[3]; } return p; }
-export const HIPS = 0.86;
-export function skeleton() { const all = {} as Record<Bone, THREE.Bone>; for (const n of NAMES) { const [up, x, y, z] = BONES[n], b = new THREE.Bone(); b.name = n; b.position.set(x, y, z); all[n] = b; if (up) all[up as Bone].add(b); } return { all, list: NAMES.map((n) => all[n]) }; }
+export function skeleton(at: Record<Bone, readonly [number, number, number]>) { const all = {} as Record<Bone, THREE.Bone>; for (const n of NAMES) { const up = BONES[n], p = at[n], q = up ? at[up] : [0, 0, 0], b = new THREE.Bone(); b.name = n; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); all[n] = b; if (up) all[up].add(b); } return { all, list: NAMES.map((n) => all[n]) }; }
 
 /** One moment of a movement: turns in radians, `at` moves the hips, `size` stretches a bone. A hanging limb swings forward with +x and to the right with +z; the body leans forward with -x. */
 export interface Pose { turn: Partial<Record<Bone, readonly [number, number, number]>>; at?: readonly [number, number, number]; size?: Partial<Record<Bone, readonly [number, number, number]>> }
@@ -60,11 +54,14 @@ export type ClipName = keyof typeof CLIPS;
 export const EMOTES = ['lulu', 'doctor', 'panic', 'celebrate', 'funny', 'jump'] as const satisfies readonly ClipName[];
 export type Emote = (typeof EMOTES)[number];
 
-const made = new Map<ClipName, THREE.AnimationClip>();
-/** The clip as three.js plays it: made once, shared by every figure on the street. */
-export function clip(name: ClipName): THREE.AnimationClip {
-  const old = made.get(name); if (old) return old; const c = CLIPS[name] as { sec: number; loop: boolean; at: (t: number) => Pose }, n = Math.max(8, Math.round(c.sec * 24)), at = Array.from({ length: n + 1 }, (_, i) => i / n), poses = at.map((t) => c.at(c.loop && t === 1 ? 0 : t)), T = at.map((t) => t * c.sec), tracks: THREE.KeyframeTrack[] = [], e = new THREE.Euler(), q = new THREE.Quaternion();
-  for (const b of NAMES) { if (poses.some((p) => p.turn[b])) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', T, poses.flatMap((p) => q.setFromEuler(e.set(...((p.turn[b] ?? [0, 0, 0]) as [number, number, number]))).toArray())));
-    if (b === 'mouth' || b === 'steth') tracks.push(new THREE.VectorKeyframeTrack(b + '.scale', T, poses.flatMap((p) => [...(p.size?.[b] ?? (b === 'mouth' ? [1, 0.3, 1] : [0.001, 0.001, 0.001]))]))); }
-  tracks.push(new THREE.VectorKeyframeTrack('hips.position', T, poses.flatMap((p) => { const a = p.at ?? [0, 0, 0]; return [a[0], HIPS + a[1], a[2]]; }))); const out = new THREE.AnimationClip(name, c.sec, tracks); made.set(name, out); return out;
+/** The clips are written for legs of this length. */
+const LEG = 0.78, made = new Map<string, THREE.AnimationClip>();
+/** What a pose means for the bones of a figure: the mouth is a jaw that drops, and the lids of a human move a little where the big eyes of the cockroach are covered by half a ball. */
+const turnOf = (who: Cast, b: Bone, p: Pose): readonly [number, number, number] => { const t = p.turn[b] ?? [0, 0, 0]; if (b === 'mouth') return [-0.19 * Math.max(0, (p.size?.mouth?.[1] ?? 0.3) - 0.3), 0, 0]; if (who === 'roach') return t; if (b === 'lidL' || b === 'lidR') return [(t[0] - OPEN) * 0.22, 0, 0]; if (b === 'eyeL' || b === 'eyeR') return [t[0] * 0.6, t[1] * 0.6, 0]; return t; };
+/** The clip as three.js plays it: made once for each kind of figure. */
+export function clip(name: ClipName, who: Cast): THREE.AnimationClip {
+  const id = who + name, old = made.get(id); if (old) return old; const c = CLIPS[name] as { sec: number; loop: boolean; at: (t: number) => Pose }, n = Math.max(8, Math.round(c.sec * 24)), at = Array.from({ length: n + 1 }, (_, i) => i / n), poses = at.map((t) => c.at(c.loop && t === 1 ? 0 : t)), T = at.map((t) => t * c.sec), tracks: THREE.KeyframeTrack[] = [], e = new THREE.Euler(), q = new THREE.Quaternion(), H = CAST[who].hips, k = (H - 0.1) / LEG;
+  for (const b of NAMES) { if (b === 'mouth' || poses.some((p) => p.turn[b])) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', T, poses.flatMap((p) => q.setFromEuler(e.set(...(turnOf(who, b, p) as [number, number, number]))).toArray())));
+    if (b === 'steth') tracks.push(new THREE.VectorKeyframeTrack(b + '.scale', T, poses.flatMap((p) => [...(p.size?.steth ?? [0.001, 0.001, 0.001])]))); }
+  tracks.push(new THREE.VectorKeyframeTrack('hips.position', T, poses.flatMap((p) => { const a = p.at ?? [0, 0, 0]; return [a[0], H + a[1] * k, a[2]]; }))); const out = new THREE.AnimationClip(name, c.sec, tracks); made.set(id, out); return out;
 }

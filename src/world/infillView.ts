@@ -104,6 +104,6 @@ const poses: Pose[] = [];
 /** Parked cars near a point, ready for the fleet to draw together with the traffic. */
 export function standing(slots: Iterable<Slot>, x: number, z: number, ox: number, oz: number, reach: number): Pose[] {
   let n = 0; for (const s of slots) { const X = s.cx * CHUNK, Z = s.cz * CHUNK; if (x < X - reach || z < Z - reach || x > X + CHUNK + reach || z > Z + CHUNK + reach) continue; const A = s.parked;
-    for (let i = 0; i < A.length; i += STAND) { const px = X + A[i], pz = Z + A[i + 2]; if (Math.hypot(px - x, pz - z) > reach) continue; const q = A[i + 4], p = (poses[n++] ??= { kind: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, spin: 0, steer: 0, color: new THREE.Color(), brake: false, taxi: false, blink: 0, off: true }); p.kind = Math.floor(q * 599) % 6; p.x = px - ox; p.y = A[i + 1]; p.z = pz - oz; p.yaw = A[i + 3]; p.steer = Math.sin(q * 77) * 0.25; p.color.set(PAINT[Math.floor(q * 7919) % PAINT.length]); } }
+    for (let i = 0; i < A.length; i += STAND) { const px = X + A[i], pz = Z + A[i + 2]; if (Math.hypot(px - x, pz - z) > reach) continue; const q = A[i + 4], p = (poses[n++] ??= { kind: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, spin: 0, steer: 0, color: new THREE.Color(), brake: false, taxi: false, blink: 0, off: true }); p.kind = Math.floor(q * 599) % 6; p.x = px - ox; p.y = A[i + 1]; p.z = pz - oz; p.yaw = A[i + 3]; p.steer = Math.sin(q * 77) * 0.25; p.color.set(PAINT[Math.floor(q * 7919) % PAINT.length]); p.lot = s; p.at = i; } }
   poses.length = Math.max(n, 0); return poses;
 }

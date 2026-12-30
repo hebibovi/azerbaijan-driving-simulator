@@ -4,7 +4,7 @@ import { ENV, lampsOn } from '../world/daytime';
 import { MIRROR } from '../world/pbr';
 
 /** What the renderer needs to know about one car. Positions are scene space. */
-export interface Pose { kind: number; x: number; y: number; z: number; yaw: number; pitch: number; spin: number; steer: number; color: THREE.Color; brake: boolean; taxi: boolean; /** indicator burning now, right positive */ blink: -1 | 0 | 1; /** parked: no lamps, and the full model only from close by */ off?: boolean }
+export interface Pose { kind: number; x: number; y: number; z: number; yaw: number; pitch: number; spin: number; steer: number; color: THREE.Color; brake: boolean; taxi: boolean; /** indicator burning now, right positive */ blink: -1 | 0 | 1; /** parked: no lamps, and the full model only from close by */ off?: boolean; /** a roadside car: where it is listed */ lot?: { cx: number; cz: number; parked: Float32Array }; at?: number }
 export const KINDS: RealKind[] = ['lada', 'camry', 'lc200', 'q3', 'veloster', 'macan'];
 export const FAR_KINDS = KINDS.map((k) => (k + '-far') as RealKind);
 const CAP = 60, NEAR = 38, NEAR_OFF = 16, /** parked cars beyond this are a few boxes */ SHAPE = 85, SHAPES = 500;

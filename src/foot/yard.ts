@@ -5,12 +5,12 @@ import { fromCar } from './board';
 import { HL, HW, shove, type Solid } from './walker';
 
 /** A car of the player that stands somewhere in the world. Fuel, wear and look belong to the car's id and are kept elsewhere, so they stay as they were. */
-export interface Parked { id: VehicleId; x: number; y: number; z: number; yaw: number }
+export interface Parked { id: VehicleId; x: number; y: number; z: number; yaw: number; /** paint it came with, if it was somebody else's */ hue?: number }
 /** This many of the player's cars may stand close together: each one is a full mesh. */
 export const NEAR = 3, CLOSE = 170;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 export function cleanYard(raw: unknown): Parked[] {
-  const out: Parked[] = []; if (Array.isArray(raw)) for (const q of raw as Partial<Parked>[]) if (q && VEHICLES.some((v) => v.id === q.id) && num(q.x) && num(q.z) && num(q.yaw) && !out.some((p) => p.id === q.id)) out.push({ id: q.id!, x: q.x, y: num(q.y) ? q.y : 0, z: q.z, yaw: q.yaw }); return out;
+  const out: Parked[] = []; if (Array.isArray(raw)) for (const q of raw as Partial<Parked>[]) if (q && VEHICLES.some((v) => v.id === q.id) && num(q.x) && num(q.z) && num(q.yaw) && !out.some((p) => p.id === q.id)) out.push({ id: q.id!, x: q.x, y: num(q.y) ? q.y : 0, z: q.z, yaw: q.yaw, ...(Number.isInteger(q.hue) && q.hue! >= 0 && q.hue! <= 0xffffff ? { hue: q.hue } : {}) }); return out;
 }
 export const without = (y: readonly Parked[], id: string) => y.filter((p) => p.id !== id);
 /** Metres from a point to the side of a car. */

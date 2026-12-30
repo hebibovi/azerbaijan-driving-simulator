@@ -1,6 +1,5 @@
 import type { DoorSpec, Side } from '../vehicle/door';
 import type { ClipName } from './rig';
-import { HIPS } from './rig';
 import { HL } from './walker';
 
 /** Getting in: walk round to the door, open it, sit down, shut it. Getting out: the same the other way round. */
@@ -26,7 +25,7 @@ export interface Shown { x: number; y: number; z: number; /** turn against the c
 
 export class Board {
   stage: Stage = 'free'; t = 0; side: Side = -1; path: P[] = [];
-  constructor(/** hips to the top of the head */ public tall: number) {}
+  constructor(/** the figure: hips above the ground, and from there to the top of the head */ public size: { hips: number; tall: number }) {}
   /** 0 shut .. 1 wide */
   get door() { const k = this.t / (SEC[this.stage] ?? 1); switch (this.stage) { case 'open': return ease((k - 0.35) / 0.65); case 'in': return 1; case 'shut': return 1 - ease(k); case 'unlatch': return ease(k); case 'out': return 1; case 'close': return 1 - ease((k - 0.2) / 0.8); default: return 0; } }
   /** Under way: the player has no say over the figure. */ get busy() { return this.stage !== 'free' && this.stage !== 'seated'; }
@@ -35,9 +34,9 @@ export class Board {
   go(s: Stage) { this.stage = s; this.t = 0; }
   /** Advance; returns the stage that has just begun, if one has. */
   update(dt: number): Stage | null { const sec = SEC[this.stage]; if (sec === undefined) return null; this.t += dt; if (this.t < sec) return null; const rest = this.t - sec; this.go(NEXT[this.stage]!); this.t = Math.min(rest, 0.1); return this.stage; }
-  /** Size in the seat: nobody's head goes through the roof. */ fit(d: DoorSpec) { return Math.min(1, (d.roof - 0.07 - d.seat[1]) / this.tall); }
+  /** Size in the seat: nobody's head goes through the roof. */ fit(d: DoorSpec) { return Math.min(1, (d.roof - 0.07 - d.seat[1]) / this.size.tall); }
   show(d: DoorSpec): Shown {
-    const s = this.side, k = Math.min(1, this.t / (SEC[this.stage] ?? 1)), fit = this.fit(d), S = stand(d, s), E = { x: s * (d.x + 0.2), z: Math.min(d.z1 - 0.1, d.seat[2] + 0.18) }, X = d.seat[0], inside = { x: X, y: d.seat[1] - HIPS * fit, z: d.seat[2] }, face = -s * Math.PI / 2;   // towards the car
+    const s = this.side, k = Math.min(1, this.t / (SEC[this.stage] ?? 1)), fit = this.fit(d), S = stand(d, s), E = { x: s * (d.x + 0.2), z: Math.min(d.z1 - 0.1, d.seat[2] + 0.18) }, X = d.seat[0], inside = { x: X, y: d.seat[1] - this.size.hips * fit, z: d.seat[2] }, face = -s * Math.PI / 2;   // towards the car
     const seated: Shown = { ...inside, turn: 0, scale: fit, clip: 'sit' }, step = (q: number, clip: ClipName): Shown => { const a = ease(q / 0.42), b = ease((q - 0.38) / 0.62), x = S.x + (E.x - S.x) * a, z = S.z + (E.z - S.z) * a; return { x: x + (X - x) * b, y: inside.y * b, z: z + (inside.z - z) * b, turn: face * (0.75 - 0.35 * a) * (1 - b), scale: 1 + (fit - 1) * b, clip }; };
     switch (this.stage) { case 'open': return { x: S.x, y: 0, z: S.z, turn: face * 0.75, scale: 1, clip: 'door' }; case 'in': return step(k, 'getin'); case 'out': return step(1 - k, 'getout'); case 'close': return { x: S.x, y: 0, z: S.z, turn: face * 0.75, scale: 1, clip: 'door' }; case 'free': case 'walk': return { x: S.x, y: 0, z: S.z, turn: face * 0.75, scale: 1, clip: 'idle' }; default: return seated; }
   }

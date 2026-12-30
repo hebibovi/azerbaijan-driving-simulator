@@ -16,3 +16,7 @@ describe('the song of the walk', () => {
   it('stops with the settings, also before it could begin', async () => { const { log, set, m } = made(); m.song(true); set.on = false; m.song(true); await flush(); expect(log).toEqual([]); set.on = true; m.song(true); await flush(); set.vol = 0; m.song(true); expect(log).toEqual(['loop', 'stop']); });
   it('repeats the tune when the recording cannot be read', async () => { vi.useFakeTimers({ toFake: ['performance'] }); const { log, m } = made(false); m.song(true); await flush(); m.song(true); expect(log).toEqual(['tune']); vi.advanceTimersByTime(7700); m.song(true); await flush(); expect(log).toEqual(['tune', 'stop', 'tune']); });
 });
+describe('the car runs into something', () => {
+  it('is heard once, and again only after the sound has ended', async () => { vi.useFakeTimers({ toFake: ['performance'], now: 0 }); vi.advanceTimersByTime(10); const { log, m } = made(); for (let i = 0; i < 4; i++) { m.hit(); await flush(); } expect(log).toEqual(['once']); expect(m.last).toEqual({ cue: 'hit', own: false, tape: true }); vi.advanceTimersByTime(1600); m.hit(); await flush(); expect(log).toEqual(['once', 'stop', 'once']); });
+  it('is silent when the sounds are off, and there again as soon as they are on', async () => { const { log, set, m } = made(); set.on = false; m.hit(); await flush(); expect(log).toEqual([]); set.on = true; m.hit(); await flush(); expect(log).toEqual(['once']); });
+});

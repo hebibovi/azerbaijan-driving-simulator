@@ -282,7 +282,7 @@ export const REAL = ['e60', 'gt63', 'eqs', 'modelx', 'veloster-hi', 'q3-hi', 'la
 interface RealCar { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry; tail: THREE.BufferGeometry; wheel: THREE.BufferGeometry; wheels: number[][]; z: number[]; top: number; /** made on first use by a customised car */ split?: { rest: THREE.BufferGeometry; glass: THREE.BufferGeometry; cabin: THREE.BufferGeometry; /** upper half of the dark inner body (tools/fill_car.py), only wanted behind black glass */ dark: THREE.BufferGeometry; /** body panels around the cabin, to be seen from inside */ lining: THREE.BufferGeometry; /** where the windows are */ at: Cabin } }
 /** The converter gives every source material one colour, so a colour tells the part. */
 const GLASS = 0x0a0d10, RIM_HEX = new Set([0xe4e5e4, 0x0b0c0e, 0xb4bac0, 0xc9ccce, 0xa9afb4, 0x9ba0a5, 0x8a8f94, 0x24272a, 0xffffff]), LAMP_HEX = new Set([0xffffff, 0xeef3f7, 0x4c5661, 0xc9d2d8, 0xf0f4f7, 0xe9edf0, 0xf4f7fa]);
-const FALLBACK: Partial<Record<RealKind, CarKind>> = { m4: 'sport', m340: 'sport', e30: 'sedan', rs6: 'suv', supra: 'sport', r34: 'sport', lfa: 'sport', sls: 'sport', 'lc200-hi': 'suv', 'macan-hi': 'suv', e60: 'sport', gt63: 'sport', eqs: 'sedan', modelx: 'suv', 'veloster-hi': 'hatch', 'q3-hi': 'suv', 'lada-hi': 'sedan', lada: 'sedan', veloster: 'hatch', q3: 'suv' }, real = new Map<RealKind, RealCar>(), pending = new Map<RealKind, Promise<void>>();
+const FALLBACK: Partial<Record<RealKind, CarKind>> = { camry: 'sedan', m4: 'sport', m340: 'sport', e30: 'sedan', rs6: 'suv', supra: 'sport', r34: 'sport', lfa: 'sport', sls: 'sport', 'lc200-hi': 'suv', 'macan-hi': 'suv', e60: 'sport', gt63: 'sport', eqs: 'sedan', modelx: 'suv', 'veloster-hi': 'hatch', 'q3-hi': 'suv', 'lada-hi': 'sedan', lada: 'sedan', veloster: 'hatch', q3: 'suv' }, real = new Map<RealKind, RealCar>(), pending = new Map<RealKind, Promise<void>>();
 const isReal = (k: ModelRef): k is RealKind => (REAL as readonly string[]).includes(k), fileOf = (base: string, k: RealKind) => `${base}data/cars/${k}.bin?v=2`;
 /** Normals kept as two 16-bit numbers (a flattened octahedron, tools/car_mesh.py) back to x, y, z. Coarser ones make smooth paint look crumpled. */
 export function unfold(q: Int16Array) {
@@ -363,7 +363,7 @@ export function carParts(k: RealKind) {
 /** Where the front doors are: z of hinge and lock, sill, measured on each mesh; what is missing here is worked out from the windows and the front wheels. */
 const DOORS: Partial<Record<ModelRef, [z0: number, z1: number, y0?: number]>> = {
   e60: [-0.95, 0.28], gt63: [-0.95, 0.32], m4: [-0.92, 0.56], m340: [-0.93, 0.27], e30: [-0.82, 0.48], sls: [-0.05, 0.98], rs6: [-0.95, 0.32], supra: [-0.42, 0.86], r34: [-0.85, 0.5], lfa: [-0.55, 0.78], 'lc200-hi': [-0.9, 0.3, 0.44], 'macan-hi': [-0.9, 0.35, 0.4],
-  eqs: [-1.05, 0.3], modelx: [-0.98, 0.42], 'veloster-hi': [-0.85, 0.5], 'q3-hi': [-0.86, 0.45], 'lada-hi': [-0.78, 0.23], offroad: [-0.79, 0.31, 0.5],
+  eqs: [-1.05, 0.3], modelx: [-0.98, 0.42], 'veloster-hi': [-0.85, 0.5], 'q3-hi': [-0.86, 0.45], 'lada-hi': [-0.78, 0.23], camry: [-0.95, 0.3], offroad: [-0.79, 0.31, 0.5],
 };
 const seatOf = (k: ModelRef) => (DOORS[k] ? DOORS[k]![1] + 0.12 : undefined);
 function doorOf(want: ModelRef, c: Cabin, x: number, arch: number): DoorSpec {

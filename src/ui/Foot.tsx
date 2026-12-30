@@ -11,14 +11,14 @@ import { type VehicleId, VEHICLES, vehicleOf } from '../vehicle/registry';
 import { useT } from './App';
 
 export const EMOTE: Record<Emote, Key> = { lulu: 'eLulu', doctor: 'eDoctor', panic: 'ePanic', celebrate: 'eCelebrate', funny: 'eFunny', jump: 'eJump' };
-const LABEL: Record<Cue, Key> = { ...EMOTE, exit: 'eExit' };
+const LABEL: Record<Cue, Key> = { ...EMOTE, exit: 'eExit', hit: 'eHit' };
 const ART: Record<Emote, string> = { lulu: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z', doctor: 'M6 3v5a4.5 4.5 0 0 0 9 0V3M10.5 12.5V16a4.5 4.5 0 0 0 9 0v-2M19.5 14a2 2 0 1 0-.01-4 2 2 0 0 0 .01 4z', panic: 'M12 3v11M12 19.5v.5M4 6l2 3M20 6l-2 3M3 13h3M21 13h-3', celebrate: 'M4 21l5-13 8 8zM14 4v3M20 10h-3M18 5l-2.5 2.5', funny: 'M12 3a9 9 0 1 0 .01 0zM8.5 9.5v.5M15.5 9l-2 1M8 14c2 3 6 3 8 0', jump: 'M12 20V5M6 11l6-6 6 6M5 21h14' };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 /** The screen while the player is out of the car. */
 export function FootHud({ g, touch }: { g: Game; touch: boolean }) {
   const t = useT(), f = useStore((s) => s.foot), b = useStore((s) => s.binds), wheel = useStore((s) => s.wheel), [list, setList] = useState(false); if (!f) return null; const key = keysFor(b, 'use'), busy = f.stage !== 'free' && f.stage !== 'walk';
-  const text = f.prompt === 'own' ? t('fEnter').replace('#', f.name) : f.prompt === 'load' ? t('fLoad') : f.prompt === 'busy' ? t('fBusy') : f.prompt === 'locked' ? t('fOther') : f.prompt === 'stop' ? t('fWalk') : busy ? t(f.stage === 'unlatch' || f.stage === 'out' || f.stage === 'close' ? 'fGetOut' : 'fGetIn') : t('fFree');
+  const text = f.prompt === 'own' ? t('fEnter').replace('#', f.name) : f.prompt === 'load' ? t('fLoad') : f.prompt === 'ask' ? t('fAsk').replace('#', f.name) : f.prompt === 'stop' ? t('fWalk') : busy ? t(f.stage === 'unlatch' || f.stage === 'out' || f.stage === 'close' ? 'fGetOut' : 'fGetIn') : t('fFree');
   return <div className="foot" data-stage={f.stage}>
     <p className="foot-say" id="foot-say" data-prompt={f.prompt} role="status">{!touch && f.prompt && f.prompt !== 'load' && <kbd>{key}</kbd>}{text}</p>
     {!busy && <div className="foot-row"><button id="wheel-open" aria-pressed={wheel} onClick={() => g.foot.wheel()}>{!touch && <kbd>{keysFor(b, 'emote')}</kbd>}{t('fMoves')}</button><button id="bring-open" aria-pressed={list} onClick={() => setList(!list)}>{t('fBring')}</button></div>}

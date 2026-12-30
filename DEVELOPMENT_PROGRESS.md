@@ -2,6 +2,14 @@
 
 Updated 2026-12-30.
 
+## Hit sound, other people's cars, new figures (v1.20.0, 2026-12-30)
+
+- The car runs into something hard enough (`s.impact > 1.5`): the first 1.5 s of the owner's recording are heard (`src/assets/hit.mp3`, cue `hit`), at most once every 1.5 s. The piece was chosen by its waveform, nobody listened to it here. The player can set an own file for it.
+- No car is locked any more. A parked car is taken as it stands; with somebody at the wheel the driver gets out first, protests and walks away. The car keeps its colour, is the player's from then on and is saved with the others. One car per model: taking a second one of the same model leaves the first one in its place. Roadside cars that were taken stay away for the session and their walls in the chunk data go too (`src/world/towed.ts`).
+- The Toyota Camry can be driven (19 cars), as it is one of the cars in the traffic.
+- New figures: `tools/people.py` builds a man, three drivers and the cockroach from MakeHuman data (CC0, see `CREDITS.md`) with real proportions, faces, hands, clothes and pictures of skin and cloth. 6,400 to 9,916 triangles, 130 to 195 KB and a picture of 32 to 93 KB each, loaded when first needed. The figures made of simple shapes are gone. One skeleton and one set of movements still serves all of them.
+- Not measured on a real GPU or a ThinkPad.
+
 ## The song goes on (v1.19.2, 2026-12-30)
 
 - The sound of getting out repeats for as long as the player is on foot (`Memes.song`, asked every frame). It stops on getting in, in the pause and in the menu, gives way to the sound of a movement and starts again after it.
