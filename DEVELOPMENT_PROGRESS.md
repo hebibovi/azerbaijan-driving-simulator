@@ -2,6 +2,10 @@
 
 Updated 2026-12-30.
 
+## The song goes on (v1.19.2, 2026-12-30)
+
+- The sound of getting out repeats for as long as the player is on foot (`Memes.song`, asked every frame). It stops on getting in, in the pause and in the menu, gives way to the sound of a movement and starts again after it.
+
 ## The sound of the video on getting out (v1.19.1, 2026-12-30)
 
 - Getting out of the car now plays the sound of the video: `src/assets/exit.mp3` (9.3 s, 150 KB), cut from a screen recording the project owner supplied. The owner states that they have permission to use it in the game; that was not checked independently. The recording lacks about 0.6 s at the start and 1.7 s at the end of the video.

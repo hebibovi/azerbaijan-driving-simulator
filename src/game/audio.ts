@@ -21,8 +21,8 @@ export class Sound {
   setHorn(on: boolean) { const c = this.c; if (!c || on === this.horn.length > 0) return; if (on) for (const f of [392, 494]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = 0.06; o.connect(g).connect(this.master); o.start(); this.horn.push(o); } else { this.horn.forEach((o) => o.stop()); this.horn = []; } }
   /** Turns a sound file into samples; needs no running sound. */
   async decode(data: ArrayBuffer): Promise<AudioBuffer | null> { const c = this.c ?? new OfflineAudioContext(1, 1, 44100); return c.decodeAudioData(data); }
-  /** A sound file, `vol` 0..1. Returns how to stop it. */
-  clip(b: AudioBuffer, vol: number): () => void { const c = this.c; if (!c) return () => {}; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = vol * 1.6; s.connect(g).connect(this.master); s.start(); return () => { g.gain.setTargetAtTime(0, c.currentTime, 0.04); s.stop(c.currentTime + 0.2); }; }
+  /** A sound file, `vol` 0..1. `loop`: over and over. Returns how to stop it. */
+  clip(b: AudioBuffer, vol: number, loop = false): () => void { const c = this.c; if (!c) return () => {}; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = loop; g.gain.value = vol * 1.6; s.connect(g).connect(this.master); s.start(); return () => { g.gain.setTargetAtTime(0, c.currentTime, 0.04); s.stop(c.currentTime + 0.2); }; }
   /** A little voice: a buzzing tone through two vowel filters. */
   sing(notes: { at: number; len: number; f0: number; f1: number; g: number; form: readonly [number, number] }[], vol: number): () => void {
     const c = this.c; if (!c) return () => {}; const out = c.createGain(), o = c.createOscillator(), env = c.createGain(), t0 = c.currentTime + 0.02, F = [0, 1].map((i) => { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = i ? 9 : 5; env.connect(f).connect(out); return f; }); out.gain.value = vol * 1.5; out.connect(this.master); o.type = 'sawtooth'; env.gain.value = 0; o.connect(env); let end = 0;

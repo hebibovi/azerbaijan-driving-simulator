@@ -26,7 +26,7 @@ export const TUNES: Record<Cue, { sec: number; notes: Note[] }> = {
   funny: { sec: 0.9, notes: [{ at: 0, len: 0.22, f0: st(2), f1: st(12), g: 0.7, v: 'u' }, { at: 0.3, len: 0.14, f0: st(9), f1: st(5), g: 0.7, v: 'i' }, { at: 0.5, len: 0.3, f0: st(12), f1: st(-3), g: 0.7, v: 'o' }] },
 };
 export class Memes {
-  private own = new Map<Cue, { name: string; buf: AudioBuffer | null; raw: Stored }>(); private stop: (() => void) | null = null; /** what was played last, for the tests */ last: { cue: Cue; own: boolean; /** a recording of the game */ tape?: true } | null = null; private tapes = new Map<Cue, Promise<AudioBuffer | null>>();
+  private own = new Map<Cue, { name: string; buf: AudioBuffer | null; raw: Stored }>(); private stop: (() => void) | null = null; /** what was played last, for the tests */ last: { cue: Cue; own: boolean; /** a recording of the game */ tape?: true } | null = null; /** the song that goes on until it is told to stop, and when it has to be started again (a tune cannot loop by itself) */ private bed: { again: number } | null = null; private tapes = new Map<Cue, Promise<AudioBuffer | null>>();
   constructor(private sound: Sound, private set: () => MemeSet) {}
   /** The recording for a movement, fetched once; null if there is none or it cannot be read. */
   tape(cue: Cue): Promise<AudioBuffer | null> { const url = TAPES[cue]; if (!url) return Promise.resolve(null); let p = this.tapes.get(cue); if (!p) { p = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((d) => this.sound.decode(d)).catch(() => { this.tapes.delete(cue); return null; }); this.tapes.set(cue, p); } return p; }
@@ -40,10 +40,12 @@ export class Memes {
   }
   async drop(cue: Cue) { this.own.delete(cue); await kvSet('meme-' + cue, null); }
   /** Play the sound of a movement; `again` in a loop, at the end of the last one. Returns its length in seconds. */
-  play(cue: Cue): number {
-    const m = this.set(); if (!m.on || m.vol <= 0) return 0; this.quiet(); const o = this.own.get(cue); this.last = { cue, own: !!o }; const tune = () => { this.stop = this.sound.sing(TUNES[cue].notes.map((n) => ({ ...n, form: VOWEL[n.v] })), m.vol); };
-    if (!o) { if (!TAPES[cue]) tune(); else { let off = false; this.stop = () => { off = true; }; const now = this.last; void this.tape(cue).then((b) => { if (off) return; if (b) { now.tape = true; this.stop = this.sound.clip(b, m.vol); } else tune(); }); } return TUNES[cue].sec; }
-    if (o.buf) { this.stop = this.sound.clip(o.buf, m.vol); return o.buf.duration; } let off = false; this.stop = () => { off = true; }; void this.sound.decode(o.raw.data.slice(0)).then((b) => { o.buf = b; if (!off && b) this.stop = this.sound.clip(b, m.vol); }).catch(() => this.own.delete(cue)); return 2;
+  play(cue: Cue, loop = false): number {
+    const m = this.set(); if (!m.on || m.vol <= 0) return 0; this.quiet(); const bed = (this.bed = loop ? { again: Infinity } : null), o = this.own.get(cue); this.last = { cue, own: !!o }; const tune = () => { this.stop = this.sound.sing(TUNES[cue].notes.map((n) => ({ ...n, form: VOWEL[n.v] })), m.vol); if (bed) bed.again = performance.now() + TUNES[cue].sec * 1000; };
+    if (!o) { if (!TAPES[cue]) tune(); else { let off = false; this.stop = () => { off = true; }; const now = this.last; void this.tape(cue).then((b) => { if (off) return; if (b) { now.tape = true; this.stop = this.sound.clip(b, m.vol, loop); } else tune(); }); } return TUNES[cue].sec; }
+    if (o.buf) { this.stop = this.sound.clip(o.buf, m.vol, loop); return o.buf.duration; } let off = false; this.stop = () => { off = true; }; void this.sound.decode(o.raw.data.slice(0)).then((b) => { o.buf = b; if (!off && b) this.stop = this.sound.clip(b, m.vol, loop); }).catch(() => { this.own.delete(cue); if (bed) bed.again = 0; }); return 2;
   }
-  quiet() { this.stop?.(); this.stop = null; }
+  quiet() { this.stop?.(); this.stop = null; this.bed = null; }
+  /** Called every frame: the song of the walk, over and over while `want`. */
+  song(want: boolean) { const m = this.set(); if (!want || !m.on || m.vol <= 0) { if (this.bed) this.quiet(); } else if (!this.bed || performance.now() >= this.bed.again) this.play('exit', true); }
 }

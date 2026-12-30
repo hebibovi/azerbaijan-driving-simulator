@@ -48,7 +48,7 @@ export class Foot {
   }
   leave() {
     const g = this.g; if (g.lesson || g.benchS || g.pendingSpawn) return; if (g.mission) return g.toast('fTask'); if (Math.abs(g.car.speed) > 1.5 || !g.car.s.grounded) return g.toast('fHalt'); this.gather(); const d = g.model.door; if (!d) return; const side = this.side(g.car.s, d); if (!side) return g.toast('fNoRoom');
-    g.parkCar(); this.into = 'own'; this.board.leave(side); this.emote = null; this.memes.play('exit'); this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
+    g.parkCar(); this.into = 'own'; this.board.leave(side); this.emote = null; this.sit(); if (!useStore.getState().mute) g.sound.doorway(false); set({ autopilot: false }); g.save();
   }
   enter(id: 'own' | VehicleId) { const q = this.door(id); if (!q) return this.g.toast('fLoad'); this.gather(); const side = this.side(q.c, q.d); if (!side) return this.g.toast('fNoRoom'); this.stopEmote(); this.memes.quiet(); this.into = id; this.retry = false; this.w.stuck = 0; this.board.enter(q.d, side, fromCar(q.c, this.w.x, this.w.z)); }
   /** What the E key means here. */
@@ -96,6 +96,7 @@ export class Foot {
     if (this.out && free && g.stream.has(this.w.x, this.w.z)) this.live(dt, cam);
     // after a change of cars: the one just taken is no obstacle to itself
     g.traffic.solids = free ? [...useStore.getState().yard.filter((p) => Math.hypot(p.x - g.me.x, p.z - g.me.z) < 220), ...this.owners.cars] : []; g.traffic.walker = free && this.out ? this.w : null;
+    this.memes.song(driving && this.out && !this.emote && !['walk', 'open', 'in', 'shut'].includes(this.board.stage));
     this.draw(dt); this.bubbles.update(driving ? dt : 0, g.origin.x, g.origin.z, g.cam.position);
   }
   private live(dt: number, cam: number) {
