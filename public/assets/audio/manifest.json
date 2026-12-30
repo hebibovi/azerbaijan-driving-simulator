@@ -1,0 +1,613 @@
+{
+ "version": 1,
+ "note": "Swap a file or point \"file\" to another one: no code has to change. mp3, ogg and wav work. \"available\": false shows the sound as missing.",
+ "sounds": [
+  {
+   "id": "lululu",
+   "name": {
+    "az": "Lülülülü (ADS-in öz səsi)",
+    "en": "Lülülülü (original ADS sound)"
+   },
+   "file": "meme/lululu.mp3",
+   "category": "meme",
+   "seconds": 6.0,
+   "volume": 0.9,
+   "loop": false,
+   "repeat": "single",
+   "priority": 5,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS",
+   "beat": 0.5
+  },
+  {
+   "id": "lululu-viral",
+   "name": {
+    "az": "Lülülülü (viral yazı)",
+    "en": "Lülülülü (viral recording)"
+   },
+   "file": "meme/lululu-viral.mp3",
+   "category": "meme",
+   "seconds": 0,
+   "volume": 0.9,
+   "loop": false,
+   "repeat": "single",
+   "priority": 5,
+   "available": false,
+   "original": false,
+   "license": "Not included: needs a file whose owner allows its use",
+   "credit": ""
+  },
+  {
+   "id": "laugh",
+   "name": {
+    "az": "Gülüş",
+    "en": "Laughing"
+   },
+   "file": "meme/laugh.mp3",
+   "category": "meme",
+   "seconds": 1.9,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "scream",
+   "name": {
+    "az": "Qışqırıq",
+    "en": "Screaming"
+   },
+   "file": "meme/scream.mp3",
+   "category": "meme",
+   "seconds": 1.35,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "surprise",
+   "name": {
+    "az": "Təəccüb",
+    "en": "Surprise"
+   },
+   "file": "meme/surprise.mp3",
+   "category": "meme",
+   "seconds": 1.0,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "cry",
+   "name": {
+    "az": "Ağlamaq",
+    "en": "Crying"
+   },
+   "file": "meme/cry.mp3",
+   "category": "meme",
+   "seconds": 2.75,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "victory",
+   "name": {
+    "az": "Qələbə",
+    "en": "Victory"
+   },
+   "file": "meme/victory.mp3",
+   "category": "meme",
+   "seconds": 2.0,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "fail",
+   "name": {
+    "az": "Uğursuzluq",
+    "en": "Fail"
+   },
+   "file": "meme/fail.mp3",
+   "category": "meme",
+   "seconds": 2.25,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "troll",
+   "name": {
+    "az": "Trol gülüşü",
+    "en": "Troll reaction"
+   },
+   "file": "meme/troll.mp3",
+   "category": "meme",
+   "seconds": 1.75,
+   "volume": 0.8,
+   "loop": false,
+   "repeat": "single",
+   "priority": 4,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "step",
+   "name": {
+    "az": "Addım",
+    "en": "Step"
+   },
+   "file": "character/step.mp3",
+   "category": "character",
+   "seconds": 0.09,
+   "volume": 0.35,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 0,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "run",
+   "name": {
+    "az": "Qaçış",
+    "en": "Running step"
+   },
+   "file": "character/run.mp3",
+   "category": "character",
+   "seconds": 0.15,
+   "volume": 0.4,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 0,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "jump",
+   "name": {
+    "az": "Tullanma",
+    "en": "Jump"
+   },
+   "file": "character/jump.mp3",
+   "category": "character",
+   "seconds": 0.38,
+   "volume": 0.5,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "land",
+   "name": {
+    "az": "Yerə enmə",
+    "en": "Landing"
+   },
+   "file": "character/land.mp3",
+   "category": "character",
+   "seconds": 0.26,
+   "volume": 0.55,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "enter",
+   "name": {
+    "az": "Maşına minmə",
+    "en": "Getting in"
+   },
+   "file": "character/enter.mp3",
+   "category": "character",
+   "seconds": 0.75,
+   "volume": 0.6,
+   "loop": false,
+   "repeat": "single",
+   "priority": 2,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "exit",
+   "name": {
+    "az": "Maşından düşmə",
+    "en": "Getting out"
+   },
+   "file": "character/exit.mp3",
+   "category": "character",
+   "seconds": 0.7,
+   "volume": 0.6,
+   "loop": false,
+   "repeat": "single",
+   "priority": 2,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "idle1",
+   "name": {
+    "az": "Hmm?",
+    "en": "Hmm?"
+   },
+   "file": "character/idle1.mp3",
+   "category": "character",
+   "seconds": 0.75,
+   "volume": 0.5,
+   "loop": false,
+   "repeat": "single",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "idle2",
+   "name": {
+    "az": "Brrr",
+    "en": "Brrr"
+   },
+   "file": "character/idle2.mp3",
+   "category": "character",
+   "seconds": 0.9,
+   "volume": 0.5,
+   "loop": false,
+   "repeat": "single",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "talk",
+   "name": {
+    "az": "Danışıq",
+    "en": "Chatter"
+   },
+   "file": "character/talk.mp3",
+   "category": "character",
+   "seconds": 0.83,
+   "volume": 0.6,
+   "loop": false,
+   "repeat": "single",
+   "priority": 2,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "npc",
+   "name": {
+    "az": "Adamın reaksiyası",
+    "en": "Passer-by's reaction"
+   },
+   "file": "character/npc.mp3",
+   "category": "character",
+   "seconds": 0.56,
+   "volume": 0.6,
+   "loop": false,
+   "repeat": "single",
+   "priority": 2,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "horn-duck",
+   "name": {
+    "az": "Ördək korna",
+    "en": "Duck horn"
+   },
+   "file": "vehicle/horn-duck.mp3",
+   "category": "vehicle",
+   "seconds": 0.62,
+   "volume": 0.7,
+   "loop": false,
+   "repeat": "single",
+   "priority": 3,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "horn-clown",
+   "name": {
+    "az": "Kloun korna",
+    "en": "Clown horn"
+   },
+   "file": "vehicle/horn-clown.mp3",
+   "category": "vehicle",
+   "seconds": 0.72,
+   "volume": 0.7,
+   "loop": false,
+   "repeat": "single",
+   "priority": 3,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "horn-goat",
+   "name": {
+    "az": "Keçi korna",
+    "en": "Goat horn"
+   },
+   "file": "vehicle/horn-goat.mp3",
+   "category": "vehicle",
+   "seconds": 1.05,
+   "volume": 0.7,
+   "loop": false,
+   "repeat": "single",
+   "priority": 3,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "horn-cucaracha",
+   "name": {
+    "az": "La Cucaracha korna",
+    "en": "La Cucaracha horn"
+   },
+   "file": "vehicle/horn-cucaracha.mp3",
+   "category": "vehicle",
+   "seconds": 1.85,
+   "volume": 0.7,
+   "loop": false,
+   "repeat": "single",
+   "priority": 3,
+   "available": true,
+   "original": true,
+   "license": "Traditional tune in the public domain; original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "funny-start",
+   "name": {
+    "az": "Məzəli mühərrik",
+    "en": "Funny engine start"
+   },
+   "file": "vehicle/funny-start.mp3",
+   "category": "vehicle",
+   "seconds": 2.35,
+   "volume": 0.6,
+   "loop": false,
+   "repeat": "single",
+   "priority": 3,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "boing",
+   "name": {
+    "az": "Boinq",
+    "en": "Boing"
+   },
+   "file": "vehicle/boing.mp3",
+   "category": "vehicle",
+   "seconds": 0.55,
+   "volume": 0.5,
+   "loop": false,
+   "repeat": "single",
+   "priority": 2,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "click",
+   "name": {
+    "az": "Klik",
+    "en": "Click"
+   },
+   "file": "ui/click.mp3",
+   "category": "ui",
+   "seconds": 0.04,
+   "volume": 0.35,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "open",
+   "name": {
+    "az": "Açılma",
+    "en": "Open"
+   },
+   "file": "ui/open.mp3",
+   "category": "ui",
+   "seconds": 0.2,
+   "volume": 0.4,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "denied",
+   "name": {
+    "az": "Olmaz",
+    "en": "Not possible"
+   },
+   "file": "ui/denied.mp3",
+   "category": "ui",
+   "seconds": 0.26,
+   "volume": 0.4,
+   "loop": false,
+   "repeat": "restart",
+   "priority": 1,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  },
+  {
+   "id": "menu-music",
+   "name": {
+    "az": "Menyu musiqisi (ADS)",
+    "en": "Menu music (ADS)"
+   },
+   "file": "music/menu.ogg",
+   "category": "music",
+   "seconds": 18.46,
+   "volume": 0.5,
+   "loop": true,
+   "repeat": "single",
+   "priority": 3,
+   "available": true,
+   "original": true,
+   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "ADS"
+  }
+ ],
+ "preload": [
+  "step",
+  "run",
+  "jump",
+  "land",
+  "enter",
+  "exit",
+  "click"
+ ],
+ "cues": {
+  "dance": [
+   "lululu-viral",
+   "lululu"
+  ],
+  "step": [
+   "step"
+  ],
+  "runStep": [
+   "run"
+  ],
+  "jump": [
+   "jump"
+  ],
+  "land": [
+   "land"
+  ],
+  "enter": [
+   "enter"
+  ],
+  "exit": [
+   "exit"
+  ],
+  "idle": [
+   "idle1",
+   "idle2"
+  ],
+  "panic": [
+   "scream"
+  ],
+  "celebrate": [
+   "victory"
+  ],
+  "talk": [
+   "talk"
+  ],
+  "npcReact": [
+   "npc"
+  ],
+  "crash": [
+   "surprise",
+   "scream",
+   "troll"
+  ],
+  "scrape": [
+   "boing"
+  ],
+  "water": [
+   "cry"
+  ],
+  "win": [
+   "victory"
+  ],
+  "lose": [
+   "fail"
+  ],
+  "arrive": [
+   "laugh",
+   "victory"
+  ],
+  "memeEnter": [
+   "laugh",
+   "troll",
+   "surprise"
+  ],
+  "click": [
+   "click"
+  ],
+  "open": [
+   "open"
+  ],
+  "denied": [
+   "denied"
+  ]
+ }
+}

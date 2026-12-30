@@ -1,11 +1,11 @@
 /** What the player can do, and the keys for it. Keys are physical positions (KeyboardEvent.code), so they do not move with the keyboard language. */
-export const ACTIONS = ['gas', 'brake', 'left', 'right', 'hand', 'gearbox', 'gearUp', 'gearDown', 'neutral', 'lights', 'high', 'indL', 'indR', 'hazard', 'wipers', 'horn', 'use', 'station', 'camera', 'reset', 'map', 'time', 'weather', 'autopilot', 'perf'] as const;
+export const ACTIONS = ['gas', 'brake', 'left', 'right', 'hand', 'gearbox', 'gearUp', 'gearDown', 'neutral', 'lights', 'high', 'indL', 'indR', 'hazard', 'wipers', 'horn', 'use', 'station', 'camera', 'reset', 'map', 'time', 'weather', 'autopilot', 'perf', 'sounds', 'meme1', 'meme2', 'meme3', 'meme4', 'hush'] as const;
 export type Action = (typeof ACTIONS)[number];
 /** Two keys per action; '' is an empty place. */
 export type Binds = Record<Action, [string, string]>;
 export const DEFAULTS: Binds = {
   gas: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], hand: ['Space', ''], gearbox: ['KeyZ', ''], gearUp: ['KeyF', ''], gearDown: ['KeyQ', ''], neutral: ['KeyX', ''],
-  lights: ['KeyH', ''], high: ['KeyI', ''], indL: ['KeyL', ''], indR: ['KeyK', ''], hazard: ['KeyJ', ''], wipers: ['KeyV', ''], horn: ['KeyB', ''], use: ['KeyE', ''], station: ['KeyG', ''], camera: ['KeyC', ''], reset: ['KeyR', ''], map: ['KeyM', ''], time: ['KeyN', ''], weather: ['KeyU', ''], autopilot: ['KeyT', ''], perf: ['KeyP', 'F3'],
+  lights: ['KeyH', ''], high: ['KeyI', ''], indL: ['KeyL', ''], indR: ['KeyK', ''], hazard: ['KeyJ', ''], wipers: ['KeyV', ''], horn: ['KeyB', ''], use: ['KeyE', ''], station: ['KeyG', ''], camera: ['KeyC', ''], reset: ['KeyR', ''], map: ['KeyM', ''], time: ['KeyN', ''], weather: ['KeyU', ''], autopilot: ['KeyT', ''], perf: ['KeyP', 'F3'], sounds: ['Digit0', ''], meme1: ['Digit1', ''], meme2: ['Digit2', ''], meme3: ['Digit3', ''], meme4: ['Digit4', ''], hush: ['Digit9', ''],
 };
 /** Taking the wheel back from the autopilot. */
 export const DRIVING: ReadonlySet<Action> = new Set<Action>(['gas', 'brake', 'left', 'right', 'hand', 'gearUp', 'gearDown', 'neutral']);

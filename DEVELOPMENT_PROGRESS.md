@@ -2,6 +2,15 @@
 
 Updated 2026-12-28.
 
+## Sounds (ADS Update 24, not released yet)
+
+- One audio engine for the whole page (`src/audio/engine.ts`): one AudioContext, five channels (meme, character, vehicle, interface, music). The calculated engine, tyre, rain and horn noise (`src/game/audio.ts`) now goes into its vehicle channel; before it had a context of its own.
+- 28 sounds of our own, about 390 KB in all, from `tools/make_sounds.py`. The list with licences is `public/assets/audio/manifest.json`; how to swap one is in the README beside it. The viral "Lülülülü" recording is listed as missing, because nobody has given permission; ours is called an original ADS sound.
+- Nothing is fetched before the first click. Then the list and seven very short sounds; the rest when first played. At most 6 MB of unpacked sound is kept, at most 12 sounds play at once, never the same one twice.
+- `src/audio/play.ts` follows the state of the game (start, finish, water, pause), so the game itself knows little about sounds. Jokes at a crash and the like come only in Meme Mode, which is off at first; so is the music.
+- Dance: `src/audio/dance.ts`. A character puts itself in as `game.dance.dancer` with `startEmote(id, seconds)` and `stopEmote()`, and calls `dance.interrupted()` when the player walks on. The sound is unpacked first, then both start together.
+- Keys: 1 to 4 quick sounds, 9 stops all, 0 opens the sound board; all can be changed.
+
 ## Fast driving (v1.17.1, 2026-12-30)
 
 - Measured on the built game at real frame rate with the drawing left out and a processor made four times slower, 22 s at 120 km/h from Nizami street, three runs each: frames over 50 ms 16, 16, 19 before and 1, 3, 6 after; work in long stretches 1.4 to 1.8 s before and about 0.4 s after.

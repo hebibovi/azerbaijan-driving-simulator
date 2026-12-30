@@ -4,6 +4,7 @@ import { CHUNK, laneOffset, roadWidth, toWorld } from '../core/geo';
 import { tr } from '../core/i18n';
 import { kvGet, kvSet } from '../core/idb';
 import { getBytes } from '../core/net';
+import { audio, cues, dance, hornOf, slot } from '../audio/play';
 import { useStore, type Bench, type JobToast, type Toast } from '../core/store';
 import { Nav } from '../nav/client';
 import type { Route } from '../nav/graph';
@@ -73,7 +74,7 @@ const set = (p: Parameters<ReturnType<typeof useStore.getState>['set']>[0]) => u
 export class Game {
   post: Post; ladder: Ladder; mirror = new RoadMirror(); surround = new Surround(); private shot = 0; private roadUp = new THREE.Vector3(0, 1, 0); private roadAt = new THREE.Vector3();
   canvas = document.createElement('canvas'); renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam: THREE.PerspectiveCamera; P: Profile; mats: Materials; stream: Streamer; far: Far; farT: FarTerrain; water: ReturnType<typeof water>; sun: THREE.DirectionalLight;
-  car: Car; model: CarModel; traffic: Traffic; input: Input; sound = new Sound(); nav: Nav;
+  car: Car; model: CarModel; traffic: Traffic; input: Input; sound = new Sound(); /** a character that can dance puts itself in here as `dancer` */ readonly dance = dance; nav: Nav;
   route: Route | null = null; follow: Follower | null = null; dest: { x: number; z: number; name: string } | null = null; origin = { x: 0, z: 0 };
   private before: Save | null = null; private raf = 0; private last = 0; private sharp = new Sharpness(); private fresh = true; private frames = new Float32Array(240); private fi = 0; private fn = 0; private camMode = 0; private camP = new THREE.Vector3(); private camYaw = 0; /** due at once: the first frame already shows the saved hour and damage */ private hudT = 1; private perfT = 0; private saveT = 0; private adaptT = 0; private saveOn = false; private reroute = 0; private rerouting = false; private astray = 0; private dead = false; pendingSpawn: { x: number; z: number; yaw: number | null; min: number; lane?: boolean } | null = null; private menuT = 0; private lastRoad = { street: '', limit: 0 }; private benchS: { t: number; f: number[]; js: number[]; calls: number; tris: number; heap: number; built: number; km: number; n: number; dur: number } | null = null; private sky!: THREE.Mesh; people!: People; marks!: LandmarkView; private lift = 0.09; private camK = 1; private newSize = false; private hemi: THREE.HemisphereLight; private fx = new Effects(); hour = 9; private shownHour = -1; weather = new Weather(); private shownSky = [0, 0]; private haze0 = 0; private drops: Drops; private screen: Screen; /** hour the clock is hurrying to */ private goal: number | null = null; private seenAt = -1; signals = new Signals(); private lamps: PlayerLamps; /** the blades as the driver sees them */ private inside: Wipers; private cabin = new THREE.Group(); private neutralT = 0; private toastT = 0; /** the garage, only while it or the loading screen is open */ room: Showroom | null = null; /** part of the screen, in CSS pixels, that no garage panel covers */ stage: Stage | null = null; private roomN = 0; private wanted: Vehicle['model'] | null = null; private carRef: Vehicle['model'];
 
@@ -196,7 +197,7 @@ export class Game {
   private trimCars() { keepCars([this.carRef, ...TRAFFIC_CARS, ...[this.wanted, this.room?.ref].filter((k) => !!k)] as Vehicle['model'][]); }
   private hits: Hit[] = [];
   private onOnline = () => { this.stream.retryNow(); };
-  private onVis = () => { if (document.hidden) { this.input.clear(); this.save(); this.sound.suspend(); if (useStore.getState().phase === 'driving' && !this.benchS) this.pause(true); } else { this.last = performance.now(); this.fn = this.fi = 0; if (!useStore.getState().mute && useStore.getState().phase === 'driving') this.sound.start(); } };
+  private onVis = () => { if (document.hidden) { this.input.clear(); this.save(); this.sound.suspend(); if (useStore.getState().phase === 'driving' && !this.benchS) this.pause(true); } else { this.last = performance.now(); this.fn = this.fi = 0; this.sound.engine.wake(); } };
   resize = () => {
     const w = this.host.clientWidth || innerWidth, h = this.host.clientHeight || innerHeight, k = fullRatio(w, h, devicePixelRatio, this.P.maxPx) * this.sharp.scale;
     this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = this.fov = this.fov0 = w / h > 1.2 ? 60 : 75; this.cam.updateProjectionMatrix(); const px = (h * k) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); this.mats.glow.uniforms.uH.value = px; this.fx.setSize(px);
@@ -239,7 +240,7 @@ export class Game {
     if (!sky && (this.hour === this.shownHour || (c.len && this.goal === null && Math.abs(this.hour - this.shownHour) < 0.004))) return; S[0] = cloud; S[1] = fog; this.shownHour = this.hour; setHour(this.hour, cloud, fog); this.hemi.color.copy(light.sky); this.hemi.groundColor.copy(light.ground); this.hemi.intensity = light.fill; this.sun.color.copy(light.sun); this.sun.intensity = light.power; this.renderer.toneMappingExposure = light.exposure; this.stream.relight(); if (!this.P.shadows) this.sun.position.copy(light.dir);
   }
   action(a: Action | 'pause') {
-    const st = useStore.getState(), car = this.car, sig = this.signals; if (st.settings) { if (a === 'pause') set({ settings: false }); return; } if (a === 'perf') { set({ perfOpen: !st.perfOpen }); return; }
+    const st = useStore.getState(), car = this.car, sig = this.signals; if (st.settings) { if (a === 'pause') set({ settings: false }); return; } if (this.audible(a)) return; if (a === 'perf') { set({ perfOpen: !st.perfOpen }); return; }
     if (a === 'pause') { if (st.jobDone || st.tripDone || st.workDone || st.board) { set({ jobDone: null, tripDone: null, workDone: null, board: false }); this.pause(false); return; } if (st.map) set({ map: false }); else if (this.benchS) this.stopBench(); else if (st.phase === 'driving') this.pause(true); else if (st.phase === 'paused' && !st.result && !st.raceResult) this.pause(false); return; }
     if (st.phase !== 'driving' || this.benchS) return; if (this.lesson) { if (a === 'map' || a === 'autopilot' || a === 'station' || a === 'use' || (this.race && (a === 'time' || a === 'weather'))) return; if (a === 'reset') { this.lesson.reset(); return; } } if (st.autopilot && !st.map && DRIVING.has(a)) set({ autopilot: false }); if (a === 'map') { set({ map: !st.map }); return; } if (st.map) return;
     switch (a) {
@@ -249,6 +250,18 @@ export class Game {
       case 'lights': sig.lights(); break; case 'high': sig.beams(); break; case 'indL': sig.indicate(-1); this.sound.tick(true); break; case 'indR': sig.indicate(1); this.sound.tick(true); break; case 'hazard': sig.toggleHazard(); this.sound.tick(true); break; case 'wipers': sig.wipe(); break;
     }
     this.hudT = 1;   // show the new state now
+  }
+  private boardFrom = false; private honked = false;
+  /** Keys for sounds work in the menu, on the road and in the pause. */
+  private audible(a: Action | 'pause') {
+    const st = useStore.getState(); if (this.benchS || st.phase === 'loading') return false; if (a === 'sounds' || (a === 'pause' && st.sounds)) { this.board(!st.sounds); return true; }
+    if (a === 'hush') { dance.stop(); audio.stopAll(); return true; } const i = ['meme1', 'meme2', 'meme3', 'meme4'].indexOf(a); if (i >= 0) { void slot(i); return true; } return st.sounds;
+  }
+  /** The sound board; the road waits while it is open, and longer if `back` is false. */
+  board(on: boolean, back = true) { const st = useStore.getState(); if (on === st.sounds) return; if (on) { this.boardFrom = st.phase === 'driving'; if (this.boardFrom) this.pause(true); } set({ sounds: on }); if (!on && back && this.boardFrom && useStore.getState().phase === 'paused') this.pause(false); }
+  private honk(on: boolean) {
+    const id = hornOf(); this.sound.setHorn(on && !id); if (on && id && audio.state(id) === 'idle') void audio.play(id);
+    if (on && !this.honked && useStore.getState().audio.mode) { const { x, z } = this.car.s; if (this.people.all.some((w) => w.on && Math.hypot(w.x - x, w.z - z) < 14)) void cues.play('npcReact'); } this.honked = on;
   }
   onManual: (on: boolean) => void = (manual) => set({ manual });
   onWeather: (w: (typeof WEATHERS)[number]) => void = (weather) => set({ weather });
@@ -313,7 +326,7 @@ export class Game {
     this.water.mesh.position.x = v.x - O.x; this.water.mesh.position.z = v.z - O.z; this.water.u.uT.value = now / 1000; this.mats.time.value = (now / 1000) % 1000; this.water.u.uO.value.set(O.x % 60000, O.z % 60000);
     const room = st.garage || (st.phase === 'loading' && !st.benching) ? this.room : null; if (!room) this.camera(v, dt, st.phase, now); if (this.P.shadows) { const c = this.model.root.position, t = this.sun.target.position; t.copy(c);   // locked to the car: its shadow keeps the same texels, so the edge does not crawl
       this.sun.position.copy(light.dir).multiplyScalar(110).add(t); }
-    if (s.impact > 1.5) this.sound.hit(s.impact); s.impact = 0; if (!st.mute) { this.sound.update(this.car.speed, ctl.throttle, s.slip, !s.onRoad, driving, this.car.rpm); this.sound.rainfall(driving ? this.weather.rain : 0); this.sound.setHorn(driving && !st.map && !this.benchS && this.input.on('horn')); }
+    dance.step(st.phase === 'paused' ? 0 : dt); if (s.impact > 1.5) { this.sound.hit(s.impact); if (s.impact > 2.5) void cues.play(s.impact > 6 ? 'crash' : 'scrape'); } s.impact = 0; if (!st.mute) { this.sound.update(this.car.speed, ctl.throttle, s.slip, !s.onRoad, driving, this.car.rpm); this.sound.rainfall(driving ? this.weather.rain : 0); this.honk(driving && !st.map && !this.benchS && this.input.on('horn')); }
     if (!room) { this.cam.updateMatrixWorld(); this.traffic.draw(this.cam, O.x, O.z, standing(this.stream.slots.values(), s.x, s.z, O.x, O.z, 120 + TIERS[this.ladder.at].detail)); this.mirrored(sig.lit, stop); this.drops.update(st.phase === 'paused' ? 0 : dt, this.weather, this.cam, O.x, O.z); }
     // the menu covers the whole screen: twice a second is enough to keep the streets ready for the start
     if (st.phase === 'menu' && !st.garage) { if (now - this.idleAt < 500) return this.telemetry(dt, driving, now); this.idleAt = now; }
