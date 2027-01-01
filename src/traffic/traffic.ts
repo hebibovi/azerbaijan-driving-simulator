@@ -8,7 +8,7 @@ import type { Car } from '../vehicle/physics';
 import type { Ground } from '../world/ground';
 
 /** One slot of the pool. `s` is the middle of the car on its path. */
-interface Agent { on: boolean; kind: number; color: THREE.Color; taxi: boolean; path: Path; s: number; v: number; acc: number; /** share of the speed limit this driver uses */ zeal: number; x: number; y: number; z: number; yaw: number; pitch: number; steer: number; spin: number; /** seconds it has been standing, red lights not counted */ wait: number; /** held by a red light */ held: boolean; /** the junction this car has been let into: it drives on, the others wait */ go: Mark | null; blocked: number; /** the car in front */ by: Agent | null; /** two cars stood in each other's way and this one was picked to go first: the other one */ past: Agent | null; stun: number; brake: boolean; blink: -1 | 0 | 1; think: number; far: boolean; ob: Car['obstacles'][number][] }
+export interface Agent { on: boolean; kind: number; color: THREE.Color; taxi: boolean; /** a police car on its round */ police: boolean; path: Path; s: number; v: number; acc: number; /** share of the speed limit this driver uses */ zeal: number; x: number; y: number; z: number; yaw: number; pitch: number; steer: number; spin: number; /** seconds it has been standing, red lights not counted */ wait: number; /** held by a red light */ held: boolean; /** the junction this car has been let into: it drives on, the others wait */ go: Mark | null; blocked: number; /** the car in front */ by: Agent | null; /** two cars stood in each other's way and this one was picked to go first: the other one */ past: Agent | null; stun: number; brake: boolean; blink: -1 | 0 | 1; think: number; far: boolean; ob: Car['obstacles'][number][] }
 /** Anything on the road that a driver has to mind. The player has no path, only a direction. */
 interface Body { x: number; z: number; y: number; vx: number; vz: number; hx: number; hz: number; agent: Agent | null }
 const COLORS = [0xe9e9e6, 0x1b1d20, 0x8d9398, 0x7a1f1f, 0x24406b, 0xc9c2b2, 0x51575c, 0xf2f2f2];
@@ -19,7 +19,7 @@ const O: Spot = { x: 0, z: 0, tx: 0, tz: 0 }, Q: Spot = { x: 0, z: 0, tx: 0, tz:
 export class Traffic {
   /** The pool: slots, their paths and buffers are made once and reused. */
   agents: Agent[] = []; fleet: Fleet | null = null; group = new THREE.Group(); graph = new LaneGraph(); max = 4; /** share of the dry grip: drivers slow down and leave more room */ mu = 1; /** seconds, the clock of every traffic light */ time = 0; /** work done in the last update, for tests */ stats = { near: 0, far: 0, thoughts: 0 };
-  /** other things on or beside the road: cars that stand for now, and somebody on foot */ solids: readonly { x: number; y: number; z: number; yaw: number }[] = []; walker: { x: number; y: number; z: number; vx: number; vz: number } | null = null; private spare: Car['obstacles'][number][] = [];
+  /** other things on or beside the road: cars that stand for now, and somebody on foot */ solids: readonly { x: number; y: number; z: number; yaw: number }[] = []; walker: { x: number; y: number; z: number; vx: number; vz: number } | null = null; /** cars that follow no lane, with the speed they have */ loose: { x: number; y: number; z: number; yaw: number; vx: number; vz: number }[] = []; /** one in so many new cars is the police */ patrols = 0; /** the player ran into this car; the blow in m/s */ onKnock: ((a: Agent, ix: number, iz: number) => void) | null = null; private spare: Car['obstacles'][number][] = [];
   private parked: { x: number; y: number; z: number; yaw: number; kind: number; color: THREE.Color; ob: Car['obstacles'][number][] }[] = [];
   private spawnT = 0; private fill = 0; private tick = 0; private poses: Pose[] = []; private bodies: Body[] = []; private me: Body = { x: 0, z: 0, y: 0, vx: 0, vz: 0, hx: 0, hz: 0, agent: null };
   constructor(private ground: Pick<Ground, 'chunks' | 'height' | 'get'>, view: { cast: boolean; glow: THREE.ShaderMaterial } | null, private source: () => number = Math.random) {
@@ -30,8 +30,8 @@ export class Traffic {
   /** Start again from nothing with this source of chance: the same source gives the same traffic. */
   restart(source: () => number = Math.random) { this.source = source; this.clear(); this.time = this.spawnT = this.tick = 0; for (const a of this.agents) a.path = null as unknown as Path; }
   private slot(): Agent {
-    const hit = () => { a.stun = 3; a.v *= 0.3; }, ob = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit });
-    const a: Agent = { on: false, kind: 0, color: new THREE.Color(), taxi: false, path: null as unknown as Path, s: 0, v: 0, acc: 0, zeal: 1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, spin: 0, wait: 0, held: false, go: null, blocked: 0, by: null, past: null, stun: 0, brake: false, blink: 0, think: 0, far: false, ob: [ob(), ob()] }; return a;
+    const hit = (ix: number, iz: number) => { this.onKnock?.(a, ix, iz); a.stun = 3; a.v *= 0.3; }, ob = () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1.15, hit });
+    const a: Agent = { on: false, kind: 0, color: new THREE.Color(), taxi: false, police: false, path: null as unknown as Path, s: 0, v: 0, acc: 0, zeal: 1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, steer: 0, spin: 0, wait: 0, held: false, go: null, blocked: 0, by: null, past: null, stun: 0, brake: false, blink: 0, think: 0, far: false, ob: [ob(), ob()] }; return a;
   }
   /** The loaded map changed. */
   rebuild(later = false) { this.graph.rebuild(this.ground.chunks, later); }
@@ -51,7 +51,7 @@ export class Traffic {
       if (d < (from || (front > 0.4 ? 170 : 60)) || d > REACH || (l.road.cls > 5 && this.rnd() < 0.7) || this.agents.some((b) => b.on && Math.hypot(b.x - p.x, b.z - p.z) < 18)) continue;
       const c = d * (1.5 - front * 0.6); seen++; if (c < cost) { cost = c; best = { l, s, dir }; }
     }
-    if (!best) return; a.taxi = this.rnd() < 0.14; a.kind = a.taxi && pick.includes(3) ? 3 : pick[(this.rnd() * pick.length) | 0]; this.place(a, best.l, best.dir, best.s); const m = a.path.marks[0]; if (m) a.v = Math.min(a.v, Math.sqrt(4 * Math.max(0, m.s - a.s - NOSE)));   // slow enough to stop at a junction close by
+    if (!best) return; a.police = this.patrols > 0 && pick.includes(1) && Math.random() < this.patrols && !this.agents.some((b) => b.on && b.police); a.taxi = this.rnd() < 0.14; a.kind = a.taxi && pick.includes(3) ? 3 : pick[(this.rnd() * pick.length) | 0]; if (a.police) { a.kind = 1; a.taxi = false; } this.place(a, best.l, best.dir, best.s); if (a.police) a.color.setHex(0xf2f2f2); const m = a.path.marks[0]; if (m) a.v = Math.min(a.v, Math.sqrt(4 * Math.max(0, m.s - a.s - NOSE)));   // slow enough to stop at a junction close by
   }
   /** Cars that stand still for good, as solid as the others: x, z, yaw. */
   park(list: readonly (readonly [number, number, number])[]) { this.parked = list.map(([x, z, yaw], i) => ({ x, z, yaw, y: NaN, kind: [1, 3, 5][i % 3], color: new THREE.Color(COLORS[(i * 3 + 2) % COLORS.length]), ob: [-1.2, 1.2].map((e) => ({ x: x + Math.sin(yaw) * e, y: 0, z: z - Math.cos(yaw) * e, vx: 0, vz: 0, r: 1 })) })); }
@@ -65,6 +65,7 @@ export class Traffic {
     const target = Math.min(this.max, G.links.length > 60 ? this.max : G.links.length > 12 ? Math.ceil(this.max * 0.6) : Math.min(2, G.links.length)); let n = 0; for (const a of this.agents) if (a.on) n++; car.obstacles.length = 0;
     for (const p of this.parked) { const y = this.ground.height(p.x, p.z, Infinity); p.y = y; for (const b of p.ob) { b.y = y; car.obstacles.push(b); } }
     Object.assign(this.me, { x: c.x, z: c.z, y: c.y, vx: c.vx, vz: c.vz, hx: Math.sin(c.yaw), hz: -Math.cos(c.yaw) }); this.bodies.length = 0; this.bodies.push(this.me); const w = this.walker; if (w) this.bodies.push({ x: w.x, z: w.z, y: w.y, vx: w.vx, vz: w.vz, hx: 0, hz: 0, agent: null });
+    for (const q of this.loose) this.bodies.push({ x: q.x, z: q.z, y: q.y, vx: q.vx, vz: q.vz, hx: Math.sin(q.yaw), hz: -Math.cos(q.yaw), agent: null });
     this.solids.forEach((q, i) => { const hx = Math.sin(q.yaw), hz = -Math.cos(q.yaw); this.bodies.push({ x: q.x, z: q.z, y: q.y, vx: 0, vz: 0, hx, hz, agent: null }); for (const e of [-1.2, 1.2]) { const b = (this.spare[i * 2 + (e > 0 ? 1 : 0)] ??= { x: 0, y: 0, z: 0, vx: 0, vz: 0, r: 1 }); b.x = q.x + hx * e; b.y = q.y; b.z = q.z + hz * e; car.obstacles.push(b); } });
     for (const a of this.agents) if (a.on) { const hx = Math.sin(a.yaw), hz = -Math.cos(a.yaw); this.bodies.push({ x: a.x, z: a.z, y: a.y, vx: hx * a.v, vz: hz * a.v, hx, hz, agent: a }); }
     for (let i = 0; i < this.agents.length; i++) {
@@ -155,7 +156,7 @@ export class Traffic {
   /** The rear axles of the nearest moving cars. */
   wakes(x: number, z: number, r: number, n: number) { return this.agents.filter((a) => a.on && a.v > 5 && Math.hypot(a.x - x, a.z - z) < r).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n).map((a) => ({ x: a.x - Math.sin(a.yaw) * 1.45, y: a.y, z: a.z + Math.cos(a.yaw) * 1.45, yaw: a.yaw, v: a.v })); }
   draw(cam: THREE.Camera, ox: number, oz: number, still: Pose[] = []) {
-    this.poses.length = 0; const on = this.time % 0.8 < 0.45; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi, blink: on ? a.blink : 0 }); for (const p of this.parked) if (p.y === p.y) this.poses.push({ kind: p.kind, x: p.x - ox, y: p.y + 0.02, z: p.z - oz, yaw: p.yaw, pitch: 0, spin: 0, steer: 0, color: p.color, brake: false, taxi: false, blink: 0 }); for (const p of still) this.poses.push(p); this.fleet?.draw(this.poses, cam);
+    this.poses.length = 0; const on = this.time % 0.8 < 0.45; for (const a of this.agents) if (a.on) this.poses.push({ kind: a.kind, x: a.x - ox, y: a.y + 0.09, z: a.z - oz, yaw: a.yaw, pitch: a.pitch, spin: a.spin, steer: a.steer, color: a.color, brake: a.brake, taxi: a.taxi, police: a.police ? 1 : 0, blink: on ? a.blink : 0 }); for (const p of this.parked) if (p.y === p.y) this.poses.push({ kind: p.kind, x: p.x - ox, y: p.y + 0.02, z: p.z - oz, yaw: p.yaw, pitch: 0, spin: 0, steer: 0, color: p.color, brake: false, taxi: false, blink: 0 }); for (const p of still) this.poses.push(p); this.fleet?.draw(this.poses, cam);
   }
   dispose() { this.fleet?.dispose(); }
 }

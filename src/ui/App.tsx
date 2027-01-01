@@ -1,3 +1,4 @@
+import { LawHud, TicketCard } from './PoliceHud';
 import { Logo } from './Logo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { detect, type ProfileId } from '../core/config';
@@ -149,7 +150,7 @@ function Hud({ g, touch }: { g: Game; touch: boolean }) {
     {h.hasRoute && !b && !bay && <div className="sign" id="guide">{h.routing || !h.step ? <div><b>{t('rerouting')}</b></div> : <><TurnIcon s={h.step} />
       <div><b>{dist(h.turnIn)}</b><span>{say(lang, h.step)}</span>{h.then && <span className="then">{t('then')} <TurnIcon s={h.then} /></span>}<small>{dist(h.left)}, {dur(h.eta, t)}{ap ? ' · ' + keysFor(binds, 'autopilot') : ''}</small></div></>}</div>}
     {b > 0 && <div className="sign"><div><b>{t('benchRun')}</b><small>{Math.round(b * 100)}%</small></div></div>}
-    {!b && <MissionHud />}{!b && <TripHud />}{!b && <JobHud />}<MiniMap g={g} />{!b && <div className="purse"><SkyIcon k={h.sky} label={t(h.sky)} /><Purse /><time id="clock">{hhmm(h.hour)}</time></div>}
+    {!b && <MissionHud />}{!b && <TripHud />}{!b && <JobHud />}{!b && !lesson && <LawHud />}{!b && !lesson && <TicketCard />}<MiniMap g={g} />{!b && <div className="purse"><SkyIcon k={h.sky} label={t(h.sky)} /><Purse /><time id="clock">{hhmm(h.hour)}</time></div>}
     <div className="street">{h.drift ? <b>{t('drift')}</b> : h.street || (h.offroad && !bay ? t('offroad') : '')}</div>
     {!foot && <div className="gauge" role="img" aria-label={`${v} km/h`}><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" strokeDasharray={`${C} 999`} /><circle className={over ? 'v over' : 'v'} cx="64" cy="64" r="54" strokeDasharray={`${Math.min(1, v / 240) * C} 999`} /><circle className="rpm" cx="64" cy="64" r="46" strokeDasharray={`${h.rpm * 2 * Math.PI * 46 * 0.75} 999`} data-red={h.rpm > 0.93} /></svg><strong>{v}</strong><span>km/h <b id="gear" data-n={h.gear === 'N'}>{h.gear}</b></span>{h.limit > 0 && <em>{h.limit}</em>}</div>}{foot && !b && <FootHud g={g} touch={touch} />}
     {school && <LessonHud touch={touch} />}{race && <RaceHud touch={touch} />}

@@ -34,7 +34,7 @@ export class Owners {
   /** A car of the traffic pulls over to the kerb ahead of it. */
   arrive(solids: readonly Solid[], me: { x: number; z: number }, from = 22, to = 110): Owned | null {
     for (const a of this.traffic.agents) {
-      if (!a.on || a.v > 15 || a.stun > 0 || a.far) continue; const d = Math.hypot(a.x - me.x, a.z - me.z); if (d < from || d > to || a.path.turns.length && a.path.turns[0].a < a.s + 40) continue; const L = a.path.leg(a.s), s = a.s + 16 + a.v * 1.3, E = a.path.leg(s); if (E.way.link !== L.way.link || L.k !== 0 || L.way.link.ring) continue;
+      if (!a.on || a.police || a.v > 15 || a.stun > 0 || a.far) continue; const d = Math.hypot(a.x - me.x, a.z - me.z); if (d < from || d > to || a.path.turns.length && a.path.turns[0].a < a.s + 40) continue; const L = a.path.leg(a.s), s = a.s + 16 + a.v * 1.3, E = a.path.leg(s); if (E.way.link !== L.way.link || L.k !== 0 || L.way.link.ring) continue;
       a.path.at(s, O); const side = L.way.link.hw + 0.95 - offsetOf(L.way.link, 0), x = O.x - O.tz * side, z = O.z + O.tx * side, yaw = Math.atan2(O.tx, -O.tz); if (Math.hypot(x - me.x, z - me.z) < 9 || !free(this.ground, x, z, yaw, solids)) continue;
       const o = this.make(a.x, a.z, a.yaw, a.kind, a.color, a.taxi); o.y = a.y; o.does = 'arrive'; o.curve = curve(a.x, a.z, a.yaw, x, z, yaw); o.v = Math.max(3, a.v); o.pose.spin = a.spin; o.pose.blink = 1; a.on = false; return o;
     } return null;

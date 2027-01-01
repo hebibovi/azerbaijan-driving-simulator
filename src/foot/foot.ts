@@ -63,7 +63,7 @@ export class Foot {
     const { x, y, z } = this.w, st = useStore.getState(), own: { id: 'own' | VehicleId; x: number; y: number; z: number; yaw: number; name: string }[] = [{ ...this.g.car.s, id: 'own', name: vehicleOf(st.car).name }, ...st.yard.map((p) => ({ ...p, name: vehicleOf(p.id).name }))], m = nearest(own, x, y, z, REACH); if (m) return m.id === 'own' || this.models.has(m.id) ? { kind: 'own', id: m.id, name: m.name } : { kind: 'load', name: m.name };
     if (this.seizing) return { kind: 'load', name: '' };
     const name = (k: number) => vehicleOf(idOf(k)).name, n = nearest(this.owners.cars, x, y, z, REACH); if (n) { const o = n; return Owners.inside(o) || o.does === 'leaving' ? { kind: 'ask', name: name(o.pose.kind), go: () => this.ask(null, o) } : { kind: 'take', name: name(o.pose.kind), go: () => this.seizeOwned(o) }; }
-    const a = nearest(this.g.traffic.agents.filter((q) => q.on), x, y, z, REACH); if (a) return { kind: 'ask', name: name(a.kind), go: () => this.ask(a, null) };
+    const a = nearest(this.g.traffic.agents.filter((q) => q.on && !q.police), x, y, z, REACH); if (a) return { kind: 'ask', name: name(a.kind), go: () => this.ask(a, null) };
     const p = nearest(this.g.stood(x, z, 9), x, y, z, REACH); if (!p?.lot) return null; const lot = p.lot, i = p.at!, G = this.g.stream.ground; return { kind: 'take', name: name(p.kind), go: () => void this.seize({ kind: p.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw, color: p.color.clone(), gone: () => tow(lot, i, G.get(lot.cx, lot.cz)?.edges) }) };
   }
   /** Ask the driver to get out. Whoever sits in there does so, wherever the car is. */

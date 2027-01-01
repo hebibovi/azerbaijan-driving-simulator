@@ -25,12 +25,16 @@ import type { Stage } from '../foot/board';
 import type { Hero } from '../foot/figure';
 import type { Emote } from '../foot/rig';
 import type { Parked } from '../foot/yard';
+import type { Bill, Caught } from '../police/law';
+import type { PoliceView } from '../police/police';
+/** The last fine: from a camera, or from the police who caught the player. */
+export type Ticket = { n: number; paid: number } & ({ by: 'camera'; c: Caught } | { by: 'police'; b: Bill });
 /** The player outside the car: what the E key would do here, with which car. */
 export interface FootView { stage: Stage; prompt: '' | 'own' | 'load' | 'ask' | 'stop'; name: string; emote: Emote | null; speed: number }
 /** The challenge being driven. count: seconds to the start; score: the most that can still be reached; gate: the next checkpoint, gateIn seconds are left for it. */
 export interface RaceState { id: ChallengeId; count: number; seconds: number; metres: number; credit: number; score: number; kept: number; gate: number; gates: number; gateIn: number; mistakes: number; lost: boolean; note: Remark | null }
 export type RaceResult = Outcome & { place: number; best: boolean; coins: number };
-export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral' | 'noLesson' | 'found' | 'mWarn' | 'mLoaded' | 'mLeft' | 'byHand' | 'tripHand' | JobToast | 'jLeft' | 'sMissing' | 'sMuted' | 'sOff' | 'sLocked' | 'fNoCar' | 'fLoad' | 'fFail' | 'fTask' | 'fHalt' | 'fNoRoom' | 'fOutFirst';
+export type Toast = 'arrive' | 'water' | 'lowFuel' | 'noFuel' | 'repaired' | 'poor' | 'neutral' | 'noLesson' | 'found' | 'mWarn' | 'mLoaded' | 'mLeft' | 'byHand' | 'tripHand' | JobToast | 'jLeft' | 'sMissing' | 'sMuted' | 'sOff' | 'sLocked' | 'fNoCar' | 'fLoad' | 'fFail' | 'fTask' | 'fHalt' | 'fNoRoom' | 'fOutFirst' | 'pAway';
 export type JobToast = 'jLoaded' | 'jHanded' | 'jBoarded' | 'jWorked';
 /** How the order stands; `left` in metres, `doing` 0..1 of what has to be done at this stop. */
 export interface WorkView extends Work { left: number; here: boolean; doing: number }
@@ -47,10 +51,11 @@ interface S {
   /** the list of lessons is open */ school: boolean; lesson: LessonState | null; result: Result | null; /** best results per lesson */ learned: Progress;
   /** the list of highway challenges is open */ highway: boolean; race: RaceState | null; raceResult: RaceResult | null; records: Records;
   /** null in the driver's seat */ foot: FootView | null; /** the wheel of movements is open */ wheel: boolean; hero: Hero; /** people react to the player */ reacts: boolean; /** the player's cars that stand somewhere, without the one in use */ yard: Parked[];
+  /** the police after the player */ police: PoliceView | null; /** the speed camera ahead: metres, and whether the car is too fast for it */ radar: { d: number; limit: number; over: boolean } | null; ticket: Ticket | null;
   set: (p: Partial<S>) => void;
 }
 export const useStore = create<S>((set) => ({
   phase: 'boot', caps: null, profile: 'low', auto: true, lang: 'en', progress: 0, error: '', map: false, settings: false, perfOpen: false, mute: false, audio: newAudio(), sounds: false, online: true, ctxLost: false,
-  hud: { speed: 0, gear: 'D1', rpm: 0, lamps: { lights: false, high: false, left: false, right: false, hazard: false, wipers: 0, brake: false }, street: '', limit: 0, offroad: false, step: null, turnIn: 0, then: null, routing: false, left: 0, eta: 0, hasRoute: false, drift: false, fuel: 1, fuelAmt: 0, cond: 1, station: -1, pumping: false, hour: 9, sky: 'sunny' }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', binds: DEFAULTS, manual: false, clock: { at: 9, len: 24 }, weather: 'auto', car: 'e60', looks: {}, career: newCareer(), bonus: 0, garage: false, svc: {}, school: false, lesson: null, result: null, learned: {}, highway: false, race: null, raceResult: null, records: {}, foot: null, wheel: false, hero: 'roach', reacts: true, yard: [], log: newJournal(), found: '', trips: newTrips(), trip: null, tripDone: null, missions: newMissions(), run: null, jobDone: null, jobs: newJobs(), work: null, workDone: null, board: false,
+  hud: { speed: 0, gear: 'D1', rpm: 0, lamps: { lights: false, high: false, left: false, right: false, hazard: false, wipers: 0, brake: false }, street: '', limit: 0, offroad: false, step: null, turnIn: 0, then: null, routing: false, left: 0, eta: 0, hasRoute: false, drift: false, fuel: 1, fuelAmt: 0, cond: 1, station: -1, pumping: false, hour: 9, sky: 'sunny' }, perf: null, bench: null, benching: 0, navStage: 0, hasSave: false, autopilot: false, toast: '', binds: DEFAULTS, manual: false, clock: { at: 9, len: 24 }, weather: 'auto', car: 'e60', looks: {}, career: newCareer(), bonus: 0, garage: false, svc: {}, school: false, lesson: null, result: null, learned: {}, highway: false, race: null, raceResult: null, records: {}, foot: null, wheel: false, hero: 'roach', reacts: true, yard: [], log: newJournal(), found: '', trips: newTrips(), trip: null, tripDone: null, missions: newMissions(), run: null, jobDone: null, jobs: newJobs(), work: null, workDone: null, board: false, police: null, radar: null, ticket: null,
   set: (p) => set(p),
 }));

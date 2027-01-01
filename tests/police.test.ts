@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { roadWidth, toWorld } from '../src/core/geo';
+import { Chase } from '../src/police/chase';
+import { Eyes, FINE, HIDE, LEEWAY, RADARS, radarsNear, Wanted } from '../src/police/law';
+import { Police } from '../src/police/police';
+import { closest, way } from '../src/police/roads';
+import { JUNCTIONS, light } from '../src/traffic/signals';
+import { Traffic } from '../src/traffic/traffic';
+import { Car } from '../src/vehicle/physics';
+import { City, nav } from './city';
+
+const rng = (s: number) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+const go = (e: Eyes, x: number, z: number, h: number, kmh: number, time: number, from = -30, to = 30) => { let n = null; for (let d = from; d <= to; d += kmh / 3.6 / 60) { const r = e.look({ x: x + Math.sin(h) * d, z: z - Math.cos(h) * d, yaw: h, speed: kmh / 3.6 }, time); if (r) { expect(n).toBeNull(); n = r; } } return n as ReturnType<Eyes['look']>; };
+describe('red lights and cameras', () => {
+  const j = JUNCTIONS.reduce((a, b) => (Math.hypot(b.x, b.z) < Math.hypot(a.x, a.z) ? b : a)), q = j.stops[0], at = (c: string, more = 0) => { for (let t = 100; t < 200; t += 0.1) if (light(q.junction, q.phase, t) === c && light(q.junction, q.phase, t + 1.5) === c) return t + more; throw new Error(c); };
+  const right = { x: q.x - -Math.cos(q.h) * 2, z: q.z + Math.sin(q.h) * 2 };
+  it('over the line at red costs once; at green, at yellow, in the first moment of red or the other way nothing', () => {
+    expect(go(new Eyes(), right.x, right.z, q.h, 40, at('red', 1), -12, 3)).toMatchObject({ what: 'light', fine: FINE.light }); for (const c of ['green', 'yellow']) expect(go(new Eyes(), right.x, right.z, q.h, 40, at(c), -12, 3)).toBeNull(); expect(go(new Eyes(), right.x, right.z, q.h, 40, at('red', 0.05), -12, 3)).toBeNull(); expect(go(new Eyes(), right.x, right.z, q.h + Math.PI, 40, at('red', 1), -3, 12)?.what).not.toBe('light');
+  });
+  it('whoever stops at the line, or rolls a little over it, pays nothing', () => { expect(go(new Eyes(), right.x, right.z, q.h, 20, at('red', 1), -12, -1.6)).toBeNull(); });
+  it('a camera minds the limit and a little more; the fine grows with the speed', () => {
+    const r = RADARS.find((q) => Math.hypot(q.x, q.z) < 16000)!, H = r.oneway ? r.hw : r.hw / 2, x = r.x - -Math.cos(r.h) * H * 0.5, z = r.z + Math.sin(r.h) * H * 0.5; expect(go(new Eyes(), x, z, r.h, r.limit + LEEWAY, 0)).toBeNull(); const f = [15, 35, 55, 90].map((k) => go(new Eyes(), x, z, r.h, r.limit + k, 0)!); expect(f.map((q) => q.fine)).toEqual([100, 200, 350, 600]); expect(f[1]).toMatchObject({ what: 'speed', v: r.limit + 35, limit: r.limit });
+    expect(go(new Eyes(), x - -Math.cos(r.h) * 25, z + Math.sin(r.h) * 25, r.h, r.limit + 60, 0)).toBeNull(); const e = new Eyes(); e.look({ x: r.x - Math.sin(r.h) * 200, z: r.z + Math.cos(r.h) * 200, yaw: r.h, speed: 20 }, 0); expect(e.next!.radar).toBe(r); expect(e.next!.d).toBeCloseTo(200, 0); e.look({ x: r.x + Math.sin(r.h) * 20, z: r.z - Math.cos(r.h) * 20, yaw: r.h, speed: 20 }, 0); expect(e.next?.radar).not.toBe(r);
+  });
+  it('being put somewhere else is no offence', () => { const r = RADARS[0], e = new Eyes(); e.look({ x: r.x - Math.sin(r.h) * 90, z: r.z + Math.cos(r.h) * 90, yaw: r.h, speed: 60 }, 0); expect(e.look({ x: r.x + Math.sin(r.h) * 90, z: r.z - Math.cos(r.h) * 90, yaw: r.h, speed: 60 }, 0)).toBeNull(); });
+  it('every camera stands on a real main road with its real limit, clear of junctions', () => {
+    const g = nav(); g.add(gunzipSync(readFileSync('public/data/nav-c.bin'))); let n = 0; for (const r of RADARS) { if (Math.hypot(r.x, r.z) > 16000) continue; n++; const s = g.snap(r.x, r.z, 1000, 0, 0, (e) => g.cls[e] <= 3 && g.speed[e] === r.limit)!; expect(s.dist).toBeLessThan(3); expect(r.hw).toBeCloseTo(roadWidth(g.cls[s.edge], !!g.one[s.edge], false) / 2, 1); for (const j of JUNCTIONS) expect(Math.hypot(j.x - r.x, j.z - r.z)).toBeGreaterThan(70); } expect(n).toBeGreaterThan(80); expect(radarsNear(RADARS[3].x, RADARS[3].z, 50)).toContain(RADARS[3]);
+  });
+});
+describe('wanted', () => {
+  it('one fine brings nobody, several in a row do; it cools down with time', () => { const w = new Wanted(); w.add('light', false, 1, true); expect(w.stars).toBe(0); w.add('light', false, 1, true); w.add('light', false, 1, true); expect(w.stars).toBe(1); const q = new Wanted(); q.add('light'); for (let i = 0; i < 40; i++) q.step(1, false, false); q.add('light'); q.add('light'); expect(q.stars).toBe(0); });
+  it('a patrol that looks on comes at once; hitting somebody brings them too, and more for worse', () => { const a = new Wanted(); a.add('speed', true); expect([a.stars, a.mood]).toEqual([1, 'chase']); const b = new Wanted(); b.add('person'); expect(b.stars).toBe(1); b.add('person', false, 1.6); expect(b.stars).toBe(2); b.add('police'); b.add('police'); expect(b.stars).toBe(3); });
+  it('hiding long enough ends it, being seen starts the clock again', () => { const w = new Wanted(); w.add('person'); let r; for (let t = 0; t < 20; t += 0.1) r = w.step(0.1, false, false); expect([r, w.mood]).toEqual([null, 'called']); w.step(0.1, true, false); for (let t = 0; t < 8; t += 0.1) r = w.step(0.1, false, false); expect(r).toBeNull(); expect(w.mood).toBe('search'); expect(w.hide).toBe(HIDE[1] - 8); w.step(0.1, true, false); expect(w.mood).toBe('chase'); for (let t = 0; t < 30 && r !== 'away'; t += 0.1) r = w.step(0.1, false, false); expect(r).toBe('away'); expect([w.stars, w.heat, w.mood]).toEqual([0, 0, 'free']); });
+  it('standing next to them for three seconds is being caught: the bill lists everything, what a camera billed is not paid twice', () => { const w = new Wanted(); w.add('light', false, 1, true); w.add('person'); w.add('crash'); w.add('crash'); let r = null, t = 0; while (!r && t < 9) { r = w.step(0.1, true, true); t += 0.1; } expect(r).toBe('caught'); expect(t).toBeCloseTo(3, 0); const b = w.settle(); expect(b.fine).toBe(b.stars * FINE.star + FINE.person + 2 * FINE.crash); expect(b.list).toContainEqual({ what: 'crash', n: 2 }); expect(w.stars).toBe(0); w.add('crash', true); expect(w.stars).toBe(0); });
+});
+describe('the chase through the real city', () => {
+  const C = new City(), [X, Z] = toWorld(49.8365, 40.3713); let T: Traffic; beforeAll(() => { C.need(X, Z, 900); T = new Traffic(C.ground, null, rng(3)); T.rebuild(); T.max = 10; }, 90000);
+  it('finds a way along the streets that hangs together, and goes the right way round where it is not far', () => {
+    const R = rng(7), G = T.graph; let n = 0, far = 0; for (let i = 0; i < 40; i++) { const a = closest(G, X + (R() - 0.5) * 1200, Z + (R() - 0.5) * 1200), b = closest(G, X + (R() - 0.5) * 1200, Z + (R() - 0.5) * 1200); if (!a || !b) continue; const p = way(G, a, b, 0); if (!p) continue; n++; let L = 0; for (let k = 2; k < p.length; k += 2) { const d = Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]); L += d; far = Math.max(far, d); } expect(L).toBeLessThan(6000); } expect(n).toBeGreaterThan(25); expect(far).toBeLessThan(22);
+  });
+  const spot = () => { const q = closest(T.graph, X, Z, 200)!, P = q.link.road.pts; const i = 0; return { x: P[i] + q.link.ox, z: P[i + 1] + q.link.oz }; };
+  const run = (drive: ((t: number, c: Car) => void) | null, secs: number, offences: number, each?: (p: Police, c: Car, t: number) => void) => { const c = new Car(C.ground, () => 0), s = spot(); c.place(s.x, s.z, 0); T.clear(); const p = new Police(C.ground, T, rng(5)); let end = '', when = 0; p.onAway = () => (end ||= 'away'); p.onCaught = () => (end ||= 'caught'); const me = () => ({ x: c.s.x, y: c.s.y, z: c.s.z, yaw: c.s.yaw, vx: c.s.vx, vz: c.s.vz, foot: false }); p.update(1 / 30, c, me(), true); for (let i = 0; i < offences; i++) p.person(5); for (let t = 0; t < secs && !end; t += 1 / 30) { drive?.(t, c); if (!drive) c.update(1 / 30, { throttle: 0, brake: 0, steer: 0, hand: true }); T.update(1 / 30, c); p.update(1 / 30, c, me(), true); each?.(p, c, t); when = t; } return { end, when, p, c }; };
+  it('they come through the streets and catch a player who stays where they are', () => {
+    let wall = 0, n = 0, jump = 0; const was = new Map<object, { x: number; z: number }>(); const r = run(null, 90, 1, (p) => { for (const u of p.chase.units) { n++; const s = u.car.s, w = was.get(u); if (w) jump = Math.max(jump, Math.hypot(w.x - s.x, w.z - s.z)); was.set(u, { x: s.x, z: s.z }); if (C.ground.walls(s.x, s.z, 0.5, s.y, []).length) wall++; } }); console.log('caught after', r.when.toFixed(0), 's'); expect(r.end).toBe('caught'); expect(r.when).toBeGreaterThan(4); expect(jump).toBeLessThan(2.5); expect(wall / n).toBeLessThan(0.01); expect(r.p.chase.units.length).toBeGreaterThan(0);
+  }, 60000);
+  it('whoever gets out of their sight is free after a while, and the cars are gone', () => { const r = run((t, c) => { if (t > 6 && t < 6.04) { const s = spot(); c.place(s.x + 620, s.z + 420, 0); } }, 90, 1); console.log('away after', r.when.toFixed(0), 's'); expect(r.end).toBe('away'); r.p.update(1 / 30, r.c, { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, foot: false }, true); expect(r.p.chase.units.length).toBe(0); }, 60000);
+  it('three stars bring three cars, each with its own place; they never stand inside one another', () => { let most = 0, close = 9; run((_, c) => c.update(1 / 30, { throttle: 0, brake: 0, steer: 0, hand: true }), 40, 3, (p) => { p.wanted.held = 0; const U = p.chase.units; most = Math.max(most, U.length); for (let i = 0; i < U.length; i++) for (let k = 0; k < i; k++) close = Math.min(close, Math.hypot(U[i].car.s.x - U[k].car.s.x, U[i].car.s.z - U[k].car.s.z)); }); expect(most).toBe(3); expect(close).toBeGreaterThan(1.5); }, 60000);
+  it('the police count what the player rams, not what rams the player', () => { const c = new Car(C.ground, () => 0), s = spot(), q = new Chase(C.ground, T, rng(1)); let n = 0; q.onRam = () => n++; c.place(s.x, s.z, 0); const u = q.add(s.x, s.z - 3, 0); const me = { ...c.s, foot: false }; c.obstacles.length = 0; q.solid(c, me); const b = c.obstacles[1]; c.prev = { ...c.s, vz: 0 }; u.car.s.vz = 9; b.hit!(0, -9); expect(n).toBe(0); u.car.s.vz = 0; c.prev = { ...c.s, vz: -9 }; b.hit!(0, -9); expect(n).toBe(1); });
+});

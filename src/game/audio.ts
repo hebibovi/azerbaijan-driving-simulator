@@ -20,6 +20,14 @@ export class Sound {
   /** The indicator relay: up and down sound a little different. */
   tick(up: boolean) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = up ? 1900 : 1350; g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.025); o.connect(g).connect(this.master); o.start(); o.stop(t + 0.03); }
   hit(k: number) { const c = this.c; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.18); g.gain.setValueAtTime(Math.min(0.9, k * 0.09), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28); o.connect(g).connect(this.master); o.start(); o.stop(t + 0.3); }
+  private wail: { o: OscillatorNode; g: GainNode } | null = null;
+  /** A police siren, 0 far away .. 1 next to the player. Silence takes it down. */
+  siren(near: number) {
+    const c = this.c; if (!c) return; if (near <= 0) { if (this.wail) { const w = this.wail; this.wail = null; w.g.gain.setTargetAtTime(0, c.currentTime, 0.15); w.o.stop(c.currentTime + 1); } return; }
+    if (!this.wail) { const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.8; g.gain.value = 0; o.connect(f).connect(g).connect(this.master); o.start(); this.wail = { o, g }; } const t = c.currentTime, p = (t / 3.4) % 1, up = p < 0.5 ? p * 2 : 2 - p * 2, yelp = near > 0.75 ? (t * 3.2) % 1 : up; this.wail.o.frequency.setTargetAtTime(620 + 780 * yelp, t, 0.03); this.wail.g.gain.setTargetAtTime(0.02 + near * near * 0.16, t, 0.1);
+  }
+  /** The shutter of a speed camera. */
+  shutter() { this.thud(2600, 0.16, 0.03); setTimeout(() => this.thud(1800, 0.12, 0.05), 70); }
   setHorn(on: boolean) { const c = this.c; if (!c || on === this.horn.length > 0) return; if (on) for (const f of [392, 494]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = 0.06; o.connect(g).connect(this.master); o.start(); this.horn.push(o); } else { this.horn.forEach((o) => o.stop()); this.horn = []; } }
   /** A short knock of filtered tone: doors, steps. */
   private thud(f: number, g: number, len: number) { const c = this.c; if (!c) return; const o = c.createOscillator(), a = c.createGain(), t = c.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.45, t + len); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(a).connect(this.master); o.start(); o.stop(t + len + 0.02); }
@@ -30,5 +38,5 @@ export class Sound {
   chirp() { this.thud(1500, 0.12, 0.07); setTimeout(() => this.thud(1500, 0.12, 0.07), 130); }
   suspend() { this.engine.suspend(); }
   /** The context stays: another game picture may already use it. */
-  dispose() { this.setHorn(false); for (const s of this.made) { s.stop(); s.disconnect(); } this.made = []; if (this.c) this.master.disconnect(); this.c = null; }
+  dispose() { this.setHorn(false); this.siren(0); for (const s of this.made) { s.stop(); s.disconnect(); } this.made = []; if (this.c) this.master.disconnect(); this.c = null; }
 }
