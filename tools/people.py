@@ -258,16 +258,17 @@ def body(sex, age, weight, race='caucasian'):
         if k: o[f'macrodetails/{race}-{sex}-{a}'] = k; o.update({f'{U}{sex}-{a}-averagemuscle-{n}': k * q for n, q in w.items() if q})
     return o
 SK = 'skins/textures/'
+def brown(im): x = np.asarray(im).astype(float); l = x[..., :3].mean(-1, keepdims=True); x[..., :3] = np.clip(l * .62, 0, 200) * [.8, .56, .4]; return Image.fromarray(x.astype('u1'), 'RGBA')
 def walker(shape, skin, suit1, shoe, hr, brow, hk={}, **k): return dict(small=512, far=520, shape=shape, skin=SK + skin, tris=(620, 260, k.pop('legs', 120)), wear=[suit1, shoes(shoe, 220), hair(hr, k.pop('hair', 330), **hk), brows(brow), (*EYES[:3], 60, EYES[4])], **k)
 M4 = plain((0, 0, 1, .405)); M2 = plain((0, 0, 1, .41), (.74, .3, 1, 1)); F1 = plain((0, 0, 1, .42), (.7, .55, 1, 1))
 CAST.update({
     'p0': walker(body('male', .1, -.1), 'young_lightskinned_male_diffuse.png', suit('male_casualsuit04', CLOTH, 1000, paint=M4), 'shoes06', 'short03', 'eyebrow002'),
     'p1': walker(body('male', .45, .55), 'middleage_lightskinned_male_diffuse.png', suit('male_casualsuit02', CLOTH, 1000, paint=M2), 'shoes02', 'short04', 'eyebrow001'),
     'p2': walker(body('male', .25, -.3), 'young_lightskinned_male_diffuse3.png', suit('male_casualsuit03', CLOTH, 1100), 'shoes01', 'short04', 'eyebrow003'),
-    'p3': walker(body('male', .75, .35), 'old_lightskinned_male_diffuse2.png', suit('male_elegantsuit01', CLOTH, 1100), 'shoes04', 'short03', 'eyebrow002', dict(paint=grey)),
+    'p3': walker(body('male', .75, .35), 'old_lightskinned_male_diffuse.png', suit('male_elegantsuit01', CLOTH, 1100), 'shoes04', 'short03', 'eyebrow002', dict(paint=grey)),
     'p4': walker(body('female', .1, -.2), 'young_lightskinned_female_diffuse.png', suit('female_casualsuit01', CLOTH, 1000, paint=F1), 'shoes05', 'long01', 'eyebrow010', hair=420),
     'p5': walker(body('female', .5, .45), 'middleage_lightskinned_female_diffuse.png', suit('female_elegantsuit01', CLOTH, 1000), 'shoes03', 'ponytail01', 'eyebrow009', hair=420, legs=420),
-    'p6': walker(body('female', .25, .1), 'young_lightskinned_female_diffuse3.png', suit('female_sportsuit01', CLOTH, 1000, paint=F1), 'shoes06', 'bob02', 'eyebrow011', hair=420),
+    'p6': walker(body('female', .25, .1), 'young_lightskinned_female_diffuse3.png', suit('female_sportsuit01', CLOTH, 1000, paint=F1), 'shoes06', 'bob02', 'eyebrow011', dict(paint=brown), hair=420),
     'p7': walker(body('female', .8, .3), 'old_lightskinned_female_diffuse.png', suit('female_casualsuit01', CLOTH, 1000, paint=F1), 'shoes01', 'bob02', 'eyebrow010', dict(paint=grey), hair=420),
 })
 

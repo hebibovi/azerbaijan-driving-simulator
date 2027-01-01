@@ -22,10 +22,9 @@ export function tape(who: Body, p: Pick<Person, 'joints' | 'geo'>): Float32Array
 }
 /** Row of the tape, with the share of the next one behind the point. */
 export const frameOf = (c: ClipName, t: number) => { const [at, n] = START.get(c)!; return at + Math.min(0.9999, Math.max(0, t)) * n; };
-// what can have another colour: 1 shirt or jacket, 2 trousers, 3 hair. Read from the places in the picture (tools/people.py) and the bones
-function parts(p: Person) {
-  const U = p.geo.getAttribute('uv'), J = p.geo.getAttribute('skinIndex'), n = U.count, o = new Float32Array(n); for (let i = 0; i < n; i++) { const u = U.getX(i) * 1024, v = U.getY(i) * 1024, b = NAMES[J.getX(i)]; o[i] = u > 423 && v < 601 ? (/^(leg|shin|foot|hips)/.test(b) ? 2 : 1) : u > 423 && u < 769 && v > 600 && v < 945 ? 3 : 0; } return o;
-}
+// what can have another colour: 1 shirt or jacket, 2 trousers, 3 hair. Read from the places in the picture (tools/people.py): x and y in the part with the clothes, 0..1
+const LEGS: Record<WalkerCast, (x: number, y: number) => boolean> = { p0: (_, y) => y > 0.402, p1: (x, y) => y > 0.41 && x < 0.75, p2: (x, y) => y < 0.597 && x > 0.135 && x < 0.805, p3: () => false, p4: (x, y) => y > 0.415 && (x < 0.7 || y < 0.54), p5: (x, y) => y < 0.5 && x < 0.79, p6: (x, y) => y > 0.415 && (x < 0.7 || y < 0.54), p7: (x, y) => y > 0.415 && (x < 0.7 || y < 0.54) };
+function parts(k: WalkerCast, p: Person) { const U = p.geo.getAttribute('uv'), n = U.count, o = new Float32Array(n); for (let i = 0; i < n; i++) { const u = U.getX(i) * 1024, v = U.getY(i) * 1024; o[i] = u > 423 && v < 601 ? (LEGS[k]((u - 424) / 600, v / 600) ? 2 : 1) : u > 423 && u < 769 && v > 600 && v < 945 ? 3 : 0; } return o; }
 const hex = (l: number[]) => l.map((h) => new THREE.Color(h));
 /** Shirts that came without a colour get one of these; everything else is only shaded a little. */
 const SHIRT = hex([0x2f5673, 0x8c2f2b, 0xe4e0d6, 0x3a4250, 0x5d6b4a, 0xc49a4e, 0x6c4a6e, 0x9fb4c4, 0x25272d, 0x7f9a8a, 0xb5675a]), SHADE = hex([0xffffff, 0xd8d2c8, 0xb8bcc8, 0xf4e4d2, 0xa8a49c]), LEG = hex([0xffffff, 0xb4b4bc, 0x8a8a92, 0xe8d8c4, 0x70757f]), HAIR = hex([0xffffff, 0x8a7a70, 0xc8a890, 0x5c5450]), PLAIN = new Set<WalkerCast>(['p0', 'p1', 'p4', 'p6', 'p7']);
@@ -60,7 +59,7 @@ export class Crowd {
   load(base: string) { if (this.asked) return; this.asked = true; void (async () => { for (let i = 0; i < KINDS.length && !this.gone; i++) try { const p = personOf(KINDS[i]) ?? (await loadPerson(base, KINDS[i])); await new Promise((r) => setTimeout(r, 30)); if (!this.gone) this.make(i, p); } catch { this.asked = false; } })(); }
   /** Kinds that have arrived. */ get ready() { return this.lots.filter(Boolean).length; }
   private make(i: number, p: Person) {
-    if (this.lots[i]) return; const t = new THREE.DataTexture(tape(KINDS[i], p), NAMES.length * 3, ROWS, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; const part = new THREE.BufferAttribute(parts(p), 1), map = p.skin.map; this.junk.push(t);
+    if (this.lots[i]) return; const t = new THREE.DataTexture(tape(KINDS[i], p), NAMES.length * 3, ROWS, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; const part = new THREE.BufferAttribute(parts(KINDS[i], p), 1), map = p.skin.map; this.junk.push(t);
     const lot = (far: boolean): Lot => {
       const g = new THREE.InstancedBufferGeometry(), A = (n: number) => new THREE.InstancedBufferAttribute(new Float32Array(this.max * n), n).setUsage(THREE.DynamicDrawUsage); for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, p.geo.getAttribute(k)); g.setAttribute('bIdx', p.geo.getAttribute('skinIndex')); g.setAttribute('bW', p.geo.getAttribute('skinWeight')); g.setAttribute('part', part); g.setIndex(far && p.far ? new THREE.BufferAttribute(p.far, 1) : p.geo.index); g.instanceCount = 0;
       const L: Lot = { geo: g, pos: A(4), anim: A(4), top: A(3), leg: A(3), hair: A(3), n: 0, mesh: null as unknown as THREE.Mesh }; for (const [k, a] of [['iPos', L.pos], ['iAnim', L.anim], ['iTop', L.top], ['iLeg', L.leg], ['iHair', L.hair]] as const) g.setAttribute(k, a);
