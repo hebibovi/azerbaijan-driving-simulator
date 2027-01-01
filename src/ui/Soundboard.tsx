@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from '../core/store';
-import { audio, dance, hush, isDance, tell } from '../audio/play';
+import { audio, hush, tell } from '../audio/play';
 import { type Asset, type Cat, CATS } from '../audio/manifest';
 import { type AudioPrefs, SLOTS, wanted } from '../audio/settings';
 import { CAT, type SoundText, word } from '../audio/text';
@@ -32,7 +32,7 @@ function Bar({ id }: { id: string }) {
   const i = useRef<HTMLElement>(null), st = audio.state(id); useEffect(() => { const f = () => { if (i.current) i.current.style.transform = `scaleX(${Math.max(0, audio.position(id)) / (audio.length(id) || 1)})`; }; f(); if (st !== 'playing') return; const t = setInterval(f, 100); return () => clearInterval(t); }, [id, st]);
   return <span className="s-bar" aria-hidden="true"><i ref={i} /></span>;
 }
-function Card({ a, set, close }: { a: Asset; set: Save; close: () => void }) {
+function Card({ a, set }: { a: Asset; set: Save }) {
   const w = useW(), lang = useStore((s) => s.lang), p = useStore((s) => s.audio), st = audio.state(a.id), has = audio.has(a.id), mine = audio.mine.has(a.id), [bad, setBad] = useState<'' | 'big' | 'long' | 'bad'>(''), busy = st === 'playing' || st === 'paused', name = a.name[lang];
   const pick = async (f?: File) => { if (f) setBad(await audio.replace(a.id, f)); };
   return <li data-sound={a.id} data-state={has ? st : 'missing'}>
@@ -42,7 +42,6 @@ function Card({ a, set, close }: { a: Asset; set: Save; close: () => void }) {
     <div className="s-act"><button className="s-play" aria-label={`${w('play')}: ${name}`} title={w('play')} disabled={!has || st === 'loading'} hidden={st === 'playing'} onClick={() => { if (st === 'paused') audio.resume(a.id); else void audio.play(a.id).then(tell); }}><Ic d={PLAY} /></button>
       <button className="s-play" aria-label={`${w('pause')}: ${name}`} title={w('pause')} hidden={st !== 'playing'} onClick={() => audio.pause(a.id)}><Ic d={PAUSE} /></button>
       <button className="s-stop" aria-label={`${w('stop')}: ${name}`} title={w('stop')} disabled={st === 'idle'} onClick={() => audio.stop(a.id)}><Ic d={STOP} /></button>
-      {isDance(a.id) && dance.dancer && has && <button className="s-dance" onClick={() => { audio.stop(a.id); close(); dance.stop(); void dance.start('lulu', a.id); }}>{w('dance')}</button>}
       <Slide bare id={`own-${a.id}`} label={`${w('volOf')}: ${name}`} value={p.own[a.id] ?? 1} on={(v) => change(set, { own: { ...useStore.getState().audio.own, [a.id]: v } })} /></div>
     <details open={!has || undefined}><summary>{w('licence')}</summary><p>{mine ? w('yours') : a.license || '–'}</p><p>{w('local')}</p><label className="s-file"><input type="file" accept=".mp3,.ogg,.wav,audio/mpeg,audio/ogg,audio/wav" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />{w('add')}</label>{mine && <button onClick={() => { setBad(''); void audio.replace(a.id, null); }}>{w('remove')}</button>}</details>
     {bad && <p className="s-bad" role="alert">{w(bad)}</p>}
@@ -54,11 +53,11 @@ export function Soundboard({ set, close, keys }: { set: Save; close: () => void;
   const horns = all.filter((q) => q.id.startsWith('horn-')), blocked = mute ? 'isMuted' : wanted(a, tab) ? '' : 'isOff';
   return <section className="board" role="dialog" aria-modal="true" aria-label={w('title')} ref={box} tabIndex={-1}>
     <header className="s-top"><h1>{w('title')}</h1><div className="s-now" role="status" data-on={now.length > 0}>{now.length ? <><small>{w('now')}</small><b>{now[now.length - 1].name[lang]}</b></> : <small>{w('none')}</small>}</div>
-      <button id="stop-all" data-quiet aria-label={w('stopAll')} disabled={!now.length} onClick={() => hush}><Ic d={STOP} /><span>{w('stopAll')}</span></button><button id="board-close" onClick={close}>{w('close')}</button></header>
+      <button id="stop-all" data-quiet aria-label={w('stopAll')} disabled={!now.length} onClick={hush}><Ic d={STOP} /><span>{w('stopAll')}</span></button><button id="board-close" onClick={close}>{w('close')}</button></header>
     <div className="s-main"><nav role="tablist">{CATS.map((c) => <button key={c} role="tab" data-tab={c} aria-selected={tab === c} onClick={() => setTab(c)}>{w(CAT[c])}</button>)}</nav>
       {blocked && <p className="s-off" id="board-off">{w(blocked)} <button onClick={() => (mute ? set({ mute: false }) : change(set, tab === 'meme' ? { memes: true } : { characters: true }))}>{w('turnOn')}</button></p>}
       {!all.length && read && <p className="s-off">{w('failed')} <button onClick={load}>{w('retry')}</button></p>}
-      <ul data-quiet>{all.filter((q) => q.category === tab).map((q) => <Card key={q.id} a={q} set={set} close={close} />)}</ul></div>
+      <ul data-quiet>{all.filter((q) => q.category === tab).map((q) => <Card key={q.id} a={q} set={set} />)}</ul></div>
     <aside>
       <Switch id="board-mute" label={w('muteAll')} on={mute} set={(m) => set({ mute: m })} /><Slide id="board-master" label={w('master')} value={a.master} on={(v) => change(set, { master: v })} /><Slide id="board-cat" label={w(CAT[tab])} value={a.vol[tab]} on={(v) => level(set, tab, v)} />
       <Switch id="board-mode" label={w('mode')} hint={w('modeHint')} on={a.mode} set={(v) => change(set, { mode: v })} /><Switch id="board-start" label={w('start')} on={a.start} set={(v) => change(set, { start: v })} /><Switch id="board-enter" label={w('enter')} on={a.enter} set={(v) => change(set, { enter: v })} />

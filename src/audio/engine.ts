@@ -8,7 +8,7 @@ export type Why = 'done' | 'stopped';
 export interface PlayOptions { /** 0..1, on top of all settings */ gain?: number; rate?: number; loop?: boolean; onEnd?: (why: Why) => void }
 interface Voice { a: Asset; buf: AudioBuffer; src: AudioBufferSourceNode | null; g: GainNode; gain: number; /** when it began, on the clock of the context, less what was played before a pause */ from: number; /** seconds played before the pause, or -1 */ held: number; rate: number; loop: boolean; n: number; onEnd?: (why: Why) => void }
 export const MAX_VOICES = 12, /** unpacked sounds kept in memory */ KEEP = 6e6, MAX_FILE = 5e6, MAX_SECONDS = 60;
-const own = (id: string) => 'sound:' + id, /** files chosen in v1.18.0 and v1.19.0, by movement, and the sounds they belong to now */ BEFORE: Record<string, string> = { lululu: 'lulu', doctor: 'doctor', scream: 'panic', victory: 'celebrate', funny: 'funny', 'exit-song': 'exit' };
+const own = (id: string) => 'sound:' + id, /** files chosen in v1.18.0 and v1.19.0, by movement, and the sounds they belong to now */ BEFORE: Record<string, string> = { doctor: 'doctor', scream: 'panic', victory: 'celebrate', funny: 'funny' };
 /** The sounds the player has an own file for; files from before are moved over. One look at the names: reading every file took seconds on a busy computer. */
 async function kept(): Promise<Set<string>> {
   const k = new Set(((await kvKeys()) ?? []).map(String)), mine = new Set([...k].filter((n) => n.startsWith('sound:')).map((n) => n.slice(6)));

@@ -3,43 +3,6 @@
  "note": "Swap a file or point \"file\" to another one: no code has to change. mp3, ogg and wav work. \"available\": false shows the sound as missing.",
  "sounds": [
   {
-   "id": "lululu-viral",
-   "name": {
-    "az": "Lülülülü (videodakı səs)",
-    "en": "Lülülülü (sound of the video)"
-   },
-   "file": "meme/exit-song.mp3",
-   "category": "meme",
-   "seconds": 9.33,
-   "volume": 0.8,
-   "loop": false,
-   "repeat": "single",
-   "priority": 5,
-   "available": true,
-   "original": false,
-   "license": "From the video \"Lülülü doktor yok mu orjinal\"; supplied by the project owner, who states that they have permission to use it",
-   "credit": "YouTube, @izliyormusun"
-  },
-  {
-   "id": "lululu",
-   "name": {
-    "az": "Lülülülü (ADS-in öz səsi)",
-    "en": "Lülülülü (original ADS sound)"
-   },
-   "file": "meme/lululu.mp3",
-   "category": "meme",
-   "seconds": 6.0,
-   "volume": 0.9,
-   "loop": false,
-   "repeat": "single",
-   "priority": 5,
-   "available": true,
-   "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS",
-   "beat": 0.5
-  },
-  {
    "id": "laugh",
    "name": {
     "az": "Gülüş",
@@ -202,24 +165,6 @@
    "credit": "ADS"
   },
   {
-   "id": "exit-song",
-   "name": {
-    "az": "Maşından düşəndə (videodakı səs)",
-    "en": "Getting out (sound of the video)"
-   },
-   "file": "meme/exit-song.mp3",
-   "category": "meme",
-   "seconds": 9.33,
-   "volume": 0.8,
-   "loop": false,
-   "repeat": "single",
-   "priority": 4,
-   "available": true,
-   "original": false,
-   "license": "From the video \"Lülülü doktor yok mu orjinal\"; supplied by the project owner, who states that they have permission to use it",
-   "credit": "YouTube, @izliyormusun"
-  },
-  {
    "id": "car-hit",
    "name": {
     "az": "Maşın dəyəndə (videodakı «lülülü»)",
@@ -236,24 +181,6 @@
    "original": false,
    "license": "From the video \"Lülülü doktor yok mu orjinal\"; supplied by the project owner, who states that they have permission to use it",
    "credit": "YouTube, @izliyormusun"
-  },
-  {
-   "id": "exit-tune",
-   "name": {
-    "az": "Maşından düşmə melodiyası",
-    "en": "Tune on getting out"
-   },
-   "file": "meme/exit-tune.mp3",
-   "category": "meme",
-   "seconds": 7.68,
-   "volume": 0.8,
-   "loop": false,
-   "repeat": "single",
-   "priority": 4,
-   "available": true,
-   "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
   },
   {
    "id": "step",
@@ -626,10 +553,7 @@
   "click"
  ],
  "cues": {
-  "dance": [
-   "lululu-viral",
-   "lululu"
-  ],
+  "dance": [],
   "step": [
    "step"
   ],
@@ -704,10 +628,6 @@
   ],
   "funny": [
    "funny"
-  ],
-  "song": [
-   "exit-song",
-   "exit-tune"
   ],
   "hit": [
    "car-hit"

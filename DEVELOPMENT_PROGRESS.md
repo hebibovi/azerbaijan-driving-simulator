@@ -1,6 +1,11 @@
 # Development progress
 
-Updated 2026-12-30.
+Updated 2027-01-01.
+
+## The Lülülü only when the car hits something (v1.23.0, 2027-01-01)
+
+- At the owner's wish the sound is heard only when the car runs into something (`car-hit`). Gone: the song on getting out (`src/audio/song.ts`, `exit-song`, `exit-tune`), the recording and our own Lülülülü for the dance, on the sound board and on the first quick key. The dance stays and is silent; quick keys that held one of these sounds get the troll laugh or their first setting.
+- What the notes of earlier versions below say about these sounds is history.
 
 ## Hit sound, other people's cars, new figures (v1.21.0, 2026-12-30)
 

@@ -35,7 +35,7 @@ Job places: Overture Maps 2026-12-16.0 land use, from OpenStreetMap (ODbL).
 
 Filling station positions: AllThePlaces (CC0), from the station finders of Azpetrol and LUKOIL, via Overture Maps 2026-12-16.0.
 
-Sound on getting out of the car and of the Lülülülü dance (`public/assets/audio/meme/exit-song.mp3`): from the video "Lülülü doktor yok mu orjinal" (YouTube, @izliyormusun). Supplied by the project owner, who states that they have permission to use it. Not covered by any licence of this project.
+Sound when the car hits something (`public/assets/audio/meme/hit.mp3`): from the video "Lülülü doktor yok mu orjinal" (YouTube, @izliyormusun). Supplied by the project owner, who states that they have permission to use it. Not covered by any licence of this project.
 
 Surface pictures (`public/data/pbr-*.webp`): computed by `tools/pbr_textures.py`, no outside material.
 

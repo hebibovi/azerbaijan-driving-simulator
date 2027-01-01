@@ -42,18 +42,6 @@ def clap(): n = int(0.12 * SR); return noise(n, 900, 5000) * np.exp(-T(0.12) * 3
 def kick(): t = T(0.18); return np.sin(2 * np.pi * np.cumsum(50 + 110 * np.exp(-t * 34)) / SR) * np.exp(-t * 17)
 def midi(m): return 440 * 2 ** ((m - 69) / 12)
 
-def lululu():
-    # "Lü" on every quarter of a beat over a bouncing little tune of our own, 120 beats a minute, 12 beats
-    beat = 0.5; syl = beat / 4; L = 12 * beat; t = T(L); tune = [67, 67, 70, 67, 72, 70, 67, 65, 67, 70, 74, 72]
-    f = np.zeros(len(t)); lead = []
-    for i, m in enumerate(tune): f[int(i * beat * SR):int((i + 1) * beat * SR)] = midi(m)
-    k = int(0.03 * SR); f = np.convolve(np.pad(f, (k, k), 'edge'), np.ones(k) / k, 'same')[k:-k]; f *= 1 + 0.02 * np.sin(2 * np.pi * 6.2 * t)
-    p = (t % syl) / syl; o = np.clip(np.minimum(p / 0.34, 1), 0, 1); F = [VOWEL['l'][q] + (VOWEL['ü'][q] - VOWEL['l'][q]) * o for q in range(3)]
-    amp = (0.35 + 0.65 * o) * np.where(p > 0.9, 1 - (p - 0.9) * 4, 1) * env(len(t), 0.02, 0.12); hold = t > L - beat; amp = np.where(hold, env(len(t), 0, 0.25), amp); F = [np.where(hold, VOWEL['ü'][q], F[q]) for q in range(3)]
-    v = voice(f, F, amp); parts = [(0, v / np.abs(v).max() * 0.8)]
-    for b in range(12): parts.append((b * beat, kick() * 0.4)); parts.append((b * beat + beat / 2, clap() * 0.28))
-    for b, m in enumerate([43, 43, 48, 48, 46, 46, 43, 43, 48, 48, 50, 43]): parts.append((b * beat, tone(midi(m), 0.3, 'saw', bright=3) * 0.16))
-    return mix(L, *parts)
 def syllables(items, vowel, h=0.05, rough=0.0, small=1.12):
     out = []
     for at, s, f1, f2, g in items:
@@ -85,12 +73,6 @@ def enter(): return mix(.7, (0, boing(.3, 260, 480) * .6), (.38, pop(300)), (.42
 def leave(): return mix(.5, (0, pop(420)), (.14, boing(.3, 200, 420) * .6))
 def doctor(): return mix(1.7, *syllables([(0, .13, 250, 230, .9), (.19, .26, 300, 215, 1), (.7, .13, 250, 230, .9), (.89, .26, 300, 215, 1), (1.32, .3, 220, 330, .8)], 'o', .03))
 def funny(): return mix(1.2, (0, boing(.4, 200, 620) * .7), (.36, voice(curve(T(.3), [(0, 520), (.3, 300)]), mouth(T(.3), [(0, 'i'), (.3, 'o')]), env(len(T(.3)), .02, .15)) * .35), (.75, pop(600) * .8), (.9, pop(900) * .8))
-def song():   # a bass note and an answer above it, eight bars; the melody of v1.19.0
-    parts = []
-    for b, r in enumerate([0, -4, 5, -2, 0, -4, -5, 0]):
-        for k, (n, v) in enumerate(((r - 12, 'o'), (r + 4, 'a'), (r + 7, 'i'), (r + (2 if b % 2 else 9), 'a'))):
-            s = .23 if b == 7 and k == 3 else .18; t = T(s); f = 330 * 2 ** (n / 12); x = voice(curve(t, [(0, f), (s, f * (2 ** (2 / 12) if k == 3 else 1))]), [np.full(len(t), VOWEL[v][q]) for q in range(3)], env(len(t), .012, .06)); parts.append((b * .96 + k * .24, x / np.abs(x).max() * (.8 if k else 1)))
-    return mix(7.68, *parts)
 def idle1(): t = T(.75); return voice(curve(t, [(0, 300), (.35, 290), (.75, 470)]), mouth(t, [(0, 'm'), (.6, 'm'), (.75, 'u')]), env(len(t), .05, .15))
 def idle2(): t = T(.9); return voice(curve(t, [(0, 380), (.9, 250)]), mouth(t, [(0, 'u'), (.9, 'u')]), env(len(t), .03, .3) * (.45 + .55 * (np.sin(2 * np.pi * 24 * t) > -.2)), breath=.05)
 def chatter(seq, f=400, s=.11):
@@ -125,7 +107,7 @@ def menuloop():
     for i, m in enumerate([69, 72, 76, 72, 74, 72, 69, 67, 65, 69, 72, 69, 71, 69, 67, 65, 64, 67, 72, 76, 74, 72, 71, 67, 67, 71, 74, 71, 72, 71, 69, 67]): parts.append((i * b, tone(midi(m), .3, 'sine', .008, .2) * .22)); parts.append((i * b + b * .75, tone(midi(m), .14, 'sine', .008, .1) * .08))
     return mix(L, *parts)
 
-MADE = {'meme/lululu': lululu, 'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny, 'meme/exit-tune': song,
+MADE = {'meme/laugh': laugh, 'meme/scream': scream, 'meme/surprise': surprise, 'meme/cry': cry, 'meme/victory': victory, 'meme/fail': fail, 'meme/troll': troll, 'meme/doctor': doctor, 'meme/funny': funny,
         'character/step': step, 'character/run': run, 'character/jump': jump, 'character/land': land, 'character/enter': enter, 'character/exit': leave, 'character/idle1': idle1, 'character/idle2': idle2, 'character/talk': talk, 'character/npc': react,
         'vehicle/horn-duck': hornduck, 'vehicle/horn-clown': hornclown, 'vehicle/horn-goat': horngoat, 'vehicle/horn-cucaracha': cucaracha, 'vehicle/funny-start': funnystart, 'vehicle/boing': boing,
         'ui/click': click, 'ui/open': opened, 'ui/denied': denied, 'music/menu': menuloop}
