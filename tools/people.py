@@ -210,20 +210,20 @@ def figure(name, c):
         parts.append((m.v[p], put(uv), w, p, t, m.tris, 0))
     if name == 'h0': stethoscope(parts, A, J['steth'], worn[0].v)
     if 'small' in c: A.im = A.im.resize((c['small'], c['small']), Image.LANCZOS)
-    pack(name, parts, J, A)
-def pack(name, parts, J, A):
+    pack(name, parts, J, A, c.get('far', 0))
+def pack(name, parts, J, A, far=0):
     V, U, N, S, T, n0 = [], [], [], [], [], 0
     for q, uv, w, same, tri, tris, _ in parts:
         _, same = np.unique(same, return_inverse=True); n = normals(q, tri, same); tri = thin(q * .1, uv, n, tri, tris); used, tri = np.unique(tri, return_inverse=True); tri = tri.reshape(-1, 3); V.append(q[used]); U.append(uv[used]); N.append(n[used]); S.append(w[used]); T.append(tri + n0); n0 += len(used)
     V, U, N, S, T = map(np.concatenate, (V, U, N, S, T)); flip = np.array([-1, 1, -1.]); low = V[:, 1].min(); fix = lambda p: ((np.asarray(p) - [0, low, 0]) * .1) * flip; V = fix(V); N = N * flip; J = {k: fix(p) for k, p in J.items()}
     z = J['hips'][2]; V[:, 2] -= z; J = {k: p - [0, 0, z] for k, p in J.items()}; J['root'] = np.zeros(3); J['hips'][1] += .02
     for k in ('midL', 'midR', 'clawL', 'clawR', 'antL', 'antR', 'tipL', 'tipR'): J.setdefault(k, J[PARENT[k]] if PARENT[k] in J else J['head'])
-    write(name, V, U, N, S, T, J, A)
-def write(name, V, U, N, S, T, J, A):
+    write(name, V, U, N, S, T, J, A, thin(V, U, N, T, far) if far else None)
+def write(name, V, U, N, S, T, J, A, F=None):
     o = np.argsort(-S, 1)[:, :4]; w = np.take_along_axis(S, o, 1); w = w / w.sum(1, keepdims=True); w = np.round(w * 255).astype(int); w[:, 0] += 255 - w.sum(1); lo, hi = V.min(0), V.max(0); s = (hi - lo) / 65535
-    head = json.dumps(dict(n=len(V), t=len(T), lo=[round(float(x), 5) for x in lo], s=[float(f'{x:.6g}') for x in s], tall=round(float(V[S[:, NAMES.index('head')] > .9][:, 1].max()), 3), joints={k: [round(float(x), 4) for x in J[k]] for k in NAMES})).encode(); head += b' ' * (-(len(head) + 4) % 4)
+    head = json.dumps(dict(n=len(V), t=len(T), **({} if F is None else dict(far=len(F))), lo=[round(float(x), 5) for x in lo], s=[float(f'{x:.6g}') for x in s], tall=round(float(V[S[:, NAMES.index('head')] > .9][:, 1].max()), 3), joints={k: [round(float(x), 4) for x in J[k]] for k in NAMES})).encode(); head += b' ' * (-(len(head) + 4) % 4)
     b = len(head).to_bytes(4, 'little') + head + np.round((V - lo) / s).astype('<u2').tobytes()
-    b += b'\0' * (-len(b) % 4) + np.round(np.clip(U, 0, 1) * 65535).astype('<u2').tobytes() + np.concatenate([np.round(N * 127), np.zeros((len(N), 1))], 1).astype('i1').tobytes() + np.where(w > 0, o, 0).astype('u1').tobytes() + w.astype('u1').tobytes() + T.astype('<u2').tobytes()
+    b += b'\0' * (-len(b) % 4) + np.round(np.clip(U, 0, 1) * 65535).astype('<u2').tobytes() + np.concatenate([np.round(N * 127), np.zeros((len(N), 1))], 1).astype('i1').tobytes() + np.where(w > 0, o, 0).astype('u1').tobytes() + w.astype('u1').tobytes() + T.astype('<u2').tobytes() + (b'' if F is None else F.astype('<u2').tobytes())
     os.makedirs(OUT, exist_ok=True); open(OUT + name + '.bin', 'wb').write(b); A.im.save(OUT + name + '.webp', quality=86, method=6, exact=True); print(name, len(V), 'points', len(T), 'triangles', len(b), os.path.getsize(OUT + name + '.webp'), 'tall', V[:, 1].max().round(3), 'hips', J['hips'].round(3))
 
 MAN = {'macrodetails/caucasian-male-young': 1}
@@ -240,6 +240,36 @@ CAST = {
     'h2': dict(small=512, shape={'macrodetails/caucasian-male-old': .8, 'macrodetails/caucasian-male-young': .2}, skin='skins/textures/old_lightskinned_male_diffuse.png', tris=(1700, 900, 200), wear=[suit('male_elegantsuit01', CLOTH, 2200), shoes('shoes03', 700), hair('short01', 600, paint=grey), brows('eyebrow002'), EYES]),
     'h3': dict(small=512, shape={'macrodetails/caucasian-female-young': 1}, skin='skins/textures/young_lightskinned_female_diffuse2.png', tris=(1700, 900, 900), wear=[suit('female_elegantsuit01', CLOTH, 2000), shoes('shoes03', 700), hair('ponytail01', 900), brows('eyebrow010'), EYES]),
 }
+
+# ------------------------------------------------------------------ people on the pavements: fewer triangles, a second list of them for far away, and shirts without a colour of their own (the game gives them one)
+def plain(*rects):
+    """what is printed on a shirt goes, the folds stay; rects: x0, y0, x1, y1 of the shirt in the picture, from the top left"""
+    def f(im):
+        x = np.asarray(im).astype(float); H, W = x.shape[:2]
+        for a, b, c, d in rects:
+            q = x[int(b * H):int(d * H), int(a * W):int(c * W)]; r, g, l = q[..., 0], q[..., 2], q[..., :3].mean(-1); cloth = (g > r * 1.25) & (g > 40); m = np.median(l[cloth]) if cloth.any() else 128; k = np.where(cloth, np.clip(l / m, .6, 1.15), 1); q[..., :3] = (k * 208)[..., None]
+        return Image.fromarray(np.clip(x, 0, 255).astype('u1'), 'RGBA')
+    return f
+U = 'macrodetails/universal-'
+def body(sex, age, weight, race='caucasian'):
+    """weight -1 thin .. 1 heavy"""
+    w = {'averageweight': 1 - abs(weight), 'minweight' if weight < 0 else 'maxweight': abs(weight)}; o = {}
+    for a, k in (('young', 1 - age), ('old', age)):
+        if k: o[f'macrodetails/{race}-{sex}-{a}'] = k; o.update({f'{U}{sex}-{a}-averagemuscle-{n}': k * q for n, q in w.items() if q})
+    return o
+SK = 'skins/textures/'
+def walker(shape, skin, suit1, shoe, hr, brow, hk={}, **k): return dict(small=512, far=520, shape=shape, skin=SK + skin, tris=(620, 260, k.pop('legs', 120)), wear=[suit1, shoes(shoe, 220), hair(hr, k.pop('hair', 330), **hk), brows(brow), (*EYES[:3], 60, EYES[4])], **k)
+M4 = plain((0, 0, 1, .405)); M2 = plain((0, 0, 1, .41), (.74, .3, 1, 1)); F1 = plain((0, 0, 1, .42), (.7, .55, 1, 1))
+CAST.update({
+    'p0': walker(body('male', .1, -.1), 'young_lightskinned_male_diffuse.png', suit('male_casualsuit04', CLOTH, 1000, paint=M4), 'shoes06', 'short03', 'eyebrow002'),
+    'p1': walker(body('male', .45, .55), 'middleage_lightskinned_male_diffuse.png', suit('male_casualsuit02', CLOTH, 1000, paint=M2), 'shoes02', 'short04', 'eyebrow001'),
+    'p2': walker(body('male', .25, -.3), 'young_lightskinned_male_diffuse3.png', suit('male_casualsuit03', CLOTH, 1100), 'shoes01', 'short04', 'eyebrow003'),
+    'p3': walker(body('male', .75, .35), 'old_lightskinned_male_diffuse2.png', suit('male_elegantsuit01', CLOTH, 1100), 'shoes04', 'short03', 'eyebrow002', dict(paint=grey)),
+    'p4': walker(body('female', .1, -.2), 'young_lightskinned_female_diffuse.png', suit('female_casualsuit01', CLOTH, 1000, paint=F1), 'shoes05', 'long01', 'eyebrow010', hair=420),
+    'p5': walker(body('female', .5, .45), 'middleage_lightskinned_female_diffuse.png', suit('female_elegantsuit01', CLOTH, 1000), 'shoes03', 'ponytail01', 'eyebrow009', hair=420, legs=420),
+    'p6': walker(body('female', .25, .1), 'young_lightskinned_female_diffuse3.png', suit('female_sportsuit01', CLOTH, 1000, paint=F1), 'shoes06', 'bob02', 'eyebrow011', hair=420),
+    'p7': walker(body('female', .8, .3), 'old_lightskinned_female_diffuse.png', suit('female_casualsuit01', CLOTH, 1000, paint=F1), 'shoes01', 'bob02', 'eyebrow010', dict(paint=grey), hair=420),
+})
 
 # ------------------------------------------------------------------ the cockroach: a human body, a shell, a belly in rings and a round head
 def ramp(im, lo, hi, gain=1.6, soft=0):

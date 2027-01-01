@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAST, type Cast } from './people';
+import { type Body, SIZE } from './people';
 
 /** The one skeleton every figure uses, so that every clip fits every figure: which bone hangs on which. Where the joints are comes with each figure (people.ts). Feet at 0, looking towards -z, right is +x. The order is the one of tools/people.py. */
 export const BONES = {
@@ -27,6 +27,11 @@ const blend = (a: Pose, b: Pose, t: number): Pose => { const turn: Pose['turn'] 
 const keys = (t: number, ...k: [number, Pose][]): Pose => { let i = 0; while (i < k.length - 2 && t > k[i + 1][0]) i++; return blend(k[i][1], k[i + 1][1], ease((t - k[i][0]) / (k[i + 1][0] - k[i][0]))); };
 const STAND: Pose = { turn: { armL: [0.05, 0, -0.14], armR: [0.05, 0, 0.14], foreL: [0.2, 0, 0], foreR: [0.2, 0, 0], midL: [0.3, 0, -0.5], midR: [0.3, 0, 0.5], clawL: [0.9, 0, 0.3], clawR: [0.9, 0, -0.3], ...feelers(0, 0), ...lids(OPEN) } };
 
+/** lying on the back, lying on the face, and bent down on the way up */
+const BACK: Pose = { turn: { ...STAND.turn, hips: [1.5, 0, 0.06], chest: [0.05, 0, 0], head: [0.05, 0.45, 0], armL: [0.1, 0, -1.25], foreL: [0.5, 0, 0], armR: [0.1, 0, 0.85], foreR: [0.9, 0, 0.2], legL: [0.55, 0, -0.2], shinL: [-0.95, 0, 0], legR: [0.06, 0, 0.22], shinR: [-0.08, 0, 0], footL: [-0.3, 0, 0], footR: [-0.5, 0, 0.3], ...lids(0.3) }, at: [0, -0.74, 0], size: { mouth: [1, 0.8, 1] } };
+const FRONT: Pose = { turn: { ...STAND.turn, hips: [-1.5, 0, 0], chest: [-0.02, 0, 0], head: [0.1, 1.05, 0], armL: [0.15, 0, -2.0], foreL: [0.1, 0, -0.7], armR: [0.1, 0, 0.7], foreR: [0.25, 0, 0.5], legL: [-0.04, 0, -0.2], shinL: [-0.12, 0, 0], legR: [0.1, 0, 0.35], shinR: [-0.55, 0, 0.2], footL: [-0.9, 0, 0], footR: [-0.8, 0, 0], ...lids(0.3) }, at: [0, -0.74, 0], size: { mouth: [1, 0.8, 1] } };
+const CROUCH: Pose = { turn: { ...STAND.turn, hips: [-0.75, 0, 0], head: [0.4, 0, 0], legL: [1.95, 0, -0.1], shinL: [-1.9, 0, 0], footL: [0.7, 0, 0], legR: [1.55, 0, 0.12], shinR: [-1.9, 0, 0], footR: [0.6, 0, 0], armL: [1.1, 0, -0.1], armR: [0.7, 0, 0.3], foreL: [0.3, 0, 0], foreR: [0.6, 0, 0] }, at: [0, -0.38, 0] };
+
 export const CLIPS = {
   idle: { sec: 4, loop: true, at: (t) => { const b = S(t * TAU), q = S(t * TAU * 2); return { turn: { ...STAND.turn, spine: [0.02 * b, 0, 0], chest: [0.02 * b, 0, 0], head: [0, 0.18 * b, 0], armL: [0.05, 0, -0.14 - 0.02 * b], armR: [0.05, 0, 0.14 + 0.02 * b], ...feelers(0.1 * q, 0.12 * b), ...lids(blink(t, 0.4) === 0 || blink(t, 0.86) === 0 ? 0 : OPEN), ...look(0.3 * b) }, at: [0, 0.006 * b, 0] }; } },
   /** scratches its head, looks left and right, then a shimmy */
@@ -48,6 +53,12 @@ export const CLIPS = {
   sit: { sec: 5, loop: true, at: (t) => { const b = S(t * TAU); return { ...SEAT, turn: { ...SEAT.turn, head: [-0.05, 0.12 * S(t * TAU * 2), 0], chest: [-0.05 + 0.015 * b, 0, 0], ...lids(blink(t, 0.3)), ...look(0.35 * S(t * TAU * 2)) } }; } },
   /** steps back with both hands up */
   shock: { sec: 0.9, loop: true, at: (t) => { const s = S(t * TAU * 3); return { turn: { ...squat(0.2), hips: [0.18, 0, 0], head: [0.1, 0, 0.05 * s], armL: [1.4, 0, -0.35], foreL: [1.1 + 0.15 * s, 0, 0], armR: [1.4, 0, 0.35], foreR: [1.1 - 0.15 * s, 0, 0], ...lids(WIDE) }, at: [0, sink(0.2), 0], size: say(1.8) }; } },
+  /** knocked over by a car: backwards, onto the back */
+  fallB: { sec: 0.75, loop: false, at: (t) => keys(t, [0, STAND], [0.4, { turn: { ...STAND.turn, hips: [0.75, 0, 0.1], chest: [-0.3, 0, 0], head: [-0.3, 0, 0], armL: [1.3, 0, -0.9], armR: [1.5, 0, 0.8], foreL: [0.6, 0, 0], foreR: [0.5, 0, 0], legL: [0.9, 0, -0.1], shinL: [-0.9, 0, 0], legR: [0.5, 0, 0.15], shinR: [-0.5, 0, 0], ...lids(WIDE) }, at: [0, -0.25, 0], size: say(1.6) }], [1, BACK]) },
+  /** the same forwards, onto the face */
+  fallF: { sec: 0.75, loop: false, at: (t) => keys(t, [0, STAND], [0.4, { turn: { ...STAND.turn, hips: [-0.75, 0, 0.1], chest: [0.3, 0, 0], head: [0.4, 0, 0], armL: [1.9, 0, -0.5], armR: [2.1, 0, 0.5], legL: [-0.5, 0, 0], shinL: [-0.6, 0, 0], legR: [0.3, 0, 0], shinR: [-0.9, 0, 0], ...lids(WIDE) }, at: [0, -0.25, 0], size: say(1.6) }], [1, FRONT]) },
+  riseB: { sec: 2.2, loop: false, at: (t) => keys(t, [0, BACK], [0.3, { turn: { ...STAND.turn, hips: [0.45, 0, 0], spine: [-0.35, 0, 0], chest: [-0.35, 0, 0], head: [-0.3, 0, 0], armL: [-0.75, 0, -0.45], armR: [-0.75, 0, 0.45], legL: [1.5, 0, -0.15], shinL: [-1.1, 0, 0], legR: [1.2, 0, 0.15], shinR: [-0.6, 0, 0] }, at: [0, -0.68, 0] }], [0.62, CROUCH], [1, STAND]) },
+  riseF: { sec: 2.2, loop: false, at: (t) => keys(t, [0, FRONT], [0.35, { turn: { ...STAND.turn, hips: [-1.15, 0, 0], head: [0.4, 0, 0], armL: [1.25, 0, -0.1], armR: [1.25, 0, 0.1], legL: [1.1, 0, -0.05], shinL: [-1.5, 0, 0], legR: [1.2, 0, 0.05], shinR: [-1.6, 0, 0], footL: [-0.6, 0, 0], footR: [-0.6, 0, 0] }, at: [0, -0.4, 0] }], [0.66, CROUCH], [1, STAND]) },
 } as const satisfies Record<string, { sec: number; loop: boolean; at: (t: number) => Pose }>;
 export type ClipName = keyof typeof CLIPS;
 /** What the player can call up from the wheel. */
@@ -57,10 +68,10 @@ export type Emote = (typeof EMOTES)[number];
 /** The clips are written for legs of this length. */
 const LEG = 0.78, made = new Map<string, THREE.AnimationClip>();
 /** What a pose means for the bones of a figure: the mouth is a jaw that drops, and the lids of a human move a little where the big eyes of the cockroach are covered by half a ball. */
-const turnOf = (who: Cast, b: Bone, p: Pose): readonly [number, number, number] => { const t = p.turn[b] ?? [0, 0, 0]; if (b === 'mouth') return [-0.19 * Math.max(0, (p.size?.mouth?.[1] ?? 0.3) - 0.3), 0, 0]; if (who === 'roach') return t; if (b === 'lidL' || b === 'lidR') return [(t[0] - OPEN) * 0.22, 0, 0]; if (b === 'eyeL' || b === 'eyeR') return [t[0] * 0.6, t[1] * 0.6, 0]; return t; };
+const turnOf = (who: Body, b: Bone, p: Pose): readonly [number, number, number] => { const t = p.turn[b] ?? [0, 0, 0]; if (b === 'mouth') return [-0.19 * Math.max(0, (p.size?.mouth?.[1] ?? 0.3) - 0.3), 0, 0]; if (who === 'roach') return t; if (b === 'lidL' || b === 'lidR') return [(t[0] - OPEN) * 0.22, 0, 0]; if (b === 'eyeL' || b === 'eyeR') return [t[0] * 0.6, t[1] * 0.6, 0]; return t; };
 /** The clip as three.js plays it: made once for each kind of figure. */
-export function clip(name: ClipName, who: Cast): THREE.AnimationClip {
-  const id = who + name, old = made.get(id); if (old) return old; const c = CLIPS[name] as { sec: number; loop: boolean; at: (t: number) => Pose }, n = Math.max(8, Math.round(c.sec * 24)), at = Array.from({ length: n + 1 }, (_, i) => i / n), poses = at.map((t) => c.at(c.loop && t === 1 ? 0 : t)), T = at.map((t) => t * c.sec), tracks: THREE.KeyframeTrack[] = [], e = new THREE.Euler(), q = new THREE.Quaternion(), H = CAST[who].hips, k = (H - 0.1) / LEG;
+export function clip(name: ClipName, who: Body): THREE.AnimationClip {
+  const id = who + name, old = made.get(id); if (old) return old; const c = CLIPS[name] as { sec: number; loop: boolean; at: (t: number) => Pose }, n = Math.max(8, Math.round(c.sec * 24)), at = Array.from({ length: n + 1 }, (_, i) => i / n), poses = at.map((t) => c.at(c.loop && t === 1 ? 0 : t)), T = at.map((t) => t * c.sec), tracks: THREE.KeyframeTrack[] = [], e = new THREE.Euler(), q = new THREE.Quaternion(), H = SIZE[who].hips, k = (H - 0.1) / LEG;
   for (const b of NAMES) { if (b === 'mouth' || poses.some((p) => p.turn[b])) tracks.push(new THREE.QuaternionKeyframeTrack(b + '.quaternion', T, poses.flatMap((p) => q.setFromEuler(e.set(...(turnOf(who, b, p) as [number, number, number]))).toArray())));
     if (b === 'steth') tracks.push(new THREE.VectorKeyframeTrack(b + '.scale', T, poses.flatMap((p) => [...(p.size?.steth ?? [0.001, 0.001, 0.001])]))); }
   tracks.push(new THREE.VectorKeyframeTrack('hips.position', T, poses.flatMap((p) => { const a = p.at ?? [0, 0, 0]; return [a[0], H + a[1] * k, a[2]]; }))); const out = new THREE.AnimationClip(name, c.sec, tracks); made.set(id, out); return out;

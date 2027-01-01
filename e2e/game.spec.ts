@@ -496,7 +496,7 @@ test.describe('jobs on a phone', () => { for (const [w, h] of [[390, 844], [844,
 test('street scene: people and trees are drawn, no shader fails, by day and by night', async ({ page }) => {
   const bad: string[] = []; page.on('console', (m) => { if (m.type() === 'error' && /shader|WebGL/i.test(m.text())) bad.push(m.text().slice(0, 200)); });
   await page.goto('/'); await page.click('#free-drive'); await page.click('#start-drive'); await page.waitForSelector('.gauge', { timeout: 60000 });
-  await page.waitForFunction(() => { const g = (window as any).__ads; g.onTime(12); return !g.pendingSpawn && g.people.all.filter((w: any) => w.on).length > 3 && g.people.mesh.visible && g.stream.close.some((m: any) => m.count > 0); }, null, { timeout: 60000 });
+  await page.waitForFunction(() => { const g = (window as any).__ads; g.onTime(12); return !g.pendingSpawn && g.people.all.filter((w: any) => w.on).length > 3 && g.people.crowd.ready === 8 && g.people.crowd.group.children.some((m: any) => m.visible) && g.stream.close.some((m: any) => m.count > 0); }, null, { timeout: 60000 });
   for (const h of [18.7, 23]) { await page.evaluate((h) => (window as any).__ads.onTime(h), h); await page.waitForTimeout(1200); }
   expect(bad).toEqual([]);
 });
