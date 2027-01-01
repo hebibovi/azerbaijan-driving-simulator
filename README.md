@@ -1,4 +1,6 @@
-# Azerbaijan Driving Simulator
+# Abşeron GT
+
+(Called Azerbaijan Driving Simulator, ADS, before version 1.23.0.)
 
 A browser driving game on the real road network of Baku and the rest of Azerbaijan. React, TypeScript, Vite, Three.js (WebGL 2), Zustand. No game engine, no remote map API, no paid service.
 

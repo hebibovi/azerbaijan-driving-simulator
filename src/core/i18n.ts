@@ -1,6 +1,6 @@
 export type Lang = 'az' | 'en';
 const T = {
-  title: ['Azərbaycan Sürücülük Simulyatoru', 'Azerbaijan Driving Simulator'], tagline: ['Bakının real küçələri. Quraşdırma yoxdur.', 'The real streets of Baku. Nothing to install.'],
+  title: ['Abşeron GT', 'Abşeron GT'], tagline: ['Bakının real küçələri. Quraşdırma yoxdur.', 'The real streets of Baku. Nothing to install.'],
   free: ['Sərbəst sürüş', 'Free Drive'], cont: ['Davam et', 'Continue'], from: ['Haradan başlayaq', 'Start from'], quality: ['Qrafika', 'Graphics'], low: ['Aşağı', 'Low'], medium: ['Orta', 'Medium'], high: ['Yüksək', 'High'], rec: ['tövsiyə olunur', 'recommended'],
   loading: ['Yollar yüklənir', 'Loading streets'], resume: ['Davam et', 'Resume'], paused: ['Fasilə', 'Paused'], menu: ['Əsas menyu', 'Main menu'], settings: ['Ayarlar', 'Settings'], map: ['Xəritə', 'Map'], close: ['Bağla', 'Close'], sound: ['Səs', 'Sound'], on: ['Açıq', 'On'], off: ['Bağlı', 'Off'], lang: ['Dil', 'Language'],
   search: ['Şəhər, rayon və ya küçə axtar', 'Search a city, district or street'], pick: ['Təyinat seçmək üçün xəritəyə klikləyin', 'Click the map to choose a destination'], drive: ['Marşrutla sür', 'Drive this route'], clear: ['Marşrutu sil', 'Clear route'], here: ['Bura keç', 'Jump here'], noroute: ['Bu nöqtəyə yol tapılmadı', 'No road route to that point'], routing: ['Marşrut hesablanır', 'Finding route'], min: ['dəq', 'min'], h: ['saat', 'h'],

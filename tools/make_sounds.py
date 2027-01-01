@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes every original ADS sound by calculation (numpy) and packs it with ffmpeg. No recording and no outside material goes in.
+"""Makes every original Abşeron GT sound by calculation (numpy) and packs it with ffmpeg. No recording and no outside material goes in.
 Run: python3 tools/make_sounds.py [id ...]   Then check public/assets/audio/manifest.json: the lengths there are written by this script."""
 import json, os, subprocess, sys, zlib
 import numpy as np

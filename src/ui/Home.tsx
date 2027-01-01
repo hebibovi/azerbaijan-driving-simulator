@@ -1,3 +1,4 @@
+import { Logo } from './Logo';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Key } from '../core/i18n';
 import { kvSet } from '../core/idb';
@@ -74,7 +75,7 @@ export function Home({ g, place, pick, enter, garage, touch, options, first, job
   return <main className="home" data-view={view}>
     <div className="h-bg" style={{ backgroundImage: `url(${hero})` }} />
     <header className="h-top">
-      <h1 className="h-logo" aria-label={t('title')}><svg viewBox="0 0 74 44" aria-hidden="true"><path d="M0 44L26 4h9L9 44z" /><path d="M16 44L42 4h9L25 44z" /><path d="M32 44L58 4h9L41 44z" /></svg><b>ADS</b><span>AZERBAIJAN<br />DRIVING SIMULATOR</span></h1>
+      <h1 className="h-logo" aria-label={t('title')}><Logo /></h1>
       <nav>{nav.map(([v, k, n]) => <button key={v} id={v === 'garage' ? 'open-garage' : `nav-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => (v === 'garage' ? garage() : go(v))}><I k={k} />{n}</button>)}</nav>
       <div className="h-me"><button id="player" aria-label={`${name}, ${t('lvl')} ${r.level}`} onClick={() => go('career')}><span className="face"><I k="user" /></span><span><b>{name}</b><small>Level {r.level}</small><i><i style={{ transform: `scaleX(${r.share})` }} /></i></span></button><span className="cash"><Coins n={coins} id="menu-coins" /><button aria-label={t('balance')} onClick={() => go('career')}><I k="plus" /></button></span></div>
     </header>

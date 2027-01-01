@@ -23,8 +23,8 @@
   {
    "id": "lululu",
    "name": {
-    "az": "Lülülülü (ADS-in öz səsi)",
-    "en": "Lülülülü (original ADS sound)"
+    "az": "Lülülülü (Abşeron GT-nin öz səsi)",
+    "en": "Lülülülü (original Abşeron GT sound)"
    },
    "file": "meme/lululu.mp3",
    "category": "meme",
@@ -35,8 +35,8 @@
    "priority": 5,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS",
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT",
    "beat": 0.5
   },
   {
@@ -54,8 +54,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "scream",
@@ -72,8 +72,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "surprise",
@@ -90,8 +90,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "cry",
@@ -108,8 +108,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "victory",
@@ -126,8 +126,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "fail",
@@ -144,8 +144,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "troll",
@@ -162,8 +162,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "doctor",
@@ -180,8 +180,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "funny",
@@ -198,8 +198,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "exit-song",
@@ -252,8 +252,8 @@
    "priority": 4,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "step",
@@ -270,8 +270,8 @@
    "priority": 0,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "run",
@@ -288,8 +288,8 @@
    "priority": 0,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "jump",
@@ -306,8 +306,8 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "land",
@@ -324,8 +324,8 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "enter",
@@ -342,8 +342,8 @@
    "priority": 2,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "exit",
@@ -360,8 +360,8 @@
    "priority": 2,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "idle1",
@@ -378,8 +378,8 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "idle2",
@@ -396,8 +396,8 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "talk",
@@ -414,8 +414,8 @@
    "priority": 2,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "npc",
@@ -432,8 +432,8 @@
    "priority": 2,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "horn-duck",
@@ -450,8 +450,8 @@
    "priority": 3,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "horn-clown",
@@ -468,8 +468,8 @@
    "priority": 3,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "horn-goat",
@@ -486,8 +486,8 @@
    "priority": 3,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "horn-cucaracha",
@@ -504,8 +504,8 @@
    "priority": 3,
    "available": true,
    "original": true,
-   "license": "Traditional tune in the public domain; original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Traditional tune in the public domain; original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "funny-start",
@@ -522,8 +522,8 @@
    "priority": 3,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "boing",
@@ -540,8 +540,8 @@
    "priority": 2,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "click",
@@ -558,8 +558,8 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "open",
@@ -576,8 +576,8 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "denied",
@@ -594,14 +594,14 @@
    "priority": 1,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   },
   {
    "id": "menu-music",
    "name": {
-    "az": "Menyu musiqisi (ADS)",
-    "en": "Menu music (ADS)"
+    "az": "Menyu musiqisi (Abşeron GT)",
+    "en": "Menu music (Abşeron GT)"
    },
    "file": "music/menu.ogg",
    "category": "music",
@@ -612,8 +612,8 @@
    "priority": 3,
    "available": true,
    "original": true,
-   "license": "Original ADS sound, made by tools/make_sounds.py; free to use with this game",
-   "credit": "ADS"
+   "license": "Original Abşeron GT sound, made by tools/make_sounds.py; free to use with this game",
+   "credit": "Abşeron GT"
   }
  ],
  "preload": [

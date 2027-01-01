@@ -1,3 +1,4 @@
+import { Logo } from './Logo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { detect, type ProfileId } from '../core/config';
 import { type Key, tr } from '../core/i18n';
@@ -90,7 +91,7 @@ export function App() {
   const Volume = <AudioSettings set={prefs} open={() => game.current?.board(true)} />;
   return <div className="app" data-phase={s.phase} data-touch={touch} ref={host}>
     {s.phase === 'unsupported' && <section className="wall"><h1>{t('no2')}</h1><p>{t('no2b')}</p></section>}
-    {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1>{t('title')}</h1><p>{t('loading')}</p></>}</section>}
+    {s.phase === 'boot' && <section className="wall">{s.error ? <><h1>{t('fail')}</h1><p>{s.error}</p><button className="go" onClick={() => void boot()}>{t('retry')}</button></> : <><h1 aria-label={t('title')}><Logo /></h1><p>{t('loading')}</p></>}</section>}
     {s.phase === 'menu' && s.garage && <Garage g={g} select={select} restyle={restyle} upgrade={upgrade} close={() => garage(false)} drive={() => void enter()} />}
     {s.phase === 'menu' && !s.garage && s.school && <School start={learn} close={() => s.set({ school: false })} />}
     {s.phase === 'menu' && !s.garage && s.highway && <Highway start={compete} close={() => s.set({ highway: false })} />}

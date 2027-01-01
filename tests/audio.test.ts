@@ -31,7 +31,7 @@ describe('sound files', () => {
     for (const [c, ids] of Object.entries(RAW.cues) as [string, string[]][]) expect(REAL.cues[c], c).toEqual(ids); for (const c of ['meme', 'character', 'vehicle', 'ui']) expect(REAL.sounds.some((a) => a.category === c)).toBe(true);
   });
   it('the recording says where it is from, and our own sound is called our own', () => {
-    const v = REAL.sounds.find((a) => a.id === 'lululu-viral')!, o = REAL.sounds.find((a) => a.id === 'lululu')!; expect(v.available).toBe(true); expect(v.original).toBe(false); expect(v.license).toMatch(/project owner/); expect(v.credit).toMatch(/YouTube/); expect(o.original).toBe(true); expect(o.name.en).toMatch(/original ADS/); expect(o.license).toMatch(/Original ADS/);
+    const v = REAL.sounds.find((a) => a.id === 'lululu-viral')!, o = REAL.sounds.find((a) => a.id === 'lululu')!; expect(v.available).toBe(true); expect(v.original).toBe(false); expect(v.license).toMatch(/project owner/); expect(v.credit).toMatch(/YouTube/); expect(o.original).toBe(true); expect(o.name.en).toMatch(/original Abşeron GT/); expect(o.license).toMatch(/Original Abşeron GT/);
   });
   it('a broken list keeps its good entries; files outside the folder are refused', () => {
     expect(readManifest(null)).toEqual({ sounds: [], preload: [], cues: {} }); const m = readManifest({ sounds: [{ id: 'a', category: 'meme', file: 'meme/a.ogg', volume: 7 }, { id: 'a', category: 'meme' }, { id: 'b', category: 'x' }, 4, { id: 'c', category: 'ui', file: 'http://x.y/z.mp3' }], cues: { step: ['a', 'zz'] }, preload: ['zz'] });

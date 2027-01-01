@@ -1,6 +1,11 @@
 # Development progress
 
-Updated 2026-12-30.
+Updated 2027-01-01.
+
+## New name and logo: Abşeron GT (v1.23.0, 2027-01-01)
+
+- The game was called Azerbaijan Driving Simulator (ADS). The address, the repository and the names under which the browser keeps saved games are unchanged, so old links and saves go on working.
+- `tools/make_logo.py` draws the word mark (`src/ui/mark.ts`, shown by `src/ui/Logo.tsx`) and `public/icon.svg`. The bar of the A is the Absheron peninsula, a beak that points out to sea. `icon-32.png` and `icon-180.png` are pictures of the same icon.
 
 ## Hit sound, other people's cars, new figures (v1.21.0, 2026-12-30)
 
