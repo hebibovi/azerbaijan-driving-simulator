@@ -6,7 +6,7 @@ export interface AudioPrefs {
 }
 /** The music starts at nothing: nobody asked the menu to play. */
 export const newAudio = (): AudioPrefs => ({ master: 1, vol: { meme: 0.8, character: 0.7, vehicle: 1, ui: 0.5, music: 0 }, memes: true, characters: true, mode: false, own: {}, slots: ['troll', 'laugh', 'surprise', 'victory'], horn: '', start: false, enter: false });
-/** Taken out in v1.23.0: the Lülülü is heard only when the car hits something. */
+/** Taken out in v1.24.0: the Lülülü is heard only when the car hits something. */
 const GONE = /^(lululu|lululu-viral|exit-song|exit-tune)$/;
 const unit = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 /** `old`: what v1.18.0 kept for the sounds of the movements, used once if there is nothing newer. */

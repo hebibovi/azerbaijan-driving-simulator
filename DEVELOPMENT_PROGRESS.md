@@ -2,10 +2,15 @@
 
 Updated 2027-01-01.
 
-## The Lülülü only when the car hits something (v1.23.0, 2027-01-01)
+## The Lülülü only when the car hits something (v1.24.0, 2027-01-01)
 
 - At the owner's wish the sound is heard only when the car runs into something (`car-hit`). Gone: the song on getting out (`src/audio/song.ts`, `exit-song`, `exit-tune`), the recording and our own Lülülülü for the dance, on the sound board and on the first quick key. The dance stays and is silent; quick keys that held one of these sounds get the troll laugh or their first setting.
 - What the notes of earlier versions below say about these sounds is history.
+
+## New name and logo: Abşeron GT (v1.23.0, 2027-01-01)
+
+- The game was called Azerbaijan Driving Simulator (ADS). The address, the repository and the names under which the browser keeps saved games are unchanged, so old links and saves go on working.
+- `tools/make_logo.py` draws the word mark (`src/ui/mark.ts`, shown by `src/ui/Logo.tsx`) and `public/icon.svg`. The bar of the A is the Absheron peninsula, a beak that points out to sea. `icon-32.png` and `icon-180.png` are pictures of the same icon.
 
 ## Hit sound, other people's cars, new figures (v1.21.0, 2026-12-30)
 
