@@ -19,6 +19,7 @@ export interface Caught { what: 'light' | 'speed'; fine: number; /** km/h, and w
 /** Looks at every metre the car drives: did it cross a stop line at red, or pass a camera too fast? */
 export class Eyes {
   private was: Drive | null = null; /** the next camera on this road */ next: { radar: Radar; d: number } | null = null; private seen = new Map<number, number>();
+  /** Cameras around a point. */ near = radarsNear;
   reset() { this.was = null; this.next = null; }
   /** `time` is the clock of the lights. */
   look(c: Drive, time: number): Caught | null {

@@ -2,6 +2,16 @@
 
 Updated 2027-01-01.
 
+## Red lights, speed cameras, police, and people who can be hit (v1.24.0, 2027-01-01)
+
+- People on the pavements (`src/world/people.ts`, drawn by `src/world/crowd.ts`) are eight figures from `tools/people.py` (`p0` to `p7`, about 2,700 triangles each, 520 to 1,230 from afar, about 100 KB with picture), with other shirts, trousers and hair per person. They are drawn many at a time; the graphics card moves them from a table of bone positions made on loading. They walk, stop, run, fall and get up.
+- A car can hit them. Most jump aside if they see it in time; below 2.5 m/s they are only pushed away. Up to 47 km/h they get up after some seconds and run off, above that they stay down until the player is far away. No blood. Others near by run. Counts as a knock in missions.
+- `src/police/law.ts` holds the rules. Crossing a stop line more than 0.4 s after the light turned red: 200 coins. Passing a camera more than 9 km/h over the limit: 100 to 600. Nobody pays more than they have. Not in lessons, highway challenges and the performance test. The autopilot now keeps to the speed limit.
+- 346 speed cameras (`tools/place_radars.ts`, `radarData.ts`), 150 of them in the city. Roads and limits are real, **which spots have a camera is made up**: the real places could not be fetched. Warning 320 m before, marks on both maps.
+- Police (`police.ts`, `chase.ts`, `roads.ts`): one camera fine brings nobody. Hitting a person, several offences in a row, or an offence next to a patrol car does. One to three stars, as many cars, top speed 90, 112 and 137 km/h. They find their way on the loaded streets, go round obstacles and back out when wedged. Standing within 8.5 m of one for 3 s is being caught: 250 coins a star and the offences no camera has billed. Out of sight for 12, 18 or 25 s is getting away. Works on foot as well. Not saved.
+- Measured in Node with 8 drives per speed in the centre: a player who stays put was caught in 15 of 16 tries; at a steady 45 km/h half were caught and nobody got away; the faster the drive, the more get away. Up to 0.1 ms per frame on average.
+- Limits: police do not get out of their cars and set up no road blocks; the siren is calculated and was not listened to. Not measured on a real GPU or a ThinkPad.
+
 ## New name and logo: Abşeron GT (v1.23.0, 2027-01-01)
 
 - The game was called Azerbaijan Driving Simulator (ADS). The address, the repository and the names under which the browser keeps saved games are unchanged, so old links and saves go on working.
@@ -243,7 +253,7 @@ Playable. Baku/Sumqayit (Absheron, 80 x 48 km) has full road, building and land 
 - **Lights** (`signals.ts`, drawn by the roadside layer): 435 junctions and 1,200 approaches from 780 real OpenStreetMap lights. The timing is made up (18 s and 13 s of green). The autopilot stops at red, except in the performance test. The player is not fined.
 - **Pool and detail**: slots, paths and buffers are reused. Beyond 130 m a car decides 8 times a second instead of about 30, and does not lean, steer or indicate.
 - **Measured** in simulation, player standing, 5 min runs in central Baku, Narimanov and Ganja: 4 cars, 9 runs, no contact; 6 cars, 27 runs, no contact; 22 cars, 9 runs, 3 contacts, all beyond 130 m from the player. No red light run in any. About 0.03-0.06 ms per frame for 6 cars and 0.3 ms for 22 (Node on the build machine, not a laptop).
-- **Limits of it**: no turn restrictions (not in the packs), no pedestrians, no overtaking into the oncoming lane.
+- **Limits of it**: no turn restrictions (not in the packs), no overtaking into the oncoming lane.
 
 ## Visual update
 
@@ -379,7 +389,7 @@ Coverage: the rules run over the whole country, but the source is far richer in 
 - **Lights**: stops, phases and clock are those of the traffic (`src/traffic/signals.ts`), so the picture and the cars always agree. 549 stops were moved back to before a crossing or clear of another road. The old separate light drawing (`lightView.ts`) is gone; posts, lenses and lines come from here.
 - **Tests** (`tests/infra.test.ts`, 18): positions against points taken directly from the source (`tests/fixtures/infra-source.json`), distance to the road edge, side, heading, one-way direction, crossing width, limits, roundabouts, board distances against routes, light phases, budgets, mesh orientation, collision. Four browser tests.
 
-Limits: timings, lane arrows and most signs are not the real ones. The player gets no penalty for running a red light. There are no pedestrians. Objects on bridges are left out. Pylons have no wires.
+Limits: timings, lane arrows and most signs are not the real ones.  Objects on bridges are left out. Pylons have no wires.
 
 ## Navigation (2026-12-25)
 
@@ -580,7 +590,6 @@ Phones and tablets get steering and pedal pads plus camera, reset, pause and (on
 - Tunnels and underpasses run at ground level. Bridges are raised only where they cross another road or railway.
 - 39,618 footprints (1.7%) that overlapped a main road were removed.
 - Lane counts and widths follow road class, because the source has none.
-- There are no pedestrians.
 - Texture memory is an estimate; browsers do not report it.
 - A service worker needs a normal HTTPS host. Sandboxed hosts refuse it, and packs are then cached in IndexedDB only.
 
